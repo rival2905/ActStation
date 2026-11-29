@@ -7,6 +7,7 @@ namespace App\Modules\Communication\Services;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 final class SocialRelay
 {
@@ -118,7 +119,76 @@ final class SocialRelay
         }, 3);
     }
 
-    /** Monitoring trace per comment for the internal table. Texts encrypted; never consulted for relay authority. */
+    /** Operator-only one-comment recovery; absence from API alone never permits another POST. */
+    public function recoverYoutubeReply(array $report, string $execution, ?string $approval = null, bool $noPost = false, bool $terminal = false): array
+    {
+        abort_unless(config('agent_office.enabled') && config('agent_office.social_relay_enabled'), 409, 'recovery_disabled');
+        $expected = ['account_ref' => 'actstationcontinent-youtube', 'channel_id' => 'UCAuz2caKezp1CVrJ0HRUpsA',
+            'media_id' => 'dJb_or0MLUw', 'comment_id' => 'UgyOp3eyZTM64OSBG2t4AaABAg',
+            'reply_scan_complete' => true, 'own_reply_count' => 0, 'outcome' => 'no_own_reply_seen'];
+        abort_unless(count($report) === 8 && ! array_diff(array_keys($report), [...array_keys($expected), 'checked_at'])
+            && collect($expected)->every(fn ($value, $key) => ($report[$key] ?? null) === $value)
+            && is_string($report['checked_at'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/D', $report['checked_at'])
+            && preg_match('/^[1-9][0-9]{0,19}$/D', $execution), 422, 'recovery_evidence_invalid');
+        try {
+            $checked = Carbon::parse($report['checked_at']);
+        } catch (\Throwable) {
+            abort(422, 'recovery_evidence_invalid');
+        }
+        abort_unless($checked->lte(now()) && $checked->gte(now()->subMinutes(5)), 409, 'recovery_evidence_stale');
+
+        $operator = function_exists('posix_geteuid') ? 'uid:'.posix_geteuid() : 'windows:'.(getenv('USERNAME') ?: '');
+        abort_unless($operator !== 'windows:', 409, 'recovery_operator_denied');
+
+        return DB::transaction(function () use ($report, $expected, $execution, $approval, $noPost, $terminal, $operator): array {
+            $trace = DB::table('social_relay_traces')->where('account_ref', $expected['account_ref'])
+                ->where('comment_id', $expected['comment_id'])->lockForUpdate()->first();
+            abort_unless($trace && $trace->platform === 'youtube' && $trace->media_id === $expected['media_id']
+                && $trace->status === 'tidak_pasti' && $trace->error_code === 'claim_expired'
+                && $trace->result_at === null && $trace->receipt_delivery_id === null && $trace->reply_id === null
+                && $trace->commented_at !== null && Carbon::parse($trace->commented_at)->gte(now()->subDays(6)), 409, 'recovery_state_denied');
+            $old = DB::table('social_relay_messages')->where('channel', 'dispatch')->where('account_ref', $expected['account_ref'])
+                ->where('delivery_id', $trace->dispatch_delivery_id)->lockForUpdate()->first();
+            abort_unless($old && $old->status === 'unknown' && $old->payload !== null && $old->claimed_by !== null
+                && $old->claim_expires_at !== null && Carbon::parse($old->claim_expires_at)->lt(now())
+                && ! DB::table('social_relay_events')->where('message_id', $old->id)->whereIn('action', ['recovery_approved', 'recovery_attempt'])->exists(), 409, 'recovery_state_denied');
+            $payload = json_decode(Crypt::decryptString($old->payload), true, 32, JSON_THROW_ON_ERROR);
+            abort_unless(($payload['account_ref'] ?? null) === $expected['account_ref'] && ($payload['platform'] ?? null) === 'youtube'
+                && ($payload['account_id'] ?? null) === $expected['channel_id'] && ($payload['media_id'] ?? null) === $expected['media_id']
+                && ($payload['comment_id'] ?? null) === $expected['comment_id'] && ($payload['item_id'] ?? null) === $trace->item_id
+                && ($payload['lane'] ?? null) === 'reply_only' && array_key_exists('dm_text', $payload) && $payload['dm_text'] === null, 409, 'recovery_payload_denied');
+            $evidence = $expected + ['checked_at' => $report['checked_at']];
+            $hash = hash('sha256', json_encode(['delivery_id' => $old->delivery_id, 'payload_hash' => $old->payload_hash,
+                'execution_id' => $execution, 'operator' => $operator, 'old_execution_terminal' => true, 'evidence' => $evidence], JSON_THROW_ON_ERROR));
+            if ($approval === null) {
+                return ['status' => 'preview', 'old_delivery_id' => $old->delivery_id, 'comment_id' => $expected['comment_id'],
+                    'reply_text' => $payload['reply_text'], 'execution_id' => $execution, 'approval_hash' => $hash,
+                    'operator' => $operator, 'warning' => 'ACC creates one new scheduled attempt. Confirm this old execution is terminal, cannot resume, and never reached public POST; API absence alone is insufficient.'];
+            }
+            abort_unless($noPost && $terminal && hash_equals($hash, $approval), 409, 'recovery_approval_denied');
+            $principal = DB::table('agent_office_principals')->where('id', $old->producer_id)->first();
+            abort_unless($principal && $principal->enabled, 409, 'recovery_principal_denied');
+            $result = $this->publish(['channel' => 'dispatch', 'account_ref' => $expected['account_ref'],
+                'delivery_id' => (string) Str::uuid(), 'payload' => $payload,
+                'not_before' => now()->toIso8601String()], $old->producer_id);
+            // ponytail: encrypted operator receipt in existing message store, never exposed as a pullable channel.
+            $audit = json_encode(['old_delivery_id' => $old->delivery_id, 'new_delivery_id' => $result['delivery_id'],
+                'approval_hash' => $hash, 'execution_id' => $execution, 'post_not_executed' => true,
+                'old_execution_terminal' => true, 'approval_source' => 'operator_cli', 'operator' => $operator, 'evidence' => $evidence], JSON_THROW_ON_ERROR);
+            DB::table('social_relay_messages')->insert(['channel' => 'recovery', 'account_ref' => $expected['account_ref'],
+                'delivery_id' => $result['delivery_id'], 'producer_id' => $old->producer_id, 'payload_hash' => hash('sha256', $audit),
+                'payload' => Crypt::encryptString($audit), 'status' => 'recorded', 'created_at' => now(), 'updated_at' => now()]);
+            $this->event($old->id, $old->producer_id, 'recovery_approved');
+            $freshId = DB::table('social_relay_messages')->where('channel', 'dispatch')->where('account_ref', $expected['account_ref'])
+                ->where('delivery_id', $result['delivery_id'])->value('id');
+            $this->event($freshId, $old->producer_id, 'recovery_attempt');
+            DB::table('social_relay_traces')->where('id', $trace->id)->update(['claimed_at' => null, 'error_code' => null, 'updated_at' => now()]);
+
+            return $result + ['old_delivery_id' => $old->delivery_id, 'approval_hash' => $hash];
+        }, 3);
+    }
+
+    /** Monitoring trace per comment for the internal table. Texts encrypted; not approval authority. */
     private function trace(array $payload, object $row): void
     {
         $now = now();

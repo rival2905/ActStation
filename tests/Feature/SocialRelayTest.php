@@ -509,3 +509,44 @@ test('internal monitor lists the comment journey with filters and search only fo
         relayCleanup($f);
     }
 });
+
+test('sircuan youtube relay isolates comments dispatch and receipts from other accounts', function () {
+    $f = relayFixture();
+    try {
+        $comment = relayYoutubeComment();
+        $comment['account_ref'] = 'sircuan-youtube';
+        $comment['media']['id'] = 'LV07ecnBiY8';
+        $comment['media']['permalink'] = 'https://www.youtube.com/watch?v=LV07ecnBiY8';
+        $comment['comments'][0]['sender_id'] = 'UCDclTwI02mxiJ2U0YVnq2qg';
+        $body = ['channel' => 'comments', 'account_ref' => 'sircuan-youtube', 'delivery_id' => (string) Str::uuid(), 'payload' => $comment];
+        relayCall($this, $f, 'collector', 'publish', $body)->assertCreated();
+        relayCall($this, $f, 'office', 'pull', ['channel' => 'comments', 'account_ref' => 'actstationcontinent-youtube'])->assertNoContent();
+        relayCall($this, $f, 'office', 'pull', ['channel' => 'comments', 'account_ref' => 'sircuan'])->assertNoContent();
+        $claim = relayCall($this, $f, 'office', 'pull', ['channel' => 'comments', 'account_ref' => 'sircuan-youtube'])->assertOk()->json('data');
+        expect($claim['payload'])->toEqual($comment);
+        relayCall($this, $f, 'office', 'ack', ['channel' => 'comments', 'account_ref' => 'sircuan-youtube', 'delivery_id' => $body['delivery_id'], 'claim_token' => $claim['claim_token']])->assertOk();
+
+        $dispatch = relayYoutubeDispatch();
+        $dispatch['account_ref'] = $dispatch['payload']['account_ref'] = 'sircuan-youtube';
+        $dispatch['payload']['account_id'] = 'UCDclTwI02mxiJ2U0YVnq2qg';
+        $dispatch['payload']['media_id'] = 'LV07ecnBiY8';
+        relayCall($this, $f, 'office', 'publish', $dispatch)->assertCreated();
+        relayCall($this, $f, 'sender', 'pull', ['channel' => 'dispatch', 'account_ref' => 'actstationcontinent-youtube'])->assertNoContent();
+        $dClaim = relayCall($this, $f, 'sender', 'pull', ['channel' => 'dispatch', 'account_ref' => 'sircuan-youtube'])->assertOk()->json('data');
+        expect($dClaim['payload'])->toEqual($dispatch['payload']);
+        relayCall($this, $f, 'sender', 'ack', ['channel' => 'dispatch', 'account_ref' => 'sircuan-youtube', 'delivery_id' => $dispatch['delivery_id'], 'claim_token' => $dClaim['claim_token']])->assertOk();
+
+        $receipt = ['channel' => 'receipts', 'account_ref' => 'sircuan-youtube', 'delivery_id' => (string) Str::uuid(),
+            'payload' => ['account_ref' => 'sircuan-youtube', 'item_id' => $dispatch['payload']['item_id'], 'lease_token' => $dispatch['payload']['lease_token'],
+                'reply' => ['state' => 'sent', 'id' => 'UgySirCuanReply_1'], 'dm' => ['state' => 'skipped', 'receipt_present' => false]]];
+        relayCall($this, $f, 'sender', 'publish', $receipt)->assertCreated();
+        $trace = DB::table('social_relay_traces')->where('account_ref', 'sircuan-youtube')->where('item_id', $dispatch['payload']['item_id'])->first();
+        expect($trace)->status->toBe('terkirim')->reply_id->toBe('UgySirCuanReply_1')->dm_state->toBe('skipped')->platform->toBe('youtube');
+        $rClaim = relayCall($this, $f, 'office', 'pull', ['channel' => 'receipts', 'account_ref' => 'sircuan-youtube'])->assertOk()->json('data');
+        expect($rClaim['payload'])->toEqual($receipt['payload']);
+        relayCall($this, $f, 'office', 'ack', ['channel' => 'receipts', 'account_ref' => 'sircuan-youtube', 'delivery_id' => $receipt['delivery_id'], 'claim_token' => $rClaim['claim_token']])->assertOk();
+        Http::assertNothingSent();
+    } finally {
+        relayCleanup($f);
+    }
+});
