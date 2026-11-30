@@ -193,7 +193,7 @@
                                     <select class="form-select" id="theme" name="theme_id" required>
                                         @foreach($themes as $id=>$theme)
                                             <option value="{{ $id }}" @selected(old('theme_id', $content['theme_id'])===$id)>
-                                                {{ $theme['name'] }}{{ $theme['exclusive'] ? ' · Exclusive' : '' }}
+                                                {{ $theme['name'] }}{{ $theme['exclusive'] ? ' · Premium' : '' }}
                                             </option>
                                         @endforeach
                                     </select>
@@ -210,7 +210,7 @@
                             if (!isset($customOptions[$key]) || !is_scalar($customOptions[$key])) $customOptions[$key] = $default;
                         }
                     @endphp
-                    <div class="card shadow-none border">
+                    <div class="card shadow-none border" id="perinatal-theme-settings" @if(old('theme_id', $content['theme_id']) === 'continent-friends') hidden @endif>
                         <details class="editor-section">
                             <summary class="card-header bg-body-tertiary p-3 fw-bold">Kustomisasi Tema</summary>
                             <div class="card-body p-3">
@@ -345,7 +345,7 @@
     @endif
 
     @if(isset($themes['perinatologi-care']))
-    <div class="card shadow-none border mb-3">
+    <div class="card shadow-none border mb-3" id="perinatal-theme-model" @if(old('theme_id', $content['theme_id']) === 'continent-friends') hidden @endif>
         <details>
             <summary class="card-header bg-body-tertiary p-3 fw-bold">Logo 3D (GLB)</summary>
             <div class="card-body p-3">

@@ -55,6 +55,8 @@ Scoreboard publik — implementasi lokal berjalan: backend membatasi dua Start g
 
 Konfigurasi premium tersedia di Admin > Tautan Komunitas > Akses Tema Premium. Cari nama/ID, aktifkan atau cabut akses untuk beberapa komunitas secara independen. Efek langsung tanpa edit config/clear cache; pemberian akses tidak menerbitkan halaman. Pencabutan memakai tampilan Clean Light, konten tetap utuh. Integrasi 13 tes/218 assertions lulus; akun runtime tidak diberi grant otomatis.
 
+Continent Friends 3D ditambahkan secara lokal sebagai pilihan premium kedua. Maskot kelinci bergaya Continent melirik kursor dan bergantian membuka mulut, mengangguk, serta mengedip saat disapa. Animasi opsional; tautan tetap terbaca tanpa WebGL. Mengikuti akses premium yang sama dengan Perinatologi Care. Draft, preview, dan publikasi tetap terpisah; tidak ada perubahan grant atau halaman runtime.
+
 URL Tautan Komunitas menerima HTTP/HTTPS, alamat lokal/privat dan query token sesuai pilihan pengelola. Skema berbahaya dan username/password dalam URL tetap ditolak. Tautan bertoken yang diterbitkan dapat dilihat publik; akses ke target tetap mengikuti otorisasi target. Verifikasi save/publish/redirect: 15 tes/246 assertions lulus.
 
 Editor Tautan Komunitas kini fokus pada Judul/URL dan Tambah Tautan. Profil/tema/kategori/sosial/gambar/detail analitik dilipat; Simpan Draft, Preview dan Terbitkan tetap eksplisit. Browser fixture 320/393/1024px dan interaksi tambah/urut/hapus/validasi lolos; 13 tes integrasi/222 assertions dan build lulus. Referensi Linktree diperoleh dari dokumentasi resmi; dashboard privat tidak terbaca tanpa login.

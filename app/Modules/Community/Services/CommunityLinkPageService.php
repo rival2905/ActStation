@@ -36,6 +36,7 @@ class CommunityLinkPageService
         unset($theme);
         if ($this->hasPremiumAccess($community)) {
             $themes['perinatologi-care'] = ['name' => 'Perinatologi Care', 'background' => '#f0fdfa', 'color' => '#134e4a', 'accent' => '#0f766e', 'exclusive' => true];
+            $themes['continent-friends'] = ['name' => 'Continent Friends 3D', 'background' => '#e3f0e4', 'color' => '#203b35', 'accent' => '#286352', 'exclusive' => true];
         }
 
         return $themes;

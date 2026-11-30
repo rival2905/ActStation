@@ -5,7 +5,7 @@
     <div class="card-body">
         <a href="{{ route('admin.community-links.index') }}">Kembali ke Tautan Komunitas</a>
         <h4 class="mt-3">Akses Tema Premium Tautan Komunitas</h4>
-        <p class="text-muted mb-0">Kelola akses tema Perinatologi Care untuk beberapa komunitas. Mengaktifkan akses tidak otomatis menerbitkan halaman publik. Jika akses dicabut, tampilan publik beralih ke Clean Light tanpa menghapus konten halaman.</p>
+        <p class="text-muted mb-0">Kelola akses tema premium Perinatologi Care dan Continent Friends 3D per komunitas. Mengaktifkan akses tidak otomatis menerbitkan halaman publik. Jika akses dicabut, tampilan publik beralih ke Clean Light tanpa menghapus konten halaman.</p>
     </div>
 </div>
 

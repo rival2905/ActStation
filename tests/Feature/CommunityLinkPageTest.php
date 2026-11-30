@@ -13,6 +13,7 @@ use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Spatie\Permission\Models\Role;
 
 uses(DatabaseTransactions::class);
@@ -195,6 +196,85 @@ test('exclusive theme requires a community grant and page creation leaves the ot
     $this->postJson('/panel/community-links', $data)->assertUnprocessable();
     $this->postJson('/panel/community-links', ['title' => [], 'theme_id' => [], 'handle' => 'admin'])->assertUnprocessable();
     expect(DB::table('community_link_pages')->where('community_id', $this->community->id)->count())->toBe(1);
+});
+
+test('continent friends premium theme follows entitlement draft publication and revocation gates', function (): void {
+    config(['community_links.exclusive_communities' => []]);
+    $creation = ['panel_community_id' => $this->community->id, 'title' => 'Continent Friends', 'theme_id' => 'continent-friends', 'handle' => 'friends-'.Str::lower(Str::random(10))];
+    $this->get('/panel/community-links')->assertOk()->assertDontSee('id="theme_continent-friends"', false);
+    $this->postJson('/panel/community-links', $creation)->assertUnprocessable()->assertJsonValidationErrors('theme_id');
+    $this->assertDatabaseMissing('community_link_pages', ['handle' => $creation['handle']]);
+
+    $basicHandle = 'basic-'.Str::lower(Str::random(10));
+    ($this->createPage)($basicHandle)->assertRedirect()->assertSessionHasNoErrors();
+    $basicPage = CommunityLinkPage::where('handle', $basicHandle)->firstOrFail();
+    $basicDraft = $basicPage->draft_content;
+    $linkId = (string) Str::uuid();
+    $data = ['panel_community_id' => $this->community->id, 'revision' => 1, 'title' => 'Friends Draft', 'theme_id' => 'continent-friends', 'links' => [
+        ['id' => $linkId, 'label' => 'Panduan Continent', 'url' => 'https://actstation.net/', 'visible' => true],
+        ['id' => (string) Str::uuid(), 'label' => 'Tautan Tersembunyi Continent', 'url' => 'https://example.com/hidden-friends', 'visible' => false],
+    ]];
+    $this->putJson('/panel/community-links/'.$basicPage->id, $data)->assertUnprocessable()->assertJsonValidationErrors('theme_id');
+    expect($basicPage->fresh()->draft_content)->toBe($basicDraft)
+        ->and($basicPage->revision)->toBe(1)->and($basicPage->published_content)->toBeNull();
+
+    config(['community_links.exclusive_communities' => [$this->community->id]]);
+    $this->get('/panel/community-links')->assertOk()->assertSee('id="theme_continent-friends"', false)->assertSee('Continent Friends 3D')->assertSee('id="theme_perinatologi-care"', false);
+    $this->post('/panel/community-links', $creation)->assertRedirect()->assertSessionHasNoErrors();
+    $page = CommunityLinkPage::where('handle', $creation['handle'])->firstOrFail();
+    expect($page->draft_content['theme_id'])->toBe('continent-friends')
+        ->and($page->status)->toBe('draft')->and($page->published_content)->toBeNull();
+    $this->get('/c/'.$page->handle)->assertNotFound();
+    $this->get('/panel/community-links/'.$page->id.'/edit')->assertOk()->assertSee('Continent Friends 3D');
+    $this->putJson('/panel/community-links/'.$page->id, $data)->assertOk()->assertJsonPath('data.revision', 2);
+    $page->refresh();
+    expect($page->draft_content['theme_id'])->toBe('continent-friends')
+        ->and($page->draft_content['title'])->toBe('Friends Draft')
+        ->and($page->status)->toBe('draft')->and($page->published_content)->toBeNull();
+    $this->get('/c/'.$page->handle)->assertNotFound();
+
+    $assertFriends = function (TestResponse $response, string $href): void {
+        $response->assertOk()->assertSee('class="continent-friends"', false)->assertSee('Friends Draft')
+            ->assertSee('<a class="link" href="'.$href.'"', false)->assertSee('Panduan Continent')->assertDontSee('Tautan Tersembunyi Continent')
+            ->assertSee('community-links/continent-friends.css?v=')->assertSee('community-links/continent-friends.js?v=')
+            ->assertSee('id="continent-mascot"', false)->assertSee('id="continent-motion-toggle"', false)
+            ->assertDontSee('perinatologi-care.css')->assertDontSee('perinatologi-care.js')->assertDontSee('image-emblem.js')->assertDontSee('GLTFLoader-r128.js')
+            ->assertDontSee('id="hero-3d-canvas"', false)->assertDontSee('id="motion-toggle"', false);
+        expect(preg_match('/<footer\b[^>]*>.*?id="continent-motion-toggle".*?<\/footer>/s', $response->getContent()))->toBe(1);
+    };
+    $preview = $this->get('/panel/community-links/'.$page->id.'/preview')->assertHeader('Cache-Control', 'no-store, private')->assertSee('<meta name="robots" content="noindex,nofollow">', false);
+    $assertFriends($preview, 'https://actstation.net/');
+    $this->post('/panel/community-links/'.$page->id.'/publish', ['revision' => 2])->assertRedirect()->assertSessionHasNoErrors();
+    $page->refresh();
+    expect($page->status)->toBe('published')->and($page->revision)->toBe(3)
+        ->and($page->published_content['theme_id'])->toBe('continent-friends');
+    $persisted = $page->only(['draft_content', 'published_content', 'status', 'revision', 'published_revision', 'published_at']);
+    auth()->logout();
+    $publicHref = route('community-links.click', [$page->handle, $linkId]);
+    $assertFriends($this->get('/c/'.$page->handle), $publicHref);
+
+    $this->actingAs($this->owner);
+    config(['community_links.exclusive_communities' => []]);
+    $this->get('/panel/community-links')->assertOk()->assertDontSee('id="theme_continent-friends"', false);
+    $revokedCreation = $creation;
+    $revokedCreation['handle'] = 'revoked-'.Str::lower(Str::random(10));
+    $this->postJson('/panel/community-links', $revokedCreation)->assertUnprocessable()->assertJsonValidationErrors('theme_id');
+    $this->assertDatabaseMissing('community_link_pages', ['handle' => $revokedCreation['handle']]);
+    $data['revision'] = 3;
+    $data['title'] = 'Revoked change must not persist';
+    $this->putJson('/panel/community-links/'.$page->id, $data)->assertUnprocessable()->assertJsonValidationErrors('theme_id');
+    $this->postJson('/panel/community-links/'.$page->id.'/publish', ['revision' => 3])->assertUnprocessable()->assertJsonValidationErrors('theme_id');
+    $fallback = $this->get('/panel/community-links/'.$page->id.'/preview')->assertHeader('Cache-Control', 'no-store, private');
+    auth()->logout();
+    foreach ([[$fallback, 'https://actstation.net/'], [$this->get('/c/'.$page->handle), $publicHref]] as [$response, $href]) {
+        $response->assertOk()->assertSee('class="clean-light"', false)->assertSee('Friends Draft')
+            ->assertSee('<a class="link" href="'.$href.'"', false)->assertSee('Panduan Continent')
+            ->assertDontSee('Revoked change must not persist')->assertDontSee('Tautan Tersembunyi Continent')
+            ->assertDontSee('continent-friends.css')->assertDontSee('continent-friends.js')
+            ->assertDontSee('id="continent-mascot"', false)->assertDontSee('id="continent-motion-toggle"', false)
+            ->assertDontSee('perinatologi-care.js');
+    }
+    expect($page->fresh()->only(array_keys($persisted)))->toEqual($persisted);
 });
 
 test('category filters only appear when visible links use a visible category', function (string $scenario, string $theme): void {

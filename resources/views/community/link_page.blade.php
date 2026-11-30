@@ -40,6 +40,10 @@ $visibleCategories = $visibleCategories->filter(fn($category) => $links->contain
 @if($imageUrl)<script defer src="{{ asset('assets/community-links/image-emblem.js') }}?v={{ filemtime(public_path('assets/community-links/image-emblem.js')) }}"></script>@endif
 @if($modelAsset)<script defer src="{{ asset('assets/community-links/GLTFLoader-r128.js') }}?v={{ filemtime(public_path('assets/community-links/GLTFLoader-r128.js')) }}"></script>@endif
 <script defer src="{{ asset('assets/community-links/perinatologi-care.js') }}?v={{ filemtime(public_path('assets/community-links/perinatologi-care.js')) }}"></script>
+@elseif($themeId === 'continent-friends')
+<link rel="stylesheet" href="{{ asset('assets/community-links/continent-friends.css') }}?v={{ filemtime(public_path('assets/community-links/continent-friends.css')) }}">
+<script defer src="{{ asset('assets/community-links/three-r128.min.js') }}"></script>
+<script defer src="{{ asset('assets/community-links/continent-friends.js') }}?v={{ filemtime(public_path('assets/community-links/continent-friends.js')) }}"></script>
 @endif
 </head>
 <body class="{{ $themeId }}" @if($custom) data-custom-theme="{{ $customKeys }}" data-motion-default="{{ $custom['motion_enabled'] ? '1' : '0' }}" data-emblem-shape="{{ $custom['emblem_shape'] }}" data-emblem-color="{{ $custom['emblem_color'] }}" data-emblem-size="{{ $custom['emblem_size'] }}" data-emblem-depth="{{ $custom['emblem_depth'] }}" data-emblem-speed="{{ $custom['emblem_speed'] }}" @endif style="--bg:{{ $theme['background'] }};--fg:{{ $theme['color'] }};--accent:{{ $theme['accent'] }};--button-text:{{ $lightButton ? '#0f172a' : '#ffffff' }};{{ $customStyle }}">
@@ -50,6 +54,20 @@ $visibleCategories = $visibleCategories->filter(fn($category) => $links->contain
 <main style="position:relative;z-index:1">
 @if($preview)<p class="notice">{{ $themeId === 'perinatologi-care' ? 'Preview draft · hanya untuk Anda.' : 'Preview privat draft — belum tentu sama dengan halaman publik. Kunjungan dan klik preview tidak dihitung.' }}</p>@endif
 <header class="profile">
+@if($themeId === 'continent-friends')
+<div class="continent-mascot-stage">
+<svg id="continent-mascot-fallback" viewBox="0 0 200 200" aria-hidden="true">
+<ellipse cx="100" cy="168" rx="59" ry="14" fill="#315c6c" opacity=".15"/>
+<rect x="70" y="32" width="24" height="65" rx="12" fill="#f3b38e" transform="rotate(-11 82 86)"/><rect x="108" y="29" width="24" height="65" rx="12" fill="#f3b38e" transform="rotate(12 120 86)"/>
+<rect x="75" y="41" width="12" height="37" rx="6" fill="#e39089" transform="rotate(-11 81 72)"/><rect x="114" y="38" width="12" height="37" rx="6" fill="#e39089" transform="rotate(12 120 69)"/>
+<path d="M56 159c1-30 23-47 44-47s43 17 44 47c-16 21-72 21-88 0Z" fill="#569891"/>
+<ellipse cx="100" cy="103" rx="46" ry="36" fill="#ffd4ae"/>
+<circle cx="83" cy="103" r="8" fill="#fffaf3"/><circle cx="117" cy="103" r="8" fill="#fffaf3"/><circle cx="85" cy="104" r="4.5" fill="#263b4b"/><circle cx="115" cy="104" r="4.5" fill="#263b4b"/>
+<ellipse cx="72" cy="116" rx="7" ry="4" fill="#ed9d93"/><ellipse cx="128" cy="116" rx="7" ry="4" fill="#ed9d93"/><path d="M94 117q6 8 12 0" fill="none" stroke="#78534e" stroke-width="2.5" stroke-linecap="round"/>
+</svg>
+<button id="continent-mascot" type="button" aria-label="Sapa maskot Continent" hidden><canvas id="continent-mascot-canvas" width="200" height="200" aria-hidden="true"></canvas></button>
+</div>
+@endif
 @if($themeId === 'perinatologi-care' && ($custom['emblem_enabled'] ?? true))
 <div class="perina-hero" @if($modelAsset || $imageUrl) data-uploaded-model @endif>
 <div class="perina-emblem">
@@ -60,7 +78,7 @@ $visibleCategories = $visibleCategories->filter(fn($category) => $links->contain
 @endif
 @if(!empty($content['avatar']) && (!$imageUrl || !($custom['emblem_enabled'] ?? true)))<img class="avatar" alt="Logo {{ $content['title'] }}" src="{{ $preview ? route('panel.community-links.avatar-preview', [$page->id, $content['avatar']]) : route('community-links.avatar', [$page->handle, $content['avatar']]) }}">@endif
 <h1>{{ $content['title'] }}</h1>
-@if($themeId !== 'perinatologi-care')<p>{{ $community->name }}</p>
+@if(!in_array($themeId, ['perinatologi-care', 'continent-friends'], true))<p>{{ $community->name }}</p>
 <span class="badge">{{ $community->status === 'verified' ? 'Komunitas terverifikasi' : 'Legalitas belum terverifikasi' }}</span>
 @endif
 @if(!empty($content['bio']))<p>{{ $content['bio'] }}</p>@endif
@@ -92,6 +110,8 @@ $visibleCategories = $visibleCategories->filter(fn($category) => $links->contain
 </section>
 <footer class="foot">@if($themeId === 'perinatologi-care')
 <div class="perina-footer-actions"><button type="button" id="share">Salin Tautan</button><button id="motion-toggle" type="button" aria-pressed="false" hidden><span id="motion-label">Aktifkan animasi</span></button></div><p id="share-status" role="status"></p>
+@elseif($themeId === 'continent-friends')
+<button type="button" id="continent-motion-toggle" aria-pressed="true" hidden>Animasi maskot</button>
 @else Dikelola komunitas. Tautan eksternal bukan garansi ActStation.<br>@endif<a href="{{ url('/') }}">ActStation</a></footer>
 </main>
 <dialog id="link-share-dialog" aria-labelledby="link-share-heading">

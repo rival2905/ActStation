@@ -14,13 +14,20 @@
 
         const customMode = form.elements.theme_custom_enabled;
         const customFields = document.querySelector('#theme-custom-fields');
+        const theme = form.elements.theme_id;
+        const perinatalSettings = document.querySelector('#perinatal-theme-settings');
+        const perinatalModel = document.querySelector('#perinatal-theme-model');
         function syncCustomFields() {
             if (!customFields || !customMode) return;
-            const enabled = customMode.value === '1';
+            const mascot = theme.value === 'continent-friends';
+            if (perinatalSettings) perinatalSettings.hidden = mascot;
+            if (perinatalModel) perinatalModel.hidden = mascot;
+            const enabled = !mascot && customMode.value === '1';
             customFields.hidden = !enabled;
             customFields.querySelectorAll('input, select').forEach(input => { input.disabled = !enabled; });
         }
         customMode?.addEventListener('change', syncCustomFields);
+        theme?.addEventListener?.('change', syncCustomFields);
         syncCustomFields();
 
         const uid = () => crypto.randomUUID();
@@ -67,9 +74,9 @@
             const version = generation;
             const payload = {categories, links, socials};
             for (const name of ['revision', 'title', 'bio', 'theme_id', 'panel_community_id']) payload[name] = form.elements[name].value;
-            if (form.elements.theme_custom_enabled) {
+            if (customMode && payload.theme_id !== 'continent-friends') {
                 payload.theme_options = [];
-                if (form.elements.theme_custom_enabled.value === '1') {
+                if (customMode.value === '1') {
                     payload.theme_options = {};
                     for (const input of form.elements) {
                         const key = input.name?.match(/^theme_options\[([a-z_]+)\]$/)?.[1];

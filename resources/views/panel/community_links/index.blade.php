@@ -126,9 +126,12 @@
                                             @endif
                                         </div>
                                         <div class="rounded p-2 text-center" style="background: {{ $theme['background'] ?? '#f1f5f9' }}; color: {{ $theme['color'] ?? '#0f172a' }}; border: 1px solid {{ $theme['accent'] ?? '#cbd5e1' }}; font-size: 11px;">
-                                            @if(!empty($theme['exclusive']))
+                                            @if($themeId === 'perinatologi-care')
                                             <div aria-hidden="true" style="font-size:32px;color:#f43f5e;background:linear-gradient(135deg,#f0fdfa,#fff1f2);border-radius:14px;padding:14px">♡</div>
                                             <span style="color:#0f766e;font-weight:bold">Perinatologi Care · Kapsul Kasih</span><p class="mb-0 mt-1">Emblem 3D, kartu kaca teal–rose, tilt & mode hemat gerak. Khusus komunitas terpilih.</p>
+                                            @elseif($themeId === 'continent-friends')
+                                            <div aria-hidden="true" style="font-size:30px;background:#deefe1;border-radius:14px;padding:14px">🐰</div>
+                                            <p class="mb-0 mt-1">Maskot 3D mengikuti kursor dan bereaksi saat disapa.</p>
                                             @else
                                             <span style="color: {{ $theme['accent'] ?? '#2563eb' }}; font-weight: bold;">Contoh Tombol</span>
                                             @endif

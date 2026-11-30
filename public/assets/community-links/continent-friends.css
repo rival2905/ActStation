@@ -1,0 +1,45 @@
+.continent-friends {
+    background:
+        radial-gradient(ellipse at 85% 0, #fff2d3 0, transparent 42%),
+        linear-gradient(165deg, #deeee8, #eff7eb 60%, #e2eee3);
+}
+.continent-friends main { width: min(100% - 32px, 560px); padding-top: clamp(24px, 5vw, 48px); }
+.continent-friends .profile {
+    padding: clamp(16px, 5vw, 32px);
+    border: 1px solid #b4d1c4;
+    border-radius: 28px;
+    background: #fafff7;
+    box-shadow: 0 6px 0 #c3dbce, 0 18px 36px #284d4014;
+    margin-bottom: 28px;
+}
+.continent-friends h1 { margin: 12px 0 8px; font-size: clamp(1.75rem, 7vw, 2.55rem); letter-spacing: -.035em; }
+.continent-friends .avatar { width: 52px; height: 52px; border: 2px solid #82a99b; }
+.continent-mascot-stage {
+    position: relative;
+    width: min(210px, 100%);
+    aspect-ratio: 1;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 42% 35%, #fff0d7 0, #daeddb 66%, transparent 68%);
+}
+#continent-mascot, #continent-mascot-fallback { position: absolute; inset: 0; width: 100%; height: 100%; }
+#continent-mascot-fallback[hidden] { display: none; }
+#continent-mascot { padding: 0; border: 0; border-radius: 50%; background: transparent; touch-action: pan-y pinch-zoom; }
+#continent-mascot-canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+.continent-friends #share, #continent-motion-toggle {
+    border: 1px solid #648d80;
+    border-radius: 999px;
+    padding: 6px 16px;
+    color: #20463b;
+    background: #f6fcf7;
+}
+#continent-motion-toggle:not([hidden]) { display: block; margin: 0 auto 12px; }
+.continent-friends .link {
+    background: #fffefa;
+    color: var(--fg);
+    border: 1px solid #9fbbac;
+    border-left: 5px solid var(--accent);
+    box-shadow: 0 4px 0 #c3dbce;
+}
+.continent-friends .link:hover { background: #f2fbf1; }
+.continent-friends .filters button[aria-pressed=true] { background: var(--accent); color: white; }

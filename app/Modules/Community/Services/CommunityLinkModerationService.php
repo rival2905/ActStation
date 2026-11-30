@@ -55,7 +55,7 @@ class CommunityLinkModerationService
                 ['value' => $enabled ? '1' : '0', 'type' => 'boolean', 'updated_at' => now()]
             );
             if ($previous !== $enabled) {
-                ActivityLog::create(['user_id' => $actor->id, 'event' => 'updated', 'auditable_type' => Community::class, 'auditable_id' => $community->id, 'old_values' => ['premium' => $previous], 'new_values' => ['action' => 'premium_theme_access', 'theme_id' => 'perinatologi-care', 'premium' => $enabled]]);
+                ActivityLog::create(['user_id' => $actor->id, 'event' => 'updated', 'auditable_type' => Community::class, 'auditable_id' => $community->id, 'old_values' => ['premium' => $previous], 'new_values' => ['action' => 'premium_theme_access', 'premium' => $enabled]]);
             }
         });
     }
