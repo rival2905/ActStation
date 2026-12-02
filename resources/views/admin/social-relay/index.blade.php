@@ -99,6 +99,9 @@
                         </td>
                         <td>
                             <div class="text-900" style="white-space: normal; overflow-wrap: anywhere;">{{ \Illuminate\Support\Str::limit($row->comment_text ?? '—', 160) }}</div>
+                            @if($row->platform === 'youtube')
+                                <small class="text-body-secondary">{{ $row->subscriber_verified ? 'Subscriber terverifikasi' : 'Status subscriber belum diketahui' }}</small>
+                            @endif
                             <div class="text-600 fs-11">#{{ $row->comment_id }} · {{ $wib($row->commented_at) ?? '—' }} WIB</div>
                         </td>
                         <td>

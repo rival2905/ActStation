@@ -32,9 +32,12 @@ class AgentOfficeGateway
         $code = 'gateway_forbidden';
         $relayAction = $request->route()?->defaults['relay_action'] ?? null;
         $relay = in_array($relayAction, ['publish', 'pull', 'ack'], true);
-        $action = $relay ? 'social-relay/'.$relayAction : 'system-health';
+        $recap = ($request->route()?->defaults['continent_recap'] ?? false) === true;
+        $audience = ($request->route()?->defaults['continent_audience'] ?? false) === true;
+        $signedPost = $relay || $recap || $audience;
+        $action = $audience ? 'continent/audience' : ($recap ? 'continent/recap' : ($relay ? 'social-relay/'.$relayAction : 'system-health'));
         try {
-            if ($relay && ! config('agent_office.social_relay_enabled')) {
+            if (($relay && ! config('agent_office.social_relay_enabled')) || ($recap && ! config('agent_office.continent_recap_enabled')) || ($audience && ! config('agent_office.continent_audience_enabled'))) {
                 return $this->failure($id, 403, $code);
             }
             if (! config('agent_office.enabled')) {
@@ -58,11 +61,13 @@ class AgentOfficeGateway
             $target = (string) $request->server('REQUEST_URI');
             $lengths = $request->headers->all('Content-Length');
             $headerBytes = json_encode($request->headers->all());
-            if (strlen((string) $request->server('QUERY_STRING')) > 1024 || $headerBytes === false || strlen($headerBytes) > 8192 || (! $relay && $lengths !== [] && $lengths !== ['0']) || ($relay && (strlen($request->getContent()) > 262144 || ($lengths !== [] && $lengths !== [(string) strlen($request->getContent())])))) {
+            $privateRecap = $recap && app()->environment(['local', 'testing']) && in_array($peer, ['127.0.0.1', '::1'], true);
+            $maxBody = $audience ? 1024 : ($recap ? ($privateRecap ? 1048576 : 1024) : 262144);
+            if (strlen((string) $request->server('QUERY_STRING')) > 1024 || $headerBytes === false || strlen($headerBytes) > 8192 || (! $signedPost && $lengths !== [] && $lengths !== ['0']) || ($signedPost && (strlen($request->getContent()) > $maxBody || ($lengths !== [] && $lengths !== [(string) strlen($request->getContent())])))) {
                 return $this->failure($id, $status, $code);
             }
             $expectedTarget = '/api/v1/internal/agent-office/'.$action;
-            if (($relay ? ($request->method() !== 'POST' || $target !== $expectedTarget || $request->header('Content-Type') !== 'application/json') : ($request->method() !== 'GET' || $request->getContent() !== '' || $request->headers->has('Idempotency-Key') || ! preg_match('~^/api/v1/internal/agent-office/system-health(?:\?[^#\s]*)?$~D', $target))) || $request->headers->has('Transfer-Encoding') || strlen($target) > 2048 || $target !== $request->getRequestUri()) {
+            if (($signedPost ? ($request->method() !== 'POST' || $target !== $expectedTarget || $request->header('Content-Type') !== 'application/json') : ($request->method() !== 'GET' || $request->getContent() !== '' || $request->headers->has('Idempotency-Key') || ! preg_match('~^/api/v1/internal/agent-office/system-health(?:\?[^#\s]*)?$~D', $target))) || $request->headers->has('Transfer-Encoding') || strlen($target) > 2048 || $target !== $request->getRequestUri()) {
                 return $this->failure($id, $status, $code);
             }
             $values = [];
@@ -77,9 +82,9 @@ class AgentOfficeGateway
                 return $this->failure($id, $status, $code);
             }
             $idempotency = '';
-            if ($relay) {
+            if ($signedPost) {
                 $ids = $request->headers->all('Idempotency-Key');
-                if (count($ids) !== 1 || ! preg_match('/^[a-f0-9-]{36}$/D', $ids[0])) {
+                if (count($ids) !== 1 || ! preg_match('/^[a-f0-9-]{36}$/D', $ids[0]) || (($recap || $audience) && ! Str::isUuid($ids[0]))) {
                     return $this->failure($id, 403, $code);
                 }
                 $idempotency = $ids[0];
@@ -91,7 +96,7 @@ class AgentOfficeGateway
             } catch (\RuntimeException) {
                 return $this->failure($id, $status, $code);
             }
-            $expected = $security->signature($request->method(), $target, $values['X-Agent-Timestamp'], $values['X-Agent-Nonce'], $keyId, $token, $relay ? $request->getContent() : '', $idempotency, $key['secret']);
+            $expected = $security->signature($request->method(), $target, $values['X-Agent-Timestamp'], $values['X-Agent-Nonce'], $keyId, $token, $signedPost ? $request->getContent() : '', $idempotency, $key['secret']);
             if (! hash_equals($expected, $values['X-Agent-Signature'])) {
                 return $this->failure($id, $status, $code);
             }
@@ -107,23 +112,26 @@ class AgentOfficeGateway
             }
             $principal = $accessToken->tokenable;
             $principalId = $principal->getKey();
-            if (! $principal->enabled || $principalId !== $key['principal_id'] || ! is_array($accessToken->abilities) || in_array('*', $accessToken->abilities, true) || ($relay ? count(array_intersect(['agent:social-collector', 'agent:social-office', 'agent:social-sender'], $accessToken->abilities)) !== 1 || count($accessToken->abilities) !== 1 : ! in_array('agent:health-read', $accessToken->abilities, true))) {
+            if (! $principal->enabled || $principalId !== $key['principal_id'] || ! $this->allowedAbility($accessToken->abilities, $relay, $recap, $audience)) {
                 return $this->failure($id, $status, $code);
             }
             if (! $state->hit('principal:'.$principalId, 60, 60)) {
                 return $this->failure($id, 429, 'gateway_rate_limited');
             }
             $request->setUserResolver(fn () => $principal->withAccessToken($accessToken));
-            if ($relay) {
-                $body = json_decode($request->getContent(), true, 32, JSON_THROW_ON_ERROR);
+            if ($signedPost) {
+                $body = json_decode($request->getContent(), true, 32, ($recap || $audience) ? 0 : JSON_THROW_ON_ERROR);
                 if (! is_array($body) || ! str_starts_with(ltrim($request->getContent()), '{')) {
-                    return $this->failure($id, 422, 'relay_payload_invalid');
+                    return $this->failure($id, 422, $audience ? 'audience_payload_invalid' : ($recap ? 'recap_payload_invalid' : 'relay_payload_invalid'));
+                }
+                if ($recap && ! $privateRecap && array_key_exists('usernames', $body)) {
+                    return $this->failure($id, 403, $code);
                 }
                 $request->replace($body);
             }
             $response = $next($request);
-            if ($relay && $response->getStatusCode() >= 500) {
-                $response = response()->json(['message' => 'relay_unavailable'], 503);
+            if ($signedPost && $response->getStatusCode() >= 500) {
+                $response = response()->json(['message' => $audience ? 'audience_unavailable' : ($recap ? 'recap_unavailable' : 'relay_unavailable')], 503);
             }
             $status = $response->getStatusCode();
             $code = $status === 200 ? 'gateway_ok' : 'gateway_unavailable';
@@ -131,7 +139,7 @@ class AgentOfficeGateway
                 return $this->failure($id, 503, 'gateway_unavailable');
             }
 
-            if ($relay) {
+            if ($signedPost) {
                 $ts = (string) time();
                 $nonce = bin2hex(random_bytes(32));
                 $canonical = implode("\n", ['office-response-v1', (string) $status, $values['X-Agent-Nonce'], $ts, $nonce, hash('sha256', (string) $response->getContent())]);
@@ -145,6 +153,20 @@ class AgentOfficeGateway
 
             return $this->failure($id, $status, $code);
         }
+    }
+
+    private function allowedAbility(mixed $abilities, bool $relay, bool $recap, bool $audience): bool
+    {
+        if (! is_array($abilities) || in_array('*', $abilities, true)) {
+            return false;
+        }
+
+        return match (true) {
+            $audience => $abilities === ['agent:continent-audience-publish'],
+            $recap => $abilities === ['agent:continent-recap-publish'],
+            $relay => count($abilities) === 1 && count(array_intersect(['agent:social-collector', 'agent:social-office', 'agent:social-sender'], $abilities)) === 1,
+            default => in_array('agent:health-read', $abilities, true),
+        };
     }
 
     private function failure(string $id, int $status, string $code): Response

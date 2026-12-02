@@ -6,6 +6,8 @@ namespace App\Modules\Communication\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Communication\Http\Requests\SocialRelayMonitorRequest;
+use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +40,8 @@ final class SocialRelayMonitorController extends Controller
                 $q->where(fn ($q) => $q->where('username', 'like', $like)->orWhere('comment_id', $term)->orWhere('media_id', $term)->orWhere('reply_id', $term));
             });
         $traces = $query->orderByDesc('received_at')->orderByDesc('id')->paginate(25)->withQueryString();
-        $traces->getCollection()->transform(function (object $row): object {
+        $now = CarbonImmutable::now('UTC');
+        $traces->getCollection()->transform(function (object $row) use ($now): object {
             foreach (['comment_text', 'reply_text', 'dm_text'] as $field) {
                 try {
                     $row->{$field} = $row->{$field} === null ? null : Crypt::decryptString($row->{$field});
@@ -46,6 +49,18 @@ final class SocialRelayMonitorController extends Controller
                     $row->{$field} = null;
                 }
             }
+
+            $row->subscriber_verified = false;
+            if ($row->platform === 'youtube' && isset($row->subscriber_verified_at, $row->received_at)) {
+                try {
+                    $at = CarbonImmutable::parse(Crypt::decryptString($row->subscriber_verified_at));
+                    $row->subscriber_verified = $at->betweenIncluded($now->subDay(), $now)
+                        && $at->lte(CarbonImmutable::parse($row->received_at));
+                } catch (DecryptException|InvalidFormatException) {
+                    // Unreadable evidence is not proof of non-subscription.
+                }
+            }
+            unset($row->subscriber_verified_at);
 
             return $row;
         });

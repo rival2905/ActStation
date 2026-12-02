@@ -1,0 +1,14 @@
+:root{color-scheme:dark;font-family:system-ui,sans-serif;color:#f3faf5;background:#142a36}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 83% 10%,#36665e,transparent 55%),radial-gradient(ellipse at 5% 80%,#24435c,transparent 58%),#142a36}
+.dashboard{max-width:72rem;margin:auto;padding:clamp(1rem,5vw,4rem)}
+.intro{margin:clamp(1rem,4vw,3rem) 0 2rem}.eyebrow{font-weight:750;letter-spacing:.1em;font-size:.75rem;color:#c8f7d8}
+h1{margin:.2em 0;font-size:clamp(2rem,6vw,4rem);line-height:1.05}h2{font-size:clamp(1.1rem,2.3vw,1.45rem);margin:0}
+p{color:#deedea;line-height:1.5;margin:.6rem 0}.cards{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:1rem}
+.glass{border:1px solid #ffffff42;background:#203a48;border-radius:1.5rem;padding:clamp(1rem,4vw,2rem);box-shadow:0 1.2rem 3rem #09192565;overflow:hidden}
+@supports (backdrop-filter:blur(12px)){.glass{background:#1b3a4ac7;backdrop-filter:blur(12px)}}
+.count{color:#f2fff3;font-size:clamp(3rem,8vw,5rem);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;margin:.2em 0;overflow-wrap:anywhere}
+.island{float:right;width:clamp(4.5rem,18vw,13rem);height:auto;margin:0 0 .65rem .5rem}.freshness,.notice{font-size:.92rem}.notice{color:#fff1bc}
+.platform-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:1.25rem 0 0}.platform-totals div{min-width:0;border:1px solid #ffffff42;border-radius:1rem;padding:.85rem;background:#142a3659}.platform-totals dt{color:#deedea}.platform-totals dd{margin:.25rem 0 0;color:#f2fff3;font-size:1.75rem;font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.directory{grid-column:1/-1;min-width:0}.platform-directory{margin-top:.85rem;border:1px solid #ffffff42;border-radius:1rem;background:#142a3659}.platform-directory summary{padding:.85rem 1rem;min-height:44px;cursor:pointer;font-weight:700;overflow-wrap:anywhere}.platform-directory summary:hover{background:#ffffff0a;border-radius:1rem}.platform-directory summary:focus-visible{outline:3px solid #c8f7d8;outline-offset:3px;border-radius:1rem}.directory-count{display:inline-block;margin-left:.5rem;color:#c8f7d8;font-size:.9rem;font-weight:500;font-variant-numeric:tabular-nums}.usernames{margin:0;padding:0 1rem 1rem 2.5rem;columns:16rem;column-gap:2rem}.usernames li{padding:.3rem 0;overflow-wrap:anywhere;break-inside:avoid;line-height:1.5}.directory-empty{padding:0 1rem 1rem;margin:0}
+@media(max-width:43rem){.cards{grid-template-columns:minmax(0,1fr)}}

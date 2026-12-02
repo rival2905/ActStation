@@ -130,12 +130,13 @@ final class SocialRelayRequest extends FormRequest
                 'payload.media.permalink' => ['required', 'string', 'max:300', $youtube ? 'regex:~^https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}$~D' : 'regex:~^https://www\.instagram\.com/(?:p|reel)/[A-Za-z0-9_-]+/$~D'],
                 'payload.media.published_at' => ['required', 'date', 'before_or_equal:now', 'regex:/(?:Z|[+-][0-9]{2}:[0-9]{2})$/D'],
                 'payload.comments' => ['present', 'array', 'list', 'max:200'],
-                'payload.comments.*' => ['required', 'array:id,text,timestamp,username,sender_id'],
+                'payload.comments.*' => ['required', $youtube ? 'array:id,text,timestamp,username,sender_id,subscriber_verified_at' : 'array:id,text,timestamp,username,sender_id'],
                 'payload.comments.*.id' => ['required', 'string', 'max:80', 'distinct:strict', $commentId],
                 'payload.comments.*.text' => ['present', 'string', 'max:10000'],
                 'payload.comments.*.timestamp' => ['required', 'date', 'before_or_equal:now', 'regex:/(?:Z|[+-][0-9]{2}:[0-9]{2})$/D'],
                 'payload.comments.*.username' => ['sometimes', 'nullable', 'string', 'max:80'],
                 'payload.comments.*.sender_id' => ['sometimes', 'nullable', 'string', 'max:80', $youtube ? 'regex:/^UC[A-Za-z0-9_-]{22}$/D' : 'regex:/^[0-9]+$/D'],
+                'payload.comments.*.subscriber_verified_at' => ['sometimes', 'required', 'string', 'date_format:Y-m-d\TH:i:s\Z', 'regex:/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/D'],
                 'payload.page' => ['required', 'integer', 'min:1', 'max:10000'],
             ];
         }
@@ -233,7 +234,11 @@ final class SocialRelayRequest extends FormRequest
                     }
                     if (is_array($comments = $this->input('payload.comments'))) {
                         foreach ($comments as $idx => $comment) {
-                            if (is_array($comment) && array_diff(array_keys($comment), ['id', 'text', 'timestamp', 'username', 'sender_id'])) {
+                            if (is_array($comment) && array_key_exists('subscriber_verified_at', $comment)
+                                && (! $youtube || ! is_string($comment['sender_id'] ?? null) || ! preg_match('/^UC[A-Za-z0-9_-]{22}$/D', $comment['sender_id']))) {
+                                $validator->errors()->add("payload.comments.{$idx}.subscriber_verified_at", 'Subscriber evidence requires a YouTube sender channel ID.');
+                            }
+                            if (is_array($comment) && array_diff(array_keys($comment), $youtube ? ['id', 'text', 'timestamp', 'username', 'sender_id', 'subscriber_verified_at'] : ['id', 'text', 'timestamp', 'username', 'sender_id'])) {
                                 $validator->errors()->add("payload.comments.{$idx}", 'Unknown comment fields.');
                             }
                         }

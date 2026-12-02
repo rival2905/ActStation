@@ -17,6 +17,6 @@ class AgentOfficePrincipal extends User
 
     protected function casts(): array
     {
-        return ['enabled' => 'boolean'];
+        return ['enabled' => 'boolean', 'continent_audience_accounts' => 'array'];
     }
 }

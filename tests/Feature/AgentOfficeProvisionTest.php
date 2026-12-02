@@ -115,6 +115,25 @@ test('provisioned relay principal holds exactly one social ability and passes th
     }
 });
 
+test('audience provisioning requires exact account scope and issues one ability', function (): void {
+    $f = gatewayFixture();
+    try {
+        $output = $f['dir'].'/audience.json';
+        $options = ['--name' => 'n8n audience fixture', '--ability' => 'agent:continent-audience-publish', '--cidr' => ['127.0.0.1/32'], '--output' => $output];
+        $this->artisan('agent-office:provision', $options)->assertFailed();
+        $this->artisan('agent-office:provision', $options + ['--account' => ['*']])->assertFailed();
+        expect(is_file($output))->toBeFalse();
+        $this->artisan('agent-office:provision', $options + ['--account' => ['actstationcontinent-youtube']])->assertSuccessful();
+        $issued = json_decode(file_get_contents($output), true, 8, JSON_THROW_ON_ERROR);
+        $principal = AgentOfficePrincipal::findOrFail($issued['principal_id']);
+        expect($issued['accounts'])->toBe(['actstationcontinent-youtube'])
+            ->and($principal->continent_audience_accounts)->toBe($issued['accounts'])
+            ->and($principal->tokens()->sole()->abilities)->toBe(['agent:continent-audience-publish']);
+    } finally {
+        gatewayCleanup($f);
+    }
+});
+
 test('default audit lives in the private registry directory, never in shared logs', function (): void {
     $config = require base_path('config/agent_office.php');
     expect(dirname($config['audit_path']))->toBe(dirname($config['registry_path']))

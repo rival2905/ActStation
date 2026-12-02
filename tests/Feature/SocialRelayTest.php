@@ -6,8 +6,10 @@ use App\Models\AgentOfficePrincipal;
 use App\Models\User;
 use App\Services\AgentOfficeSecurity;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -145,6 +147,122 @@ test('youtube relay comments deduplicate and pull without crossing instagram acc
         relayCall($this, $f, 'collector', 'publish', $body)->assertConflict();
         Http::assertNothingSent();
     } finally {
+        relayCleanup($f);
+    }
+});
+
+test('subscriber monitor schema stores optional encrypted evidence on existing traces', function () {
+    agentOfficeFixtureGuard();
+    $column = collect(Schema::getColumns('social_relay_traces'))->firstWhere('name', 'subscriber_verified_at');
+    expect($column)->not->toBeNull()
+        ->and($column['nullable'])->toBeTrue()
+        ->and($column['type_name'])->toBe('text');
+});
+
+test('youtube subscriber evidence survives signed pull ack and encrypted monitor trace without weakening dedupe', function () {
+    $f = relayFixture();
+    try {
+        $body = ['channel' => 'comments', 'account_ref' => 'actstationcontinent-youtube', 'delivery_id' => (string) Str::uuid(), 'payload' => relayYoutubeComment()];
+        $verified = now()->subMinute()->utc()->format('Y-m-d\TH:i:s\Z');
+        $body['payload']['comments'][0]['subscriber_verified_at'] = $verified;
+        relayCall($this, $f, 'collector', 'publish', $body)->assertCreated()->assertDontSee($verified);
+        relayCall($this, $f, 'collector', 'publish', $body)->assertOk()->assertJsonPath('data.duplicate', true);
+        $trace = DB::table('social_relay_traces')->where('account_ref', $body['account_ref'])->where('comment_id', $body['payload']['comments'][0]['id'])->first();
+        expect($trace->subscriber_verified_at)->not->toBe($verified)
+            ->and(Crypt::decryptString($trace->subscriber_verified_at))->toBe($verified);
+        $query = ['channel' => 'comments', 'account_ref' => $body['account_ref']];
+        $claim = relayCall($this, $f, 'office', 'pull', $query)->assertOk()->json('data');
+        expect($claim['payload'])->toEqual($body['payload']);
+        relayCall($this, $f, 'office', 'ack', $query + ['delivery_id' => $body['delivery_id'], 'claim_token' => $claim['claim_token']])->assertOk();
+        expect(DB::table('social_relay_messages')->where('delivery_id', $body['delivery_id'])->value('payload'))->toBeNull()
+            ->and(DB::table('social_relay_traces')->where('id', $trace->id)->value('subscriber_verified_at'))->toBe($trace->subscriber_verified_at);
+        $body['payload']['comments'][0]['subscriber_verified_at'] = now()->subMinutes(2)->utc()->format('Y-m-d\TH:i:s\Z');
+        relayCall($this, $f, 'collector', 'publish', $body)->assertConflict();
+        unset($body['payload']['comments'][0]['subscriber_verified_at']);
+        relayCall($this, $f, 'collector', 'publish', $body)->assertConflict();
+        expect(DB::table('social_relay_events')->where('message_id', DB::table('social_relay_messages')->where('delivery_id', $body['delivery_id'])->value('id'))->get()->toJson())->not->toContain('subscriber', $verified);
+        expect(file_get_contents($f['dir'].'/audit.jsonl'))->not->toContain('subscriber_verified_at', $verified);
+        Http::assertNothingSent();
+    } finally {
+        relayCleanup($f);
+    }
+});
+
+test('subscriber evidence accepts only canonical UTC seconds on identified youtube comments', function () {
+    $f = relayFixture();
+    try {
+        $body = ['channel' => 'comments', 'account_ref' => 'actstationcontinent-youtube', 'delivery_id' => (string) Str::uuid(), 'payload' => relayYoutubeComment()];
+        foreach ([null, '', false, 1, [], '2026-02-30T12:00:00Z', '2026-11-25T24:00:00Z', '2026-11-25T12:00:60Z',
+            '2026-11-25T12:00:00+00:00', '2026-11-25T12:00:00.000Z', '2026-11-25T12:00:00z', '2026-11-25 12:00:00Z',
+            "2026-11-25T12:00:00Z\n", ' 2026-11-25T12:00:00Z', '2026-11-25T12:00:00Z '] as $value) {
+            $body['payload']['comments'][0]['subscriber_verified_at'] = $value;
+            relayCall($this, $f, 'collector', 'publish', $body)->assertUnprocessable()->assertJsonValidationErrors('payload.comments.0.subscriber_verified_at');
+        }
+        $body['payload']['comments'][0]['subscriber_verified_at'] = '2026-11-25T12:00:00Z';
+        foreach ([null, '', '123', [], "UCAuz2caKezp1CVrJ0HRUpsA\n"] as $sender) {
+            $bad = $body;
+            $bad['payload']['comments'][0]['sender_id'] = $sender;
+            relayCall($this, $f, 'collector', 'publish', $bad)->assertUnprocessable()->assertJsonValidationErrors('payload.comments.0.subscriber_verified_at');
+        }
+        unset($body['payload']['comments'][0]['sender_id']);
+        relayCall($this, $f, 'collector', 'publish', $body)->assertUnprocessable()->assertJsonValidationErrors('payload.comments.0.subscriber_verified_at');
+        $instagram = ['channel' => 'comments', 'account_ref' => 'actstationcontinent', 'delivery_id' => (string) Str::uuid(), 'payload' => relayComment()];
+        $instagram['payload']['comments'][0] += ['sender_id' => '123', 'subscriber_verified_at' => '2026-11-25T12:00:00Z'];
+        relayCall($this, $f, 'collector', 'publish', $instagram)->assertUnprocessable()->assertJsonValidationErrors('payload.comments.0.subscriber_verified_at');
+        $body['payload']['comments'][0]['sender_id'] = 'UCAuz2caKezp1CVrJ0HRUpsA';
+        $body['payload']['comments'][0]['subscriber_status'] = false;
+        relayCall($this, $f, 'collector', 'publish', $body)->assertUnprocessable()->assertJsonValidationErrors('payload.comments.0');
+        $dispatch = relayYoutubeDispatch();
+        $dispatch['payload']['subscriber_verified_at'] = '2026-11-25T12:00:00Z';
+        relayCall($this, $f, 'office', 'publish', $dispatch)->assertUnprocessable()->assertJsonValidationErrors('payload');
+        expect(DB::table('social_relay_messages')->where('delivery_id', $body['delivery_id'])->exists())->toBeFalse();
+        Http::assertNothingSent();
+    } finally {
+        relayCleanup($f);
+    }
+});
+
+test('internal subscriber labels expire after 24 hours and never infer negative status or leak publicly', function () {
+    $f = relayFixture();
+    Carbon::setTestNow(Carbon::now('UTC')->startOfSecond());
+    try {
+        $comment = relayYoutubeComment();
+        $base = $comment['comments'][0];
+        $times = [now(), now()->subDay(), now()->subDay()->subSecond(), now()->addSecond(), null];
+        $comment['comments'] = [];
+        foreach ($times as $i => $at) {
+            $row = array_replace($base, ['id' => 'SubscriberFixture_'.$i, 'text' => 'subscriber-fixture-'.$i]);
+            if ($at !== null) {
+                $row['subscriber_verified_at'] = $at->utc()->format('Y-m-d\TH:i:s\Z');
+            }
+            $comment['comments'][] = $row;
+        }
+        relayCall($this, $f, 'collector', 'publish', ['channel' => 'comments', 'account_ref' => $comment['account_ref'], 'delivery_id' => (string) Str::uuid(), 'payload' => $comment])->assertCreated();
+        $this->get('/admin/social-relay')->assertRedirect('/admin/login');
+        $role = Role::create(['name' => 'subscriber-monitor-'.bin2hex(random_bytes(4)), 'guard_name' => 'web', 'panel_access' => 'internal']);
+        $operator = User::withoutEvents(fn () => User::factory()->create(['is_active' => true]));
+        $operator->assignRole($role);
+        $this->actingAs($operator)->get('/admin/social-relay')->assertForbidden();
+        $role->givePermissionTo(Permission::firstOrCreate(['name' => 'setting.email', 'guard_name' => 'web']));
+        $operator->unsetRelation('roles');
+        foreach ([true, true, false, false, false] as $i => $verified) {
+            $response = $this->get('/admin/social-relay?search=SubscriberFixture_'.$i)->assertOk()->assertSee('subscriber-fixture-'.$i);
+            $response->assertSee($verified ? 'Subscriber terverifikasi' : 'Status subscriber belum diketahui')
+                ->assertDontSee($verified ? 'Status subscriber belum diketahui' : 'Subscriber terverifikasi')
+                ->assertDontSee('Bukan subscriber')->assertDontSee('subscriber_verified_at');
+            if ($times[$i] !== null) {
+                $response->assertDontSee($times[$i]->format('Y-m-d\TH:i:s\Z'));
+            }
+        }
+        $this->get('/continent')->assertOk()->assertDontSee('subscriber-fixture')->assertDontSee('Subscriber terverifikasi')->assertDontSee('subscriber_verified_at');
+        $this->getJson('/api/v1/continent/recap')->assertOk()->assertDontSee('subscriber-fixture')->assertDontSee('subscriber_verified_at');
+        Carbon::setTestNow(now()->addSecond());
+        $this->get('/admin/social-relay?search=SubscriberFixture_1')->assertOk()->assertSee('Status subscriber belum diketahui')->assertDontSee('Subscriber terverifikasi');
+        DB::table('social_relay_traces')->where('comment_id', 'SubscriberFixture_0')->update(['subscriber_verified_at' => 'broken-ciphertext']);
+        $this->get('/admin/social-relay?search=SubscriberFixture_0')->assertOk()->assertSee('Status subscriber belum diketahui');
+        Http::assertNothingSent();
+    } finally {
+        Carbon::setTestNow();
         relayCleanup($f);
     }
 });
@@ -497,6 +615,8 @@ test('internal monitor lists the comment journey with filters and search only fo
         $outsider->assignRole($plain);
         $this->actingAs($outsider)->get('/admin/social-relay')->assertForbidden();
         $this->actingAs($operator)->get('/admin/social-relay')->assertOk()->assertSee('Monitoring Balas Komentar')
+            ->assertSeeInOrder(['>ActStation Continent</div>', '>Monitoring Balas Komentar</span>', '>Riwayat & Composer Email</span>'], escape: false)
+            ->assertDontSee('>Jelajah Continent</span>', escape: false)
             ->assertSee('synthetic-comment-canary')->assertSee('Synthetic reply')->assertSee('@warga_satu')->assertSee('Terjadwal kirim')
             ->assertSee('@actstationcontinent')->assertSee('ke: balasan publik')->assertSee('Lihat perjalanan');
         $this->get('/admin/social-relay?search=@warga_satu&status=terjadwal&platform=instagram')->assertOk()->assertSee('synthetic-comment-canary');

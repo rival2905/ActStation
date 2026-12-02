@@ -65,7 +65,7 @@ class SettingService
     {
         /** @var array<string, string|null> $settings */
         $settings = Cache::rememberForever('settings:all', function (): array {
-            return Setting::all()->pluck('value', 'key')->all();
+            return Setting::where('group', '!=', 'continent')->pluck('value', 'key')->all();
         });
 
         if (! array_key_exists($key, $settings)) {

@@ -198,7 +198,8 @@ final class SocialRelay
                     'comment_id' => $comment['id'], 'media_id' => $payload['media']['id'], 'permalink' => $payload['media']['permalink'],
                     'username' => $comment['username'] ?? null, 'comment_text' => Crypt::encryptString($comment['text']),
                     'commented_at' => Carbon::parse($comment['timestamp'])->utc(), 'status' => 'masuk', 'received_at' => $now,
-                    'comment_delivery_id' => $row->delivery_id, 'created_at' => $now, 'updated_at' => $now]);
+                    'comment_delivery_id' => $row->delivery_id, 'created_at' => $now, 'updated_at' => $now]
+                    + (isset($comment['subscriber_verified_at']) ? ['subscriber_verified_at' => Crypt::encryptString($comment['subscriber_verified_at'])] : []));
             }
         } elseif ($row->channel === 'dispatch') {
             $values = ['item_id' => $payload['item_id'], 'dispatch_delivery_id' => $row->delivery_id, 'lane' => $payload['lane'],

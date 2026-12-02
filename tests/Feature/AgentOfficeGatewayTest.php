@@ -3,9 +3,12 @@
 declare(strict_types=1);
 
 use App\Models\AgentOfficePrincipal;
+use App\Modules\Continent\Services\ContinentRecap;
 use App\Services\AgentOfficeSecurity;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
 
 function gatewayFixture(): array
 {
@@ -17,6 +20,9 @@ function gatewayFixture(): array
     Http::preventStrayRequests();
     $dir = str_replace('\\', '/', getenv('TMPDIR')).'/gateway-'.bin2hex(random_bytes(8));
     mkdir($dir, 0700, true);
+    if (PHP_OS_FAMILY === 'Windows') {
+        (new Process(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', '$p=$env:GATEWAY_FIXTURE; $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; icacls.exe $p /inheritance:r /grant:r "*$($sid):(OI)(CI)F"; exit $LASTEXITCODE'], null, ['GATEWAY_FIXTURE' => $dir]))->mustRun();
+    }
     config(['agent_office.enabled' => true, 'agent_office.allow_loopback_http' => true, 'agent_office.master_key' => base64_encode(random_bytes(32)), 'agent_office.registry_path' => $dir.'/registry.enc', 'agent_office.state_path' => $dir.'/state.json', 'agent_office.audit_path' => $dir.'/audit.jsonl']);
     $principal = AgentOfficePrincipal::create(['name' => 'Synthetic gateway', 'enabled' => true]);
     $token = $principal->createToken('fixture', ['agent:health-read'], now()->addHour())->plainTextToken;
@@ -27,13 +33,14 @@ function gatewayFixture(): array
     return compact('dir', 'principal', 'token', 'secret', 'snapshot');
 }
 
-function gatewayHeaders(array $fixture, ?string $nonce = null, string $target = '/api/v1/internal/agent-office/system-health'): array
+function gatewayHeaders(array $fixture, ?string $nonce = null, string $target = '/api/v1/internal/agent-office/system-health', string $body = ''): array
 {
     $timestamp = (string) time();
     $nonce ??= bin2hex(random_bytes(32));
-    $canonical = implode("\n", ['v1', 'GET', $target, $timestamp, $nonce, 'fixture-key', hash('sha256', $fixture['token']), hash('sha256', ''), '']);
+    $headers = $body === '' ? [] : ['Content-Type' => 'application/json', 'Idempotency-Key' => (string) Str::uuid()];
+    $canonical = implode("\n", ['v1', $body === '' ? 'GET' : 'POST', $target, $timestamp, $nonce, 'fixture-key', hash('sha256', $fixture['token']), hash('sha256', $body), $headers['Idempotency-Key'] ?? '']);
 
-    return ['Accept' => 'application/json', 'Authorization' => 'Bearer '.$fixture['token'], 'X-Agent-Key-Id' => 'fixture-key', 'X-Agent-Timestamp' => $timestamp, 'X-Agent-Nonce' => $nonce, 'X-Agent-Signature' => hash_hmac('sha256', $canonical, $fixture['secret'])];
+    return $headers + ['Accept' => 'application/json', 'Authorization' => 'Bearer '.$fixture['token'], 'X-Agent-Key-Id' => 'fixture-key', 'X-Agent-Timestamp' => $timestamp, 'X-Agent-Nonce' => $nonce, 'X-Agent-Signature' => hash_hmac('sha256', $canonical, $fixture['secret'])];
 }
 
 function gatewayCleanup(array $fixture): void
@@ -56,6 +63,133 @@ test('gateway is disabled and rejects before any database query', function (): v
         ->assertForbidden()
         ->assertJsonPath('meta.code', 'gateway_forbidden')
         ->assertJsonStructure(['message', 'errors', 'meta' => ['request_id']]);
+});
+
+test('audience aggregate publishes exact signed receipt with account scope and no recap mutation', function (): void {
+    $f = gatewayFixture();
+    try {
+        config(['agent_office.continent_audience_enabled' => true]);
+        $f['token'] = $f['principal']->createToken('audience', ['agent:continent-audience-publish'], now()->addHour())->plainTextToken;
+        $f['principal']->forceFill(['continent_audience_accounts' => ['actstationcontinent-youtube']])->save();
+        $snapshot = ['account_ref' => 'actstationcontinent-youtube', 'platform' => 'youtube', 'metric' => 'subscribers', 'count' => 123, 'observed_at' => gmdate('Y-m-d\TH:i:s\Z')];
+        $recap = DB::table('continent_recaps')->where('id', 1)->first();
+        $target = '/api/v1/internal/agent-office/continent/audience';
+        $raw = json_encode($snapshot, JSON_THROW_ON_ERROR);
+        $headers = gatewayHeaders($f, target: $target, body: $raw);
+        $send = fn (array $headers, string $raw) => $this->call('POST', $target, [], [], [], $this->transformHeadersToServerVars($headers), $raw);
+        config(['agent_office.continent_audience_enabled' => false]);
+        $send($headers, $raw)->assertForbidden();
+        config(['agent_office.continent_audience_enabled' => true]);
+        $response = $send($headers, $raw)->assertOk()->assertExactJson(['data' => $snapshot]);
+        $canonical = implode("\n", ['office-response-v1', '200', $headers['X-Agent-Nonce'], $response->headers->get('X-Office-Timestamp'), $response->headers->get('X-Office-Nonce'), hash('sha256', $response->getContent())]);
+        $response->assertHeader('X-Office-Signature', hash_hmac('sha256', $canonical, $f['secret']));
+        $send($headers, $raw)->assertStatus(409);
+        $send(gatewayHeaders($f, target: $target, body: $raw), $raw)->assertOk()->assertExactJson(['data' => $snapshot]);
+        foreach ([
+            [403, ['account_ref' => 'sircuan-youtube']],
+            [422, ['platform' => 'instagram', 'metric' => 'followers']],
+            [422, ['count' => '123']], [422, ['count' => -1]], [422, ['count' => 9007199254740992]],
+            [422, ['subscriber_ids' => ['fixture']]], [422, ['observed_at' => '2026-11-31T00:00:00Z']],
+            [422, ['observed_at' => gmdate('Y-m-d\TH:i:s\Z', time() + 120)]],
+            [422, ['observed_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 90000)]],
+            [409, ['count' => 124]],
+            [409, ['observed_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 60)]],
+        ] as [$status, $diff]) {
+            $body = json_encode(array_replace($snapshot, $diff), JSON_THROW_ON_ERROR);
+            $send(gatewayHeaders($f, target: $target, body: $body), $body)->assertStatus($status);
+        }
+        $send(gatewayHeaders($f, target: $target, body: $raw), $raw.' ')->assertForbidden();
+        $health = $f;
+        $health['token'] = $f['principal']->createToken('health-only', ['agent:health-read'], now()->addHour())->plainTextToken;
+        $send(gatewayHeaders($health, target: $target, body: $raw), $raw)->assertForbidden();
+        expect(DB::table('continent_audiences')->where('account_ref', $snapshot['account_ref'])->value('count'))->toBe(123);
+        expect((array) DB::table('continent_recaps')->where('id', 1)->first())->toBe((array) $recap);
+        Http::assertNothingSent();
+    } finally {
+        gatewayCleanup($f);
+    }
+});
+
+test('citizen recap uses a dedicated signed grant and keeps identities private', function (): void {
+    $f = gatewayFixture();
+    try {
+        $target = '/api/v1/internal/agent-office/continent/recap';
+        $snapshot = ['observed_at' => gmdate('Y-m-d\TH:i:s\Z'), 'total' => 17, 'by_platform' => ['instagram' => 11, 'tiktok' => 3, 'youtube' => 2, 'other' => 1]];
+        $body = json_encode($snapshot, JSON_THROW_ON_ERROR);
+        $send = function (array $headers, string $raw, array $server = []) use ($target) {
+            $server += ['CONTENT_TYPE' => 'application/json', 'REQUEST_URI' => $target];
+            foreach ($headers as $key => $value) {
+                if ($key !== 'Content-Type') {
+                    $server['HTTP_'.strtoupper(str_replace('-', '_', $key))] = $value;
+                }
+            }
+
+            $uri = ($server['HTTPS'] ?? null) === 'on' ? 'https://localhost'.$target : $target;
+
+            return $this->call('POST', $uri, [], [], [], $server, $raw);
+        };
+        config(['agent_office.continent_recap_enabled' => true]);
+        $send(gatewayHeaders($f, target: $target, body: $body), $body)->assertForbidden();
+        $f['token'] = $f['principal']->createToken('recap', ['agent:continent-recap-publish'], now()->addHour())->plainTextToken;
+        $headers = gatewayHeaders($f, target: $target, body: $body);
+        config(['agent_office.continent_recap_enabled' => false]);
+        $send($headers, $body)->assertForbidden();
+        config(['agent_office.continent_recap_enabled' => true]);
+        $send($headers, $body.' ')->assertForbidden();
+        $accepted = $send($headers, $body)->assertOk()->assertJsonPath('data.total', 17)->assertHeader('X-Office-Request-Nonce', $headers['X-Agent-Nonce']);
+        $responseTs = $accepted->headers->get('X-Office-Timestamp');
+        $responseNonce = $accepted->headers->get('X-Office-Nonce');
+        $canonical = implode("\n", ['office-response-v1', '200', $headers['X-Agent-Nonce'], $responseTs, $responseNonce, hash('sha256', $accepted->getContent())]);
+        $accepted->assertHeader('X-Office-Signature', hash_hmac('sha256', $canonical, $f['secret']));
+        $send($headers, $body)->assertConflict();
+        $send(gatewayHeaders($f, target: $target, body: $body), $body)->assertOk()->assertJsonPath('data.by_platform.instagram', 11);
+        $bad = json_encode($snapshot + ['username' => 'private-sentinel'], JSON_THROW_ON_ERROR);
+        $send(gatewayHeaders($f, target: $target, body: $bad), $bad)->assertUnprocessable()->assertDontSee('private-sentinel');
+        $older = json_encode(array_replace($snapshot, ['observed_at' => gmdate('Y-m-d\TH:i:s\Z', time() - 60)]), JSON_THROW_ON_ERROR);
+        $send(gatewayHeaders($f, target: $target, body: $older), $older)->assertConflict();
+        $this->getJson('/api/v1/continent/recap')->assertOk()->assertJsonPath('data.total', 17)
+            ->assertJsonPath('data.by_platform', $snapshot['by_platform'])->assertJsonMissingPath('data.directory')->assertDontSee('private-sentinel');
+        $this->get('/continent')->assertOk()->assertSee('17')->assertDontSee('private-sentinel');
+
+        $withNames = array_replace($snapshot, ['observed_at' => gmdate('Y-m-d\TH:i:s\Z', time() + 1), 'usernames' => [
+            ['platform' => 'tiktok', 'username' => 'private-sentinel', 'building_name' => 'Rumah Élan', 'admission_comment' => "Private source comment 🐱\nSecond line"],
+        ]]);
+        $raw = json_encode($withNames, JSON_THROW_ON_ERROR);
+        $send(gatewayHeaders($f, target: $target, body: $raw), $raw)->assertOk()
+            ->assertJsonPath('data.usernames_sha256', hash('sha256', json_encode($withNames['usernames'], JSON_THROW_ON_ERROR)))
+            ->assertDontSee('private-sentinel')->assertDontSee('Private source comment');
+        $send(gatewayHeaders($f, target: $target, body: $raw), $raw)->assertOk();
+        $ciphertext = DB::table('continent_recaps')->where('id', 1)->value('private_usernames');
+        expect($ciphertext)->toBeString()->not->toContain('private-sentinel');
+        [, $imported] = app(ContinentRecap::class)->adminSnapshot();
+        expect($imported)->toBe($withNames['usernames']);
+        $this->get('/admin/continent')->assertRedirect('/admin/login');
+        $this->getJson('/api/v1/continent/recap')->assertOk()->assertJsonMissingPath('data.usernames')->assertDontSee('private-sentinel');
+        $this->get('/continent')->assertOk()->assertDontSee('private-sentinel');
+
+        $changed = json_encode(array_replace($withNames, ['usernames' => []]), JSON_THROW_ON_ERROR);
+        $send(gatewayHeaders($f, target: $target, body: $changed), $changed)->assertConflict();
+        $extra = $withNames;
+        $extra['usernames'][0]['comment'] = 'not-allowed';
+        $bad = json_encode($extra, JSON_THROW_ON_ERROR);
+        $send(gatewayHeaders($f, target: $target, body: $bad), $bad)->assertUnprocessable()->assertDontSee('not-allowed');
+        $invalidComment = $withNames;
+        $invalidComment['usernames'][0]['admission_comment'] = ['private-invalid-shape'];
+        $bad = json_encode($invalidComment, JSON_THROW_ON_ERROR);
+        $send(gatewayHeaders($f, target: $target, body: $bad), $bad)->assertUnprocessable()->assertDontSee('private-invalid-shape');
+        $withNames['usernames'][] = ['platform' => 'tiktok', 'username' => 'PRIVATE-SENTINEL'];
+        $duplicate = json_encode($withNames, JSON_THROW_ON_ERROR);
+        $send(gatewayHeaders($f, target: $target, body: $duplicate), $duplicate)->assertUnprocessable();
+
+        $registry = $f['snapshot'];
+        $registry['version']++;
+        $registry['allowlist'][] = ['cidr' => '192.0.2.1/32', 'expires_at' => null];
+        app(AgentOfficeSecurity::class)->publish($registry);
+        $send(gatewayHeaders($f, target: $target, body: $raw), $raw, ['REMOTE_ADDR' => '192.0.2.1', 'HTTPS' => 'on'])->assertForbidden();
+        $send(gatewayHeaders($f, target: $target, body: $body), $body, ['REMOTE_ADDR' => '192.0.2.1', 'HTTPS' => 'on'])->assertConflict();
+    } finally {
+        gatewayCleanup($f);
+    }
 });
 
 test('signed persistent bot health measures database without external requests', function (): void {

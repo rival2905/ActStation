@@ -432,6 +432,37 @@
                 </li>
                 @endcan
 
+                @canany(['setting.update', 'setting.email'])
+                <li class="nav-item">
+                    <div class="row navbar-vertical-label-wrapper mt-3 mb-2">
+                        <div class="col-auto navbar-vertical-label">ActStation Continent</div>
+                        <div class="col ps-0"><hr class="mb-0 navbar-vertical-divider" /></div>
+                    </div>
+                </li>
+                @endcanany
+
+                @can('setting.update')
+                <li class="nav-item">
+                    <a class="nav-link {{ request()->routeIs('admin.continent.*') ? 'active' : '' }}" href="{{ route('admin.continent.index') }}">
+                        <div class="d-flex align-items-center">
+                            <span class="nav-link-icon"><span class="fas fa-globe"></span></span>
+                            <span class="nav-link-text ps-1">Jelajah Continent</span>
+                        </div>
+                    </a>
+                </li>
+                @endcan
+
+                @can('setting.email')
+                <li class="nav-item">
+                    <a class="nav-link {{ request()->routeIs('admin.social-relay.*') ? 'active' : '' }}" href="{{ route('admin.social-relay.index') }}">
+                        <div class="d-flex align-items-center">
+                            <span class="nav-link-icon"><span class="fas fa-comments"></span></span>
+                            <span class="nav-link-text ps-1">Monitoring Balas Komentar</span>
+                        </div>
+                    </a>
+                </li>
+                @endcan
+
                 @canany(['article.view', 'article-category.view', 'banner.view', 'announcement.view', 'faq.view', 'gallery.view'])
                 <li class="nav-item">
                     <div class="row navbar-vertical-label-wrapper mt-3 mb-2">
@@ -632,14 +663,6 @@
                         <div class="d-flex align-items-center">
                             <span class="nav-link-icon"><span class="fas fa-paper-plane"></span></span>
                             <span class="nav-link-text ps-1">Riwayat & Composer Email</span>
-                        </div>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('admin.social-relay.*') ? 'active' : '' }}" href="{{ route('admin.social-relay.index') }}" role="button">
-                        <div class="d-flex align-items-center">
-                            <span class="nav-link-icon"><span class="fas fa-comments"></span></span>
-                            <span class="nav-link-text ps-1">Monitoring Balas Komentar</span>
                         </div>
                     </a>
                 </li>

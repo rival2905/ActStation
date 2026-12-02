@@ -12,14 +12,14 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
-#[Signature('agent-office:provision {--name=} {--ability=agent:health-read} {--cidr=*} {--output=} {--days=30} {--disable}')]
+#[Signature('agent-office:provision {--name=} {--ability=agent:health-read} {--cidr=*} {--account=*} {--output=} {--days=30} {--disable}')]
 #[Description('Provision or disable Agent Office machine credentials and security registry')]
 class AgentOfficeProvision extends Command
 {
     // One ability per token; the gateway rejects relay tokens holding anything else.
-    private const ABILITIES = ['agent:health-read', 'agent:social-collector', 'agent:social-office', 'agent:social-sender'];
+    private const ABILITIES = ['agent:health-read', 'agent:social-collector', 'agent:social-office', 'agent:social-sender', 'agent:continent-recap-publish', 'agent:continent-audience-publish'];
 
-    protected $signature = 'agent-office:provision {--name=} {--ability=agent:health-read} {--cidr=*} {--output=} {--days=30} {--disable}';
+    protected $signature = 'agent-office:provision {--name=} {--ability=agent:health-read} {--cidr=*} {--account=*} {--output=} {--days=30} {--disable}';
 
     protected $description = 'Provision or disable Agent Office machine credentials and security registry';
 
@@ -56,6 +56,15 @@ class AgentOfficeProvision extends Command
         $ability = $this->option('ability');
         if (! is_string($ability) || ! in_array($ability, self::ABILITIES, true)) {
             $this->error('Invalid ability.');
+
+            return self::FAILURE;
+        }
+
+        $accounts = array_values(array_unique((array) $this->option('account')));
+        if ($ability === 'agent:continent-audience-publish'
+            ? ($accounts === [] || array_diff($accounts, array_keys(config('agent_office.continent_audience_accounts'))) !== [])
+            : $accounts !== []) {
+            $this->error('Invalid audience account scope.');
 
             return self::FAILURE;
         }
@@ -263,6 +272,9 @@ class AgentOfficeProvision extends Command
                 'enabled' => true,
             ]);
 
+            if ($accounts !== []) {
+                $principal->forceFill(['continent_audience_accounts' => $accounts])->save();
+            }
             $tokenResult = $principal->createToken('agent-office', [$ability], $tokenExpiry);
             $plainToken = $tokenResult->plainTextToken;
 
@@ -309,6 +321,9 @@ class AgentOfficeProvision extends Command
                 'expires_at' => $tokenExpiry->toIso8601String(),
                 'cidrs' => $validatedCidrs,
             ];
+            if ($accounts !== []) {
+                $credentials['accounts'] = $accounts;
+            }
 
             $json = json_encode($credentials, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 

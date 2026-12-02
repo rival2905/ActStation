@@ -5,6 +5,13 @@ declare(strict_types=1);
 return [
     'enabled' => (bool) env('AGENT_OFFICE_ENABLED', false),
     'social_relay_enabled' => (bool) env('AGENT_OFFICE_SOCIAL_RELAY_ENABLED', false),
+    'continent_recap_enabled' => (bool) env('AGENT_OFFICE_CONTINENT_RECAP_ENABLED', false),
+    'continent_audience_enabled' => (bool) env('AGENT_OFFICE_CONTINENT_AUDIENCE_ENABLED', false),
+    'continent_audience_accounts' => [
+        'actstationcontinent-youtube' => 'youtube', 'sircuan-youtube' => 'youtube',
+        'actstationcontinent' => 'instagram', 'sircuan' => 'instagram',
+        'actstationcontinent-tiktok' => 'tiktok', 'sircuan-tiktok' => 'tiktok',
+    ],
     // Each platform account has its own mailbox and trace rows.
     'social_relay_accounts' => ['actstationcontinent', 'sircuan', 'actstationcontinent-youtube', 'sircuan-youtube'],
     'social_relay_youtube_accounts' => [
