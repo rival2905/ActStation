@@ -11,6 +11,10 @@ use Throwable;
 
 class AgentOfficeSecurity
 {
+    public const MAX_AUDIT_BYTES = 10 * 1024 * 1024;
+
+    public const MAX_AUDIT_ARCHIVES = 5;
+
     public function snapshot(bool $requireActive = true): array
     {
         if ($requireActive && ! config('agent_office.enabled')) {
@@ -271,16 +275,82 @@ class AgentOfficeSecurity
     {
         $path = self::privatePath('agent_office.audit_path');
         $line = json_encode(array_intersect_key($entry, array_flip(['event', 'operator_id', 'version'])) + ['at' => gmdate('c')], JSON_THROW_ON_ERROR)."\n";
-        $f = @fopen($path, 'ab');
-        if ($f === false) {
+        if (! self::appendAuditLine($path, $line, true)) {
             throw new RuntimeException('audit_unavailable');
         }
+    }
+
+    /** Append one JSONL audit line under an exclusive lock, rotating active file before it exceeds the size cap. */
+    public static function appendAuditLine(mixed $path, string $line, bool $fsync = false): bool
+    {
+        if (! is_string($path) || $path === '' || ! is_dir(dirname($path)) || is_link($path) || is_link($path.'.lock')) {
+            return false;
+        }
+        $parentReal = realpath(dirname($path));
+        if ($parentReal === false) {
+            return false;
+        }
+        $real = strtolower(str_replace('\\', '/', realpath($path) ?: $parentReal.'/'.basename($path)));
+        $public = strtolower(str_replace('\\', '/', (string) realpath(public_path())));
+        if ($public !== '' && ($real === $public || str_starts_with($real, $public.'/'))) {
+            return false;
+        }
+        $lock = @fopen($path.'.lock', 'c+b');
+        if ($lock === false || ! @chmod($path.'.lock', 0600)) {
+            if ($lock !== false) {
+                fclose($lock);
+            }
+
+            return false;
+        }
         try {
-            if (! chmod($path, 0600) || ! flock($f, LOCK_EX) || fstat($f)['size'] >= 10 * 1024 * 1024 || fwrite($f, $line) !== strlen($line) || ! fflush($f) || ! fsync($f)) {
-                throw new RuntimeException('audit_unavailable');
+            if (! flock($lock, LOCK_EX)) {
+                return false;
+            }
+            clearstatcache(true, $path);
+            if (is_link($path)) {
+                return false;
+            }
+            $maxBytes = max(256, min(self::MAX_AUDIT_BYTES, (int) config('agent_office.audit_max_bytes', self::MAX_AUDIT_BYTES)));
+            $archives = max(1, min(20, (int) config('agent_office.audit_max_archives', self::MAX_AUDIT_ARCHIVES)));
+            $size = is_file($path) ? filesize($path) : 0;
+            if ($size === false) {
+                return false;
+            }
+            if ($size >= $maxBytes || ($size > 0 && $size + strlen($line) > $maxBytes)) {
+                for ($i = $archives; $i >= 1; $i--) {
+                    $src = $i === 1 ? $path : $path.'.'.($i - 1);
+                    $dst = $path.'.'.$i;
+                    if (is_link($src) || is_link($dst)) {
+                        return false;
+                    }
+                    if ($i === $archives && is_file($dst) && ! @unlink($dst)) {
+                        return false;
+                    }
+                    if (is_file($src)) {
+                        if (! @chmod($src, 0600) || ! @rename($src, $dst) || ! @chmod($dst, 0600)) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            $f = @fopen($path, 'ab');
+            // Created files inherit umask (often 0644 on POSIX); the private directory check denies anything wider than 0600.
+            if ($f === false || ! @chmod($path, 0600)) {
+                if ($f !== false) {
+                    fclose($f);
+                }
+
+                return false;
+            }
+            try {
+                return fwrite($f, $line) === strlen($line) && fflush($f) && (! $fsync || fsync($f));
+            } finally {
+                fclose($f);
             }
         } finally {
-            fclose($f);
+            flock($lock, LOCK_UN);
+            fclose($lock);
         }
     }
 

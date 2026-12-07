@@ -27,5 +27,7 @@ return [
     'registry_path' => storage_path('app/private/agent-office/registry.enc'),
     'state_path' => storage_path('app/private/agent-office/state.json'),
     'audit_path' => storage_path('app/private/agent-office/audit.jsonl'),
+    'audit_max_bytes' => 10 * 1024 * 1024,
+    'audit_max_archives' => 5,
     'master_key' => env('AGENT_OFFICE_MASTER_KEY'),
 ];

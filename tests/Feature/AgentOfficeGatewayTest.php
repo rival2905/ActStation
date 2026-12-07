@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\AgentOfficePrincipal;
 use App\Modules\Continent\Services\ContinentRecap;
+use App\Services\AgentOfficePrivateDirectory;
 use App\Services\AgentOfficeSecurity;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -349,6 +350,30 @@ test('provision writes only private exclusive output and preserves older keys', 
         expect(AgentOfficePrincipal::count())->toBe($count);
         $this->artisan('agent-office:provision', ['--disable' => true])->assertSuccessful();
         $this->get('/api/v1/internal/agent-office/system-health', gatewayHeaders($f))->assertStatus(503);
+    } finally {
+        gatewayCleanup($f);
+    }
+});
+
+test('gateway audit rotates atomically with bounded archives and preserves private acl', function (): void {
+    $f = gatewayFixture();
+    try {
+        config(['agent_office.audit_max_bytes' => 256, 'agent_office.audit_max_archives' => 2]);
+        for ($i = 0; $i < 6; $i++) {
+            $this->get('/api/v1/internal/agent-office/system-health', gatewayHeaders($f))->assertOk();
+        }
+        // Seed a full oversized active audit log (> cap) like production after 5-6 days; next request recovers immediately.
+        file_put_contents($f['dir'].'/audit.jsonl', str_repeat('{"oversized":true}'."\n", 30));
+        @chmod($f['dir'].'/audit.jsonl', 0600);
+        $this->get('/api/v1/internal/agent-office/system-health', gatewayHeaders($f))->assertOk();
+
+        expect(is_file($f['dir'].'/audit.jsonl'))->toBeTrue()
+            ->and(filesize($f['dir'].'/audit.jsonl'))->toBeLessThanOrEqual(256)
+            ->and(is_file($f['dir'].'/audit.jsonl.1'))->toBeTrue()
+            ->and(is_file($f['dir'].'/audit.jsonl.2'))->toBeTrue()
+            ->and(is_file($f['dir'].'/audit.jsonl.3'))->toBeFalse();
+        AgentOfficePrivateDirectory::verify($f['dir']);
+        expect(AgentOfficeSecurity::appendAuditLine(public_path('audit-illegal.jsonl'), "{}\n"))->toBeFalse();
     } finally {
         gatewayCleanup($f);
     }

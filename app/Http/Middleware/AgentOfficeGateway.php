@@ -184,37 +184,9 @@ class AgentOfficeGateway
 
     private function audit(array $entry): bool
     {
-        $path = config('agent_office.audit_path');
-        if (! is_string($path) || ! is_dir(dirname($path)) || is_link($path)) {
-            return false;
-        }
-        $real = strtolower(str_replace('\\', '/', realpath($path) ?: realpath(dirname($path))));
-        $public = strtolower(str_replace('\\', '/', realpath(public_path())));
-        if ($real === $public || str_starts_with($real, $public.'/')) {
-            return false;
-        }
-        $f = @fopen($path, 'ab');
-        // Created files inherit umask (often 0644 on POSIX); the private directory check denies anything wider than 0600.
-        if ($f === false || ! chmod($path, 0600)) {
-            if ($f !== false) {
-                fclose($f);
-            }
-
-            return false;
-        }
-        try {
-            if (flock($f, LOCK_EX)) {
-                $line = json_encode($entry, JSON_THROW_ON_ERROR)."\n";
-                if (fstat($f)['size'] >= 10 * 1024 * 1024) {
-                    return false;
-                }
-
-                return fwrite($f, $line) === strlen($line) && fflush($f);
-            }
-
-            return false;
-        } finally {
-            fclose($f);
-        }
+        return AgentOfficeSecurity::appendAuditLine(
+            config('agent_office.audit_path'),
+            json_encode($entry, JSON_THROW_ON_ERROR)."\n",
+        );
     }
 }
