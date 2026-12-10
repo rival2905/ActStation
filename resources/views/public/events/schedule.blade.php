@@ -7,33 +7,14 @@
 @section('og_description', 'Jadwal pertandingan lengkap turnamen ' . $event->title . '.')
 
 @section('content')
-<div class="card mb-4 overflow-hidden border">
-    <div class="card-body p-4">
-        <h1 class="h2 fw-bolder mb-1">{{ $event->title }}</h1>
-        <p class="text-muted fs-10 mb-0">Jadwal Pertandingan Lengkap & Plotting Lapangan</p>
-    </div>
-</div>
+@include('public.events._header-and-tabs', [
+    'event' => $event,
+    'activeTab' => 'schedule',
+    'h1Class' => 'h2 fw-bolder mb-1',
+    'subtitle' => 'Jadwal Pertandingan Lengkap & Plotting Lapangan',
+])
 
-<!-- Navigasi Tab Event -->
-<ul class="nav nav-tabs mb-4">
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.show', $event->slug) }}">Deskripsi & Kategori</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.tournament', $event->slug) }}">Bagan Turnamen</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link active fw-bold" href="{{ route('events.schedule', $event->slug) }}">Jadwal Pertandingan</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.results', $event->slug) }}">Hasil & Klasemen</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.tickets', $event->slug) }}">Tiket Penonton</a>
-    </li>
-</ul>
-
-<div class="card">
+<div class="card mb-4">
     <div class="card-header bg-body-tertiary">
         <h6 class="mb-0">Daftar Pertandingan ({{ $games->count() }} Laga)</h6>
     </div>
@@ -58,7 +39,7 @@
                             <small class="text-muted">{{ $game->game_time?->format('H:i') ?? '-' }} WIB</small>
                         </td>
                         <td>
-                            <span class="badge bg-100 text-dark border">{{ $game->category?->name ?? '-' }}</span>
+                            <span class="badge badge-subtle-secondary border">{{ $game->category?->name ?? '-' }}</span>
                         </td>
                         <td class="text-end fw-bold">
                             {{ $game->teamA?->team_name ?? $game->team_a_label ?? 'TBD' }}

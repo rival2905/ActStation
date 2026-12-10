@@ -7,31 +7,12 @@
 @section('og_description', 'Hasil pertandingan resmi dan klasemen turnamen ' . $event->title . '.')
 
 @section('content')
-<div class="card mb-4 overflow-hidden border">
-    <div class="card-body p-4">
-        <h1 class="h2 fw-bolder mb-1">{{ $event->title }}</h1>
-        <p class="text-muted fs-10 mb-0">Live Score, Hasil Pertandingan Resmi, dan Podium Juara</p>
-    </div>
-</div>
-
-<!-- Navigasi Tab Event -->
-<ul class="nav nav-tabs mb-4">
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.show', $event->slug) }}">Deskripsi & Kategori</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.tournament', $event->slug) }}">Bagan Turnamen</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.schedule', $event->slug) }}">Jadwal Pertandingan</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link active fw-bold" href="{{ route('events.results', $event->slug) }}">Hasil & Klasemen</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.tickets', $event->slug) }}">Tiket Penonton</a>
-    </li>
-</ul>
+@include('public.events._header-and-tabs', [
+    'event' => $event,
+    'activeTab' => 'results',
+    'h1Class' => 'h2 fw-bolder mb-1',
+    'subtitle' => 'Live Score, Hasil Pertandingan Resmi, dan Podium Juara',
+])
 
 @if($liveGames->isNotEmpty())
 <div class="card mb-4 border-danger">
@@ -43,7 +24,7 @@
         <div class="row g-3">
             @foreach($liveGames as $game)
             <div class="col-md-6">
-                <div class="border rounded p-3 bg-light">
+                <div class="border rounded p-3 bg-body-tertiary">
                     <div class="d-flex justify-content-between fs-11 text-muted mb-2">
                         <span>{{ $game->category?->name }}</span>
                         <span class="badge bg-danger">LIVE</span>

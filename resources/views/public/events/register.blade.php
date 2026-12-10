@@ -3,19 +3,12 @@
 @section('title', 'Pendaftaran Event — ' . $event->title)
 
 @section('content')
-<div class="card mb-4 overflow-hidden border">
-    <div class="card-body p-4">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div>
-                <h2 class="fw-bolder mb-1">Pendaftaran: {{ $event->title }}</h2>
-                <p class="text-muted fs-10 mb-0">Pilih kategori turnamen untuk melihat kriteria pendaftar dan jalur kepesertaan yang dibuka panitia.</p>
-            </div>
-            <a href="{{ route('events.show', $event->slug) }}" class="btn btn-outline-secondary btn-sm">
-                <span class="fas fa-arrow-left me-1"></span>Kembali ke Detail Event
-            </a>
-        </div>
-    </div>
-</div>
+@include('public.events._header-and-tabs', [
+    'event' => $event,
+    'activeTab' => 'register',
+    'h1Class' => 'h2 fw-bolder mb-1',
+    'subtitle' => 'Pilih kategori turnamen untuk melihat kriteria pendaftar dan jalur kepesertaan yang dibuka panitia.',
+])
 
 @if(session('error'))
 <div class="alert alert-danger alert-dismissible fade show" role="alert">
@@ -57,7 +50,7 @@
         <label class="form-label fs-10 fw-bold text-uppercase text-secondary mb-1" for="event_category_id">
             <span class="fas fa-tags text-primary me-1"></span>Pilih Kategori Lomba / Tanding <span class="text-danger">*</span>
         </label>
-        <select class="form-select form-select-lg fw-bold" id="event_category_id" name="event_category_id" onchange="switchCategory(this.value)">
+        <select class="form-select fw-semi-bold py-2" id="event_category_id" name="event_category_id" onchange="switchCategory(this.value)">
             @foreach($categories as $category)
                 @php
                     $isIndiv = (bool) (!empty($category->allow_individual) && $category->registration_flow !== 'by_invitation');
@@ -90,10 +83,10 @@
         <div class="card-body p-3">
             <div class="row align-items-center g-3">
                 <div class="col-md-7">
-                    <div class="d-flex align-items-center gap-2 mb-1">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                         <span class="badge badge-subtle-primary fs-11">{{ $category->match_type }}</span>
                         <span class="badge badge-subtle-secondary fs-11">{{ ucfirst($category->gender) }}</span>
-                        <span class="badge bg-100 text-dark border fs-11">{{ $category->ageRangeLabel() }}</span>
+                        <span class="badge bg-body-tertiary text-body border fs-11">{{ $category->ageRangeLabel() }}</span>
                         @if($isInvitation)
                             <span class="badge badge-subtle-warning fs-11"><span class="fas fa-envelope-open-text me-1"></span>Khusus Undangan</span>
                         @endif
@@ -108,7 +101,7 @@
                     <span class="fs-11 text-muted d-block mb-1 fw-bold">Asal Pendaftar yang Diizinkan:</span>
                     <div class="d-flex flex-wrap gap-1 justify-content-md-end">
                         @forelse($entityLabels as $lbl)
-                            <span class="badge bg-white text-dark border fs-11">{{ $lbl }}</span>
+                            <span class="badge bg-body-tertiary text-body border fs-11">{{ $lbl }}</span>
                         @empty
                             <span class="badge bg-warning-subtle text-warning border fs-11">Belum diatur panitia</span>
                         @endforelse
@@ -155,12 +148,12 @@
                             <p class="fs-10 text-muted mb-3">
                                 Daftarkan tim resmi untuk kategori <strong>{{ $category->name }}</strong>. Anda dapat menyusun roster lengkap ({{ $category->min_roster ?? '–' }} s.d. {{ $category->max_roster ?? '–' }} atlet) serta mengelola berkas tim secara terpadu.
                             </p>
-                            <div class="border rounded p-3 bg-light mb-4">
-                                <div class="fs-10 fw-bold text-dark mb-1">Entitas yang diterima pada kategori ini:</div>
+                            <div class="border rounded p-3 bg-body-tertiary mb-4">
+                                <div class="fs-10 fw-bold text-body mb-1">Entitas yang diterima pada kategori ini:</div>
                                 <div class="d-flex flex-wrap gap-1 mb-2">
                                     @foreach($entityLabels as $el)
                                         @if($el !== 'Atlet Mandiri')
-                                            <span class="badge bg-white text-dark border fs-11">{{ $el }}</span>
+                                            <span class="badge badge-subtle-secondary border fs-11">{{ $el }}</span>
                                         @endif
                                     @endforeach
                                 </div>

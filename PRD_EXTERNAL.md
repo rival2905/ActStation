@@ -27,6 +27,8 @@ Prinsip Operasional Utama:
 
 ## 3. Matriks Navigasi Fitur Eksternal (Hub ke `docs/prd/`)
 
+Beranda publik menempatkan Kompetisi & Kejuaraan tepat setelah hero; satu ajang tampil sebagai kartu unggulan, beberapa ajang tetap dalam grid. Poster resmi tidak dipotong. Kartu menautkan jadwal dan menawarkan pendaftaran bila status, tenggat, dan tanggal akhir mengizinkan. Hero dan tiga pilar memakai render diorama 3D statis WebP tanpa JavaScript tambahan.
+
 Kegiatan pendamping fotografi/content creator dan pertanyaan tambahan disetujui (implementasi berjalan, belum seluruh acceptance): event utama pintu masuk individu/tim non-atlet, biaya terpisah/termasuk tim/termasuk instansi, jatah tidak ganda, consent peserta dan rekap organizer. Pertanyaan instansi/tim/peserta mendukung lanjutan bersyarat; minat opening bukan penunjukan tampil. Detail dan checkpoint: `docs/prd/03_event_registration.md`.
 
 Wizard Informasi Tambahan terpasang lokal (175 tes fitur/908 assertions dan 191 Node lulus; UAT akun belum dilakukan): langkah kondisional setelah Roster & Dokumen untuk dokumen event publik, pertanyaan instansi/tim, serta minat kegiatan pendamping. Tanpa konten relevan tetap tiga langkah. Jawaban instansi dibagi antar-tim; minat bukan pendaftaran, konsumsi jatah atau consent. Detail acceptance dan verifikasi pada Modul 03.

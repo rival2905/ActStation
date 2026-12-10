@@ -29,7 +29,19 @@ class PublicEventController extends Controller
             ->take(6)
             ->get();
 
-        return view('public.landing', compact('featuredEvents'));
+        $activeSportCategories = SportCategory::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'icon']);
+
+        $impactStats = [
+            'athletes' => (int) DB::table('community_athletes')->count(),
+            'communities' => (int) DB::table('communities')->count(),
+            'sports' => $activeSportCategories->count(),
+            'events' => (int) Event::query()->whereIn('status', ['published', 'ongoing', 'completed'])->count(),
+        ];
+
+        return view('public.landing', compact('featuredEvents', 'activeSportCategories', 'impactStats'));
     }
 
     public function index(Request $request): View

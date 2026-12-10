@@ -7,46 +7,30 @@
 @section('og_description', 'Tiket resmi pertandingan ' . $event->title . ' bergaransi Rekening Bersama Escrow Platform ActStation.')
 
 @section('content')
-<div class="card mb-4 overflow-hidden border">
-    <div class="card-body p-4">
-        <h1 class="h2 fw-bolder mb-1">{{ $event->title }}</h1>
-        <p class="text-muted fs-10 mb-0">Tiket Masuk Penonton & Suporter Pertandingan (Bergaransi Escrow Platform)</p>
-    </div>
-</div>
+@include('public.events._header-and-tabs', [
+    'event' => $event,
+    'activeTab' => 'tickets',
+    'h1Class' => 'h2 fw-bolder mb-1',
+    'subtitle' => 'Tiket Masuk Penonton & Suporter Pertandingan (Bergaransi Escrow Platform)',
+])
 
 @if(session('error'))
-<div class="alert alert-danger alert-dismissible fade show" role="alert">
+<div class="alert alert-danger alert-dismissible fade show mb-4" role="alert">
     {{ session('error') }}
     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
 </div>
 @endif
 
-<!-- Navigasi Tab Event -->
-<ul class="nav nav-tabs mb-4">
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.show', $event->slug) }}">Deskripsi & Kategori</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.tournament', $event->slug) }}">Bagan Turnamen</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.schedule', $event->slug) }}">Jadwal Pertandingan</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.results', $event->slug) }}">Hasil & Klasemen</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link active fw-bold" href="{{ route('events.tickets', $event->slug) }}">Tiket Penonton</a>
-    </li>
-</ul>
-
 @if(! $ticketSalesOpen)
-<div class="alert alert-info" role="status">
-    <h5>Penjualan tiket belum dibuka</h5>
-    @if($event->ticket_sales_starts_at)
-        <p class="mb-1">Rencana pembukaan: {{ $event->ticket_sales_starts_at->copy()->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB.</p>
-    @endif
-    <p class="mb-0">Pembelian tersedia setelah waktu pembukaan tercapai dan jadwal pertandingan tersedia. Event yang sudah selesai tidak menerima pembelian.</p>
+<div class="card mb-4 py-5 text-center" role="status">
+    <div class="card-body">
+        <div class="mb-3"><span class="fas fa-ticket-alt fa-3x text-primary"></span></div>
+        <h5 class="fw-bold mb-2">Penjualan tiket belum dibuka</h5>
+        @if($event->ticket_sales_starts_at)
+            <p class="fs-10 mb-1">Rencana pembukaan: <strong>{{ $event->ticket_sales_starts_at->copy()->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB</strong>.</p>
+        @endif
+        <p class="text-muted fs-10 mb-0 mx-auto" style="max-width: 560px;">Pembelian tersedia setelah waktu pembukaan tercapai dan jadwal pertandingan tersedia. Event yang sudah selesai tidak menerima pembelian.</p>
+    </div>
 </div>
 @else
 <div class="row g-4">
@@ -61,24 +45,24 @@
                 $isSoldOut = $remainingQuota <= 0;
             @endphp
             <div class="col-12">
-                <div class="card border {{ $isSoldOut ? 'bg-light opacity-75' : 'hover-shadow border-primary' }}">
-                    <div class="card-body d-flex justify-content-between align-items-center">
+                <div class="card border {{ $isSoldOut ? 'bg-body-tertiary opacity-75' : 'hover-shadow border-primary' }}">
+                    <div class="card-body d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3">
                         <div>
-                            <div class="d-flex align-items-center gap-2 mb-1">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                                 <span class="badge {{ $tc->seating_tier === 'courtside' ? 'bg-warning text-dark' : 'bg-primary' }}">
                                     {{ strtoupper($tc->seating_tier ?? 'STANDARD') }}
                                 </span>
                                 @if($tc->seating_zone)
-                                    <span class="badge bg-100 text-dark border">{{ $tc->seating_zone }}</span>
+                                    <span class="badge badge-subtle-secondary border">{{ $tc->seating_zone }}</span>
                                 @endif
-                                <span class="badge bg-light text-muted border">{{ strtoupper($tc->access_type ?? 'FULLDAY') }}</span>
+                                <span class="badge bg-body-tertiary text-body border">{{ strtoupper($tc->access_type ?? 'FULLDAY') }}</span>
                             </div>
 <h5 class="fw-bold mb-1">{{ $tc->name }}</h5>
                             <p class="fs-10 text-primary mb-1">{{ $tc->locationLabel() }}</p>
                             @if($tc->access_type === 'per_game' && $tc->game)
-                                <div class="p-2 my-2 rounded bg-light border border-primary-subtle fs-11">
+                                <div class="p-2 my-2 rounded bg-body-tertiary border border-primary-subtle fs-11">
                                     <div class="fw-bold text-primary">
-                                        <span class="fas fa-basketball-ball me-1"></span>{{ $tc->game->teamA?->team_name ?? $tc->game->team_a_label ?? 'TBD' }} vs {{ $tc->game->teamB?->team_name ?? $tc->game->team_b_label ?? 'TBD' }}
+                                        <span class="{{ $event->sportCategory?->icon ?? 'fas fa-trophy' }} me-1"></span>{{ $tc->game->teamA?->team_name ?? $tc->game->team_a_label ?? 'TBD' }} vs {{ $tc->game->teamB?->team_name ?? $tc->game->team_b_label ?? 'TBD' }}
                                     </div>
                                     <div class="text-muted">
                                         <span class="fas fa-calendar-alt me-1"></span>{{ $tc->game->game_time?->format('d M Y, H:i') ?? 'Jadwal TBD' }} WIB &bull; {{ $tc->game->round_label ?: ($tc->game->match_label ?: 'Match') }} ({{ $tc->game->category?->name ?? 'Umum' }})
@@ -138,7 +122,7 @@
 
                     <div class="mb-3">
                         <label class="form-label fs-10 fw-bold" for="ticket_display">Kategori Tiket Terpilih</label>
-                        <input type="text" class="form-control form-control-sm bg-100" id="ticket_display" readonly value="{{ $ticketCategories->first()?->name ?? 'Belum ada tiket' }}">
+                        <input type="text" class="form-control form-control-sm bg-body-tertiary" id="ticket_display" readonly value="{{ $ticketCategories->first()?->name ?? 'Belum ada tiket' }}">
                     </div>
 
                     <div class="mb-3">
@@ -168,7 +152,7 @@
                         <input class="form-control form-control-sm" type="email" id="email" name="email" value="{{ Auth::user()?->email ?? old('email') }}" required placeholder="email@domain.com">
                     </div>
 
-                    <div class="border rounded p-3 bg-light mb-3">
+                    <div class="border rounded p-3 bg-body-tertiary mb-3">
                         <div class="d-flex justify-content-between align-items-center">
                             <span class="fs-10 text-muted">Total Pembayaran:</span>
                             <span class="fs-8 fw-bolder text-primary" id="total_price_display">

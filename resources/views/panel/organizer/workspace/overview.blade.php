@@ -1,6 +1,8 @@
 @php
     $workspace ??= 'organizer';
     $isAdmin = $workspace === 'admin';
+    $creator = $event->user;
+    $canViewCreatorAccount = $isAdmin && $creator && auth()->user()?->can('user.view');
     $workspaceRoutePrefix = $isAdmin ? 'admin.events.workspace.' : 'panel.organizer.';
     $categoriesRoute = $isAdmin ? 'admin.events.categories.index' : 'panel.organizer.categories.index';
     $canEditEvent = $isAdmin ? auth()->user()?->can('event.update') : app(\App\Modules\Event\Services\EventCommitteeAccess::class)->owner($event, auth()->user());
@@ -35,6 +37,14 @@
                     <span><span class="fas fa-calendar-alt me-1" aria-hidden="true"></span>{{ $event->starts_at?->format('d M Y') ?? 'Tanggal belum diatur' }} — {{ $event->ends_at?->format('d M Y') ?? 'Belum diatur' }}</span>
                     <span><span class="fas fa-map-marker-alt me-1" aria-hidden="true"></span>{{ $event->venue?->name ?? 'Lokasi belum ditautkan' }}</span>
                 </div>
+                @if($isAdmin)
+                    <div class="d-flex align-items-center flex-wrap gap-2 mt-3 fs-10">
+                        <span class="text-body-secondary text-break"><span class="fas fa-user me-1" aria-hidden="true"></span>Dibuat oleh: <strong class="text-body">{{ $creator?->name ?? 'Akun pembuat tidak tersedia' }}</strong></span>
+                        @if($canViewCreatorAccount)
+                            <button class="btn btn-falcon-default py-2" type="button" data-bs-toggle="modal" data-bs-target="#eventCreatorModal" aria-haspopup="dialog">Detail akun</button>
+                        @endif
+                    </div>
+                @endif
             </div>
             <div class="d-flex flex-wrap gap-2">
                 @if($canEditEvent)
@@ -190,6 +200,38 @@
         @endforelse
     </div>
 </section>
+
+@if($canViewCreatorAccount)
+<div class="modal fade" id="eventCreatorModal" tabindex="-1" aria-labelledby="eventCreatorTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-8" id="eventCreatorTitle">Akun pembuat event</h2>
+                <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex align-items-start justify-content-between flex-wrap gap-2 mb-3">
+                    <div class="text-break">
+                        <div class="fw-bold">{{ $creator->name }}</div>
+                        <div class="fs-10 text-body-secondary">ID pengguna: {{ $creator->id }}</div>
+                    </div>
+                    <span class="badge badge-subtle-{{ $creator->is_active ? 'success' : 'secondary' }}">{{ $creator->is_active ? 'Akun aktif' : 'Akun nonaktif' }}</span>
+                </div>
+                <dl class="fs-10 mb-0 text-break">
+                    <dt>Email</dt>
+                    <dd>{{ $creator->email ?: 'Belum diisi' }}</dd>
+                    <dt>Telepon / WhatsApp</dt>
+                    <dd class="mb-0">{{ $creator->phone_number ?: 'Belum diisi' }}</dd>
+                </dl>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-falcon-default" type="button" data-bs-dismiss="modal">Tutup</button>
+                <a class="btn btn-falcon-primary" href="{{ route('admin.users.show', $creator) }}">Buka profil pengguna</a>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
 
 @if(! $isAdmin && $canEditEvent && $event->status === 'draft' && $categoriesReady && $datesReady)
 <div class="modal fade" id="submitEventReviewModal" tabindex="-1" aria-labelledby="submitEventReviewTitle" aria-hidden="true">

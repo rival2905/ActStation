@@ -476,3 +476,49 @@ test('panel organizer kelola event saya hanya memfilter event milik user sendiri
         ->assertOk()
         ->assertSee($this->event->title);
 });
+
+test('admin berizin dapat melihat detail akun pembuat event dari workspace', function (): void {
+    $this->organizer->update(['phone_number' => '081234567894', 'is_active' => false]);
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.events.workspace.manage', $this->event))
+        ->assertOk()
+        ->assertSee('Dibuat oleh')
+        ->assertSee($this->organizer->name)
+        ->assertSee('data-bs-target="#eventCreatorModal"', false)
+        ->assertSee('id="eventCreatorModal"', false)
+        ->assertSee($this->organizer->email)
+        ->assertSee('081234567894')
+        ->assertSee('Akun nonaktif')
+        ->assertSee(route('admin.users.show', $this->organizer));
+});
+
+test('detail akun pembuat tidak dikirim ke staf tanpa izin pengguna atau panel organizer', function (): void {
+    $viewer = User::factory()->create();
+    $viewer->assignRole('staff')->givePermissionTo('event.view');
+    expect($viewer->can('user.view'))->toBeFalse();
+
+    $this->actingAs($viewer)
+        ->get(route('admin.events.workspace.manage', $this->event))
+        ->assertOk()
+        ->assertSee('Dibuat oleh')
+        ->assertSee($this->organizer->name)
+        ->assertDontSee('eventCreatorModal')
+        ->assertDontSee($this->organizer->email)
+        ->assertDontSee(route('admin.users.show', $this->organizer));
+
+    $this->actingAs($this->organizer)
+        ->get(route('panel.organizer.events.manage', $this->event))
+        ->assertOk()
+        ->assertDontSee('eventCreatorModal');
+});
+
+test('workspace admin menampilkan fallback ketika akun pembuat tidak tersedia', function (): void {
+    $this->organizer->delete();
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.events.workspace.manage', $this->event))
+        ->assertOk()
+        ->assertSee('Akun pembuat tidak tersedia')
+        ->assertDontSee('eventCreatorModal');
+});

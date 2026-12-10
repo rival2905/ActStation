@@ -7,31 +7,12 @@
 @section('og_description', 'Bagan pertandingan dan babak gugur turnamen ' . $event->title . '.')
 
 @section('content')
-<div class="card mb-4 overflow-hidden border">
-    <div class="card-body p-4">
-        <h1 class="h2 fw-bolder mb-1">{{ $event->title }}</h1>
-        <p class="text-muted fs-10 mb-0">Bagan Turnamen, Klasemen Pool, dan Babak Gugur</p>
-    </div>
-</div>
-
-<!-- Navigasi Tab Event -->
-<ul class="nav nav-tabs mb-4">
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.show', $event->slug) }}">Deskripsi & Kategori</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link active fw-bold" href="{{ route('events.tournament', $event->slug) }}">Bagan Turnamen</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.schedule', $event->slug) }}">Jadwal Pertandingan</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.results', $event->slug) }}">Hasil & Klasemen</a>
-    </li>
-    <li class="nav-item">
-        <a class="nav-link" href="{{ route('events.tickets', $event->slug) }}">Tiket Penonton</a>
-    </li>
-</ul>
+@include('public.events._header-and-tabs', [
+    'event' => $event,
+    'activeTab' => 'tournament',
+    'h1Class' => 'h2 fw-bolder mb-1',
+    'subtitle' => 'Bagan Turnamen, Klasemen Pool, dan Babak Gugur',
+])
 
 @forelse($event->tournamentPhases as $phase)
 <div class="card mb-4">
@@ -86,7 +67,7 @@
             <div class="row g-2">
                 @foreach($phase->bracketNodes as $node)
                 <div class="col-md-4 col-sm-6">
-                    <div class="border rounded p-2 bg-light">
+                    <div class="border rounded p-2 bg-body-tertiary">
                         <div class="d-flex justify-content-between fs-11 text-muted mb-1">
                             <span>Match #{{ $node->node_order }}</span>
                             <span>{{ $node->round_name }}</span>
@@ -108,7 +89,7 @@
     </div>
 </div>
 @empty
-<div class="card py-5 text-center">
+<div class="card mb-4 py-5 text-center">
     <div class="card-body">
         <span class="fas fa-sitemap fa-3x text-muted mb-3"></span>
         <h5>Bagan Turnamen Belum Diterbitkan</h5>
