@@ -37,7 +37,19 @@
                             </div>
                         </td>
                         <td>
-                            <div><span class="badge badge-subtle-info text-capitalize">{{ str_replace('_', ' ', $req->community?->subtype ?? 'Klub') }}</span></div>
+                            @php
+                                $subtypeLabels = [
+                                    'school' => 'Sekolah',
+                                    'school_sd' => 'Sekolah (SD)',
+                                    'school_smp' => 'Sekolah (SMP)',
+                                    'school_sma' => 'Sekolah (SMA/SMK)',
+                                    'university' => 'Kampus',
+                                    'club' => 'Klub',
+                                    'institution' => 'Instansi',
+                                ];
+                                $subtypeCode = $req->community?->subtype;
+                            @endphp
+                            <div><span class="badge badge-subtle-info">{{ $subtypeLabels[$subtypeCode] ?? ucfirst(str_replace('_', ' ', $subtypeCode ?? 'Klub')) }}</span></div>
                             <small class="text-600">{{ $req->community?->address ?? '-' }}</small>
                         </td>
                         <td>

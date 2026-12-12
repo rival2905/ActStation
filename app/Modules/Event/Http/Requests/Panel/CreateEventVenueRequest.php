@@ -8,6 +8,7 @@ use App\Contracts\VenueCatalog;
 use App\Modules\Event\Services\EventCommitteeAccess;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class CreateEventVenueRequest extends FormRequest
@@ -47,8 +48,8 @@ class CreateEventVenueRequest extends FormRequest
         if ($this->routeIs('*.venues.courts.store')) {
             return $rules + [
                 'venue_id' => ['required', 'integer'], 'court_name' => ['required', 'string', 'max:255'],
-                'surface' => ['required', 'in:Wood,Interlock,Vinyl,Concrete,Rubber,Grass,Artificial turf,Other'],
-                'condition' => ['required', 'in:Good,Fair,Poor'], 'is_indoor' => ['required', 'boolean'],
+                'surface' => ['required', Rule::in(array_keys(VenueCatalog::SURFACES))],
+                'condition' => ['required', Rule::in(array_keys(VenueCatalog::CONDITIONS))], 'is_indoor' => ['required', 'boolean'],
             ];
         }
 

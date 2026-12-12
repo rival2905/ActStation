@@ -73,10 +73,12 @@
                                     <button type="submit" class="btn btn-primary">Simpan Detail Pendidikan</button>
                                 </form>
                                 @endif
-                                @if($invitationContext['is_roster'])
-                                <a href="{{ route('my-events.index') }}" class="btn btn-primary">Lengkapi Berkas Turnamen</a>
-                                @endif
-                                <a href="{{ route('panel.login') }}" class="btn btn-primary">Kembali ke Panel</a>
+                                <div class="d-flex flex-wrap gap-2 mt-2">
+                                    @if($invitationContext['is_roster'])
+                                    <a href="{{ route('my-events.index') }}" class="btn btn-primary">Lengkapi Berkas Turnamen</a>
+                                    @endif
+                                    <a href="{{ auth('web')->check() ? route('panel.my-requests.index') : route('panel.login') }}" class="btn btn-outline-secondary">Kembali ke Panel</a>
+                                </div>
                                 @elseif($canUseSavedDetails)
                                 <h4 class="mb-3">Gabung Roster Tim</h4>
                                 <p>Anda sudah menjadi anggota komunitas ini. Biodata dan identitas tersimpan memenuhi syarat gender dan usia kategori; tidak perlu diisi ulang.</p>
@@ -113,8 +115,8 @@
                                     @include('public._invitation-education')
                                     <div class="row g-2 mb-3">
                                         @if(empty($savedInvitationFields['birth_place']))
-                                        <div class="col-sm-6">
-                                            <label class="form-label" for="birth_place">Tempat Lahir</label>
+                                        <div class="{{ $invitationContext['is_roster'] ? 'col-12' : 'col-sm-6' }}">
+                                            <label class="form-label" for="birth_place">Tempat Lahir <span class="text-danger">*</span></label>
                                             <input class="form-control @error('birth_place') is-invalid @enderror" id="birth_place" name="birth_place" required type="text" maxlength="255" value="{{ old('birth_place', auth('web')->user()?->birth_place) }}" aria-describedby="birth_place-error">
                                             @error('birth_place')<div class="invalid-feedback" id="birth_place-error" role="alert">{{ $message }}</div>@enderror
                                         </div>
@@ -141,7 +143,7 @@
                                     @endif
                                     @if($invitationContext['identity_type'] !== null && empty($savedInvitationFields['identity_number']))
                                     <div class="mb-3">
-                                        <label class="form-label" for="identity_number">{{ $invitationContext['identity_label'] }}</label>
+                                        <label class="form-label" for="identity_number">{{ $invitationContext['identity_label'] }} <span class="text-danger">*</span></label>
                                         <input class="form-control @error('identity_number') is-invalid @enderror" id="identity_number" name="{{ $invitationContext['identity_field'] }}" required type="text" inputmode="{{ $identityType === 'nim' ? 'text' : 'numeric' }}" pattern="{{ $identityPattern }}" minlength="{{ $identityType === 'nim' ? 1 : $identityLength }}" maxlength="{{ $identityLength }}" value="{{ old('identity_number') }}" aria-describedby="identity_number-error identity_number-help">
                                         <small class="form-text d-block" id="identity_number-help">{{ $identityHelp }} NISN/NIM dicatat pada histori pendidikan akun; NIK tetap identitas pribadi terpisah.</small>
                                         @error('identity_number')<div class="invalid-feedback" id="identity_number-error" role="alert">{{ $message }}</div>@enderror
@@ -183,48 +185,17 @@
                                     <h4 class="mb-1">{{ $invitationContext['is_roster'] ? 'Gabung Roster Kejuaraan' : 'Gabung Anggota Komunitas' }}</h4>
                                     <p class="fs-10 text-600 mb-0">Buat akun untuk mengajukan keanggotaan komunitas. {{ $invitation->registration_draft_id ? 'Lewat undangan ini, Anda otomatis masuk roster draft tim pengundang, bukan roster resmi. Persetujuan dan verifikasi tetap diperlukan.' : 'Pemilihan tim kompetisi dilakukan terpisah.' }}</p>
                                 </div>
-                                <p class="fs-10 text-600 mb-3">Sudah punya akun? <a href="{{ route('invitations.public.login', $token) }}">Masuk untuk melanjutkan</a>.</p>
+                                <div class="border rounded p-2 px-3 bg-body-tertiary d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                    <span class="fs-10 text-700">Sudah punya akun ActStation?</span>
+                                    <a href="{{ route('invitations.public.login', $token) }}" class="btn btn-outline-primary py-2 px-3">Masuk &amp; Lanjutkan</a>
+                                </div>
+                                <p class="fs-10 text-muted mb-3">Belum punya akun? Cek kesesuaian kategori di bawah untuk <strong>daftar baru sekaligus gabung tim</strong>.</p>
                                 <form method="POST" action="{{ route('invitations.public.submit', $token) }}" @if($invitationContext['is_roster']) data-invitation-check="{{ route('invitations.public.check', $token) }}" @endif>
                                     @csrf
                                     @if($invitationContext['is_roster'])
                                         @include('public._invitation-gate')
                                         <fieldset data-invitation-details hidden disabled tabindex="-1">
                                         <legend class="h5">Lengkapi Data Pendaftaran</legend>
-                                    @endif
-                                    @include('public._invitation-education')
-                                    <div class="row g-2 mb-3">
-                                        <div class="col-sm-6">
-                                            <label class="form-label" for="birth_place">Tempat Lahir</label>
-                                            <input class="form-control @error('birth_place') is-invalid @enderror" id="birth_place" name="birth_place" required type="text" maxlength="255" value="{{ old('birth_place', auth('web')->user()?->birth_place) }}" aria-describedby="birth_place-error">
-                                            @error('birth_place')<div class="invalid-feedback" id="birth_place-error" role="alert">{{ $message }}</div>@enderror
-                                        </div>
-                                        @if(!$invitationContext['is_roster'])
-                                        <div class="col-sm-6">
-                                            <label class="form-label" for="birth_date">Tanggal Lahir</label>
-                                            <input class="form-control @error('birth_date') is-invalid @enderror" id="birth_date" name="birth_date" required type="date" value="{{ old('birth_date', auth('web')->user()?->birth_date?->format('Y-m-d')) }}" aria-describedby="birth_date-error">
-                                            @error('birth_date')<div class="invalid-feedback" id="birth_date-error" role="alert">{{ $message }}</div>@enderror
-                                        </div>
-                                        @endif
-                                    </div>
-                                    @if(!$invitationContext['is_roster'])
-                                    <div class="mb-3">
-                                        <label class="form-label" for="gender">Jenis Kelamin <span class="text-danger">*</span></label>
-                                        <select class="form-select @error('gender') is-invalid @enderror" id="gender" name="gender" required aria-describedby="gender-error">
-                                            <option value="">Pilih Jenis Kelamin</option>
-                                            @foreach($genderOptions as $value => $label)
-                                            <option value="{{ $value }}" @selected(old('gender', auth('web')->user()?->gender) === $value)>{{ $label }}</option>
-                                            @endforeach
-                                        </select>
-                                        @error('gender')<div class="invalid-feedback" id="gender-error" role="alert">{{ $message }}</div>@enderror
-                                    </div>
-                                    @endif
-                                    @if($invitationContext['identity_type'] !== null)
-                                    <div class="mb-3">
-                                        <label class="form-label" for="identity_number">{{ $invitationContext['identity_label'] }}</label>
-                                        <input class="form-control @error('identity_number') is-invalid @enderror" id="identity_number" name="{{ $invitationContext['identity_field'] }}" required type="text" inputmode="{{ $identityType === 'nim' ? 'text' : 'numeric' }}" pattern="{{ $identityPattern }}" minlength="{{ $identityType === 'nim' ? 1 : $identityLength }}" maxlength="{{ $identityLength }}" value="{{ old('identity_number') }}" aria-describedby="identity_number-error identity_number-help">
-                                        <small class="form-text d-block" id="identity_number-help">{{ $identityHelp }} NISN/NIM dicatat pada histori pendidikan akun; NIK tetap identitas pribadi terpisah.</small>
-                                        @error('identity_number')<div class="invalid-feedback" id="identity_number-error" role="alert">{{ $message }}</div>@enderror
-                                    </div>
                                     @endif
 
                                     <!-- Honeypot anti-spam field -->
@@ -251,28 +222,64 @@
                                     </div>
                                     @endif
 
+                                    <div class="mb-3">
+                                        <label class="form-label" for="phone_number">Nomor Telepon / WhatsApp</label>
+                                        <input class="form-control @error('phone_number') is-invalid @enderror" id="phone_number" type="text" name="phone_number" maxlength="20" value="{{ old('phone_number') }}" placeholder="081234567890" aria-invalid="{{ $errors->has('phone_number') ? 'true' : 'false' }}" aria-describedby="phone_number-error" />
+                                        @error('phone_number')
+                                            <div class="invalid-feedback" id="phone_number-error" role="alert">{{ $message }}</div>
+                                        @enderror
+                                    </div>
+
                                     <div class="row g-2 mb-3">
                                         <div class="col-sm-6">
                                             <label class="form-label" for="password">Password <span class="text-danger">*</span></label>
-                                            <input class="form-control @error('password') is-invalid @enderror" id="password" type="password" name="password" required autocomplete="new-password" placeholder="••••••••" aria-invalid="{{ $errors->has('password') ? 'true' : 'false' }}" aria-describedby="password-error" />
+                                            <input class="form-control @error('password') is-invalid @enderror" id="password" type="password" name="password" required autocomplete="new-password" placeholder="Minimal 8 karakter" aria-invalid="{{ $errors->has('password') ? 'true' : 'false' }}" aria-describedby="password-error" />
                                             @error('password')
                                                 <div class="invalid-feedback" id="password-error" role="alert">{{ $message }}</div>
                                             @enderror
                                         </div>
                                         <div class="col-sm-6">
                                             <label class="form-label" for="password_confirmation">Ulangi Password <span class="text-danger">*</span></label>
-                                            <input class="form-control" id="password_confirmation" type="password" name="password_confirmation" required autocomplete="new-password" placeholder="••••••••" aria-invalid="{{ $errors->has('password_confirmation') ? 'true' : 'false' }}" aria-describedby="password_confirmation-error" />
+                                            <input class="form-control" id="password_confirmation" type="password" name="password_confirmation" required autocomplete="new-password" placeholder="Ulangi password" aria-invalid="{{ $errors->has('password_confirmation') ? 'true' : 'false' }}" aria-describedby="password_confirmation-error" />
                                             @error('password_confirmation')<div class="invalid-feedback" id="password_confirmation-error" role="alert">{{ $message }}</div>@enderror
                                         </div>
                                     </div>
 
-                                    <div class="mb-3">
-                                        <label class="form-label" for="phone_number">Nomor Telepon / WhatsApp</label>
-                                        <input class="form-control @error('phone_number') is-invalid @enderror" id="phone_number" type="text" name="phone_number" maxlength="20" value="{{ old('phone_number') }}" placeholder="08xxxxxxxxxx" aria-invalid="{{ $errors->has('phone_number') ? 'true' : 'false' }}" aria-describedby="phone_number-error" />
-                                        @error('phone_number')
-                                            <div class="invalid-feedback" id="phone_number-error" role="alert">{{ $message }}</div>
-                                        @enderror
+                                    @include('public._invitation-education')
+                                    <div class="row g-2 mb-3">
+                                        <div class="{{ $invitationContext['is_roster'] ? 'col-12' : 'col-sm-6' }}">
+                                            <label class="form-label" for="birth_place">Tempat Lahir <span class="text-danger">*</span></label>
+                                            <input class="form-control @error('birth_place') is-invalid @enderror" id="birth_place" name="birth_place" required type="text" maxlength="255" value="{{ old('birth_place', auth('web')->user()?->birth_place) }}" aria-describedby="birth_place-error">
+                                            @error('birth_place')<div class="invalid-feedback" id="birth_place-error" role="alert">{{ $message }}</div>@enderror
+                                        </div>
+                                        @if(!$invitationContext['is_roster'])
+                                        <div class="col-sm-6">
+                                            <label class="form-label" for="birth_date">Tanggal Lahir <span class="text-danger">*</span></label>
+                                            <input class="form-control @error('birth_date') is-invalid @enderror" id="birth_date" name="birth_date" required type="date" value="{{ old('birth_date', auth('web')->user()?->birth_date?->format('Y-m-d')) }}" aria-describedby="birth_date-error">
+                                            @error('birth_date')<div class="invalid-feedback" id="birth_date-error" role="alert">{{ $message }}</div>@enderror
+                                        </div>
+                                        @endif
                                     </div>
+                                    @if(!$invitationContext['is_roster'])
+                                    <div class="mb-3">
+                                        <label class="form-label" for="gender">Jenis Kelamin <span class="text-danger">*</span></label>
+                                        <select class="form-select @error('gender') is-invalid @enderror" id="gender" name="gender" required aria-describedby="gender-error">
+                                            <option value="">Pilih Jenis Kelamin</option>
+                                            @foreach($genderOptions as $value => $label)
+                                            <option value="{{ $value }}" @selected(old('gender', auth('web')->user()?->gender) === $value)>{{ $label }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('gender')<div class="invalid-feedback" id="gender-error" role="alert">{{ $message }}</div>@enderror
+                                    </div>
+                                    @endif
+                                    @if($invitationContext['identity_type'] !== null)
+                                    <div class="mb-3">
+                                        <label class="form-label" for="identity_number">{{ $invitationContext['identity_label'] }} <span class="text-danger">*</span></label>
+                                        <input class="form-control @error('identity_number') is-invalid @enderror" id="identity_number" name="{{ $invitationContext['identity_field'] }}" required type="text" inputmode="{{ $identityType === 'nim' ? 'text' : 'numeric' }}" pattern="{{ $identityPattern }}" minlength="{{ $identityType === 'nim' ? 1 : $identityLength }}" maxlength="{{ $identityLength }}" value="{{ old('identity_number') }}" aria-describedby="identity_number-error identity_number-help">
+                                        <small class="form-text d-block" id="identity_number-help">{{ $identityHelp }} NISN/NIM dicatat pada histori pendidikan akun; NIK tetap identitas pribadi terpisah.</small>
+                                        @error('identity_number')<div class="invalid-feedback" id="identity_number-error" role="alert">{{ $message }}</div>@enderror
+                                    </div>
+                                    @endif
 
                                     <div class="row g-2 mb-4">
                                         @if($invitationContext['is_roster'])
@@ -308,6 +315,9 @@
                                         @error('consent')<div class="invalid-feedback" id="registration_consent-error" role="alert">{{ $message }}</div>@enderror
                                     </div>
 
+                                    @if($invitationContext['is_roster'])
+                                    <p class="fs-11 text-muted mb-3"><span class="fas fa-info-circle me-1 text-primary"></span>Setelah mengirim, Anda langsung masuk ke halaman <strong>Turnamen Saya</strong> untuk melengkapi berkas persyaratan kategori.</p>
+                                    @endif
                                     <div class="mb-3">
                                         <button class="btn btn-primary d-block w-100" type="submit">
                                             <span class="fas fa-paper-plane me-1"></span>Kirim Pendaftaran

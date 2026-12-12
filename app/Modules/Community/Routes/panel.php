@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\ProtectPublicAuth;
 use App\Modules\Community\Http\Controllers\CommunityLinkMediaController;
 use App\Modules\Community\Http\Controllers\Panel\AthleteController;
 use App\Modules\Community\Http\Controllers\Panel\Auth\PanelAuthController;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('guest')->group(function (): void {
     Route::get('login', [PanelAuthController::class, 'showLoginForm'])->name('login');
     Route::post('login', [PanelAuthController::class, 'login'])
-        ->middleware('throttle:5,1')
+        ->middleware(['throttle:5,1,public-login:', ProtectPublicAuth::class.':login'])
         ->name('login.attempt');
 });
 

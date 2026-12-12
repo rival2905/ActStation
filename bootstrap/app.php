@@ -100,7 +100,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (ScoreboardConflict $e, Request $request) {
             return response()->json(['message' => $e->getMessage(), 'errors' => ['revision' => [$e->getMessage()]]], 409);
         });
-        $exceptions->dontFlash(['password', 'password_confirmation', 'current_password', 'otp']);
+        $exceptions->dontFlash(['password', 'password_confirmation', 'current_password', 'otp', 'cf-turnstile-response', 'contact_website', 'shot_id', 'shot_aim', 'rotation_id', 'rotation_answer']);
         $exceptions->render(function (AssistantUnavailable $e, Request $request) {
             return response()->json([
                 'message' => $e->publicMessage(),

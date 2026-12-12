@@ -13,6 +13,7 @@ use App\Modules\Community\Services\InvitationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 class InvitationController extends Controller
@@ -62,15 +63,22 @@ class InvitationController extends Controller
             abort(404, 'Undangan tidak ditemukan atau sudah tidak berlaku.');
         }
 
-        $redirect = redirect()
-            ->route('panel.login')
-            ->with('success', 'Permohonan berhasil dikirim. Menunggu verifikasi pengurus.');
+        if (! ($result['honeypot_triggered'] ?? false) && isset($result['user'])) {
+            Auth::login($result['user']);
+            $request->session()->regenerate();
 
-        if (! ($result['honeypot_triggered'] ?? false)) {
-            $request->session()->put('url.intended', route('invitations.public.show', $token));
+            $isRoster = ! empty($result['invitation']?->registration_draft_id);
+
+            return redirect()
+                ->to($isRoster ? route('my-events.index') : route('panel.my-requests.index'))
+                ->with('success', $isRoster
+                    ? 'Pendaftaran berhasil dan Anda sudah masuk otomatis. Silakan lengkapi berkas turnamen Anda.'
+                    : 'Permohonan berhasil dikirim dan Anda sudah masuk otomatis. Menunggu verifikasi pengurus.');
         }
 
-        return $redirect;
+        return redirect()
+            ->route('panel.login')
+            ->with('success', 'Permohonan berhasil dikirim. Menunggu verifikasi pengurus.');
     }
 
     public function login(Request $request, string $token): RedirectResponse

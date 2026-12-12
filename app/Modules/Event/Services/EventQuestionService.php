@@ -28,7 +28,20 @@ class EventQuestionService
     {
         abort_unless(app(EventCommitteeAccess::class)->owner($event, $user), 403);
 
-        return EventQuestion::where('event_id', $event->id)->orderBy('order')->orderBy('id')->get()->toArray();
+        $answeredTargets = EventAnswer::where('event_id', $event->id)
+            ->get()
+            ->filter(fn (EventAnswer $answer) => ! empty($answer->answers))
+            ->pluck('target')
+            ->unique();
+        $questions = EventQuestion::where('event_id', $event->id)->orderBy('order')->orderBy('id')->get();
+        $parentIds = $questions->pluck('depends_on_question_id')->filter()->unique();
+
+        return $questions
+            ->map(fn (EventQuestion $question) => $question->toArray() + [
+                'has_answers' => $answeredTargets->contains($question->target),
+                'has_dependents' => $parentIds->contains($question->id),
+            ])
+            ->all();
     }
 
     public function save(Event $event, User $user, array $data, ?EventQuestion $question = null): EventQuestion
@@ -40,8 +53,11 @@ class EventQuestionService
 
         return DB::transaction(function () use ($event, $question, $valid): EventQuestion {
             Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
-            if ($question && EventAnswer::where('event_id', $event->id)->exists()) {
-                throw ValidationException::withMessages(['question' => 'Definisi terkunci setelah jawaban tersimpan. Buat pertanyaan baru.']);
+            if ($question) {
+                $question->refresh();
+                if ($this->targetHasAnswers($event, $question->target)) {
+                    throw ValidationException::withMessages(['question' => 'Pertanyaan terkunci karena sudah ada jawaban dari kelompok pengisi ini. Buat pertanyaan baru jika perlu.']);
+                }
             }
             if ($valid['type'] === 'select' && empty($valid['options'])) {
                 throw ValidationException::withMessages(['options' => 'Pilihan jawaban diperlukan.']);
@@ -54,8 +70,12 @@ class EventQuestionService
                     throw ValidationException::withMessages(['depends_on_question_id' => 'Kondisi harus memilih jawaban pertanyaan pilihan sebelumnya pada sasaran yang sama.']);
                 }
             }
-            if ($question && EventQuestion::where('depends_on_question_id', $question->id)->exists()) {
-                throw ValidationException::withMessages(['question' => 'Pertanyaan induk yang sudah dipakai kondisi tidak dapat diubah.']);
+            if ($question && EventQuestion::where('event_id', $event->id)->where('depends_on_question_id', $question->id)
+                ->get(['target', 'order', 'conditional_value'])->contains(fn (EventQuestion $child) => $valid['type'] !== 'select'
+                    || $child->target !== $valid['target']
+                    || $child->order <= (int) $valid['order']
+                    || ! in_array($child->conditional_value, $valid['options'] ?? [], true))) {
+                throw ValidationException::withMessages(['question' => 'Pertanyaan ini dipakai sebagai syarat pertanyaan lanjutan. Pertahankan bentuk pilihan, sasaran, urutan sebelum pertanyaan lanjutan, dan pilihan jawaban pemicunya.']);
             }
             $valid['event_id'] = $event->id;
             if ($question) {
@@ -65,6 +85,31 @@ class EventQuestionService
             }
 
             return EventQuestion::create($valid);
+        });
+    }
+
+    public function delete(Event $event, User $user, EventQuestion $question): void
+    {
+        abort_unless(app(EventCommitteeAccess::class)->owner($event, $user), 403);
+        abort_if((int) $question->event_id !== (int) $event->id, 404);
+
+        DB::transaction(function () use ($event, $question): void {
+            Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
+            $question->refresh();
+
+            if ($this->targetHasAnswers($event, $question->target)) {
+                throw ValidationException::withMessages([
+                    'question' => 'Pertanyaan tidak dapat dihapus karena sudah ada jawaban dari kelompok pengisi ini.',
+                ]);
+            }
+
+            if (EventQuestion::where('event_id', $event->id)->where('depends_on_question_id', $question->id)->exists()) {
+                throw ValidationException::withMessages([
+                    'question' => 'Pertanyaan ini masih dipakai sebagai syarat pertanyaan lanjutan. Hapus atau ubah pertanyaan lanjutannya terlebih dahulu.',
+                ]);
+            }
+
+            $question->delete();
         });
     }
 
@@ -255,5 +300,13 @@ class EventQuestionService
             return (! $question->school_levels || in_array(strtolower((string) $subject['school_level']), array_map('strtolower', $question->school_levels), true))
                 && (! $question->institution_types || in_array($subject['institution_type'], $question->institution_types, true) || in_array($subject['subtype'], $question->institution_types, true));
         })->values();
+    }
+
+    private function targetHasAnswers(Event $event, string $target): bool
+    {
+        return EventAnswer::where('event_id', $event->id)
+            ->where('target', $target)
+            ->get()
+            ->contains(fn (EventAnswer $answer) => ! empty($answer->answers));
     }
 }

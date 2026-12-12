@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\MasterData\Http\Requests;
 
+use App\Contracts\VenueCatalog;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -20,6 +22,14 @@ class VenueCourtRequest extends FormRequest
             'is_indoor' => $this->boolean('is_indoor', true),
             'is_active' => $this->boolean('is_active', true),
         ]);
+    }
+
+    protected function failedValidation(Validator $validator): void
+    {
+        $court = $this->route('court');
+        $this->errorBag = $court ? 'courtEdit'.$court->id : 'default';
+
+        parent::failedValidation($validator);
     }
 
     /**
@@ -43,6 +53,7 @@ class VenueCourtRequest extends FormRequest
                     ->ignore($courtId),
             ],
             'surface' => ['nullable', 'string', 'max:50'],
+            'condition' => ['nullable', 'string', Rule::in(array_keys(VenueCatalog::CONDITIONS))],
             'is_indoor' => ['boolean'],
             'is_active' => ['boolean'],
         ];

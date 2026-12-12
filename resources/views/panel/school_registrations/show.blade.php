@@ -123,7 +123,11 @@
 
         @if($resumeUrl)
             <div class="mb-3">
-                <a href="{{ $resumeUrl }}" class="btn btn-success">Lanjut Daftar Event</a>
+                <a href="{{ $resumeUrl }}" class="btn btn-success"><span class="fas fa-arrow-right me-1"></span>Lanjut Daftar Event</a>
+            </div>
+        @else
+            <div class="mb-3">
+                <a href="{{ route('panel.community-events.index') }}" class="btn btn-outline-primary btn-sm"><span class="fas fa-trophy me-1"></span>Lihat &amp; Daftar Turnamen</a>
             </div>
         @endif
 

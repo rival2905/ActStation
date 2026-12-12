@@ -35,6 +35,13 @@ return [
         ],
     ],
 
+    'turnstile' => [
+        'enabled' => (bool) env('TURNSTILE_ENABLED', false),
+        'site_key' => env('TURNSTILE_SITE_KEY', ''),
+        'secret_key' => env('TURNSTILE_SECRET_KEY', ''),
+        'hostname' => env('TURNSTILE_HOSTNAME', 'actstation.net'),
+    ],
+
     'n8n' => [
         'email_enabled' => (bool) env('N8N_EMAIL_ENABLED', false),
         'webhook_url' => env('N8N_EMAIL_WEBHOOK_URL', ''),

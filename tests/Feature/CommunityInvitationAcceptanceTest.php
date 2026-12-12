@@ -256,11 +256,10 @@ test('guest happy path creates pending athlete and safe intended confirmation', 
         'password_confirmation' => 'password123',
         'birth_place' => 'Bandung',
         'birth_date' => '2005-01-01',
-    ])->assertRedirect(route('panel.login'))
-        ->assertSessionHas('url.intended', route('invitations.public.show', $token));
+    ])->assertRedirect(route('panel.my-requests.index'));
 
     $user = User::where('email', 'guest-happy@actstation.test')->firstOrFail();
-    $this->assertGuest();
+    $this->assertAuthenticatedAs($user);
     expect($user->hasRole('athlete'))->toBeTrue();
     $this->assertDatabaseHas('community_athletes', [
         'user_id' => $user->id,

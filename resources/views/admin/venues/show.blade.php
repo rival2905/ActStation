@@ -3,6 +3,12 @@
 @section('title', 'Detail Venue: ' . $venue->name . ' - ActStation')
 
 @section('content')
+@php
+    $courtToRetry = $courts->first(fn ($court) => $errors->hasBag('courtEdit'.$court->id));
+    $courtOldValues = array_filter(session()->getOldInput(), 'is_scalar');
+    $courtSurfaces = \App\Contracts\VenueCatalog::SURFACES;
+    $courtConditions = \App\Contracts\VenueCatalog::CONDITIONS;
+@endphp
 <div class="row gy-3 mb-3">
     <div class="col-12 d-flex justify-content-between align-items-center">
         <div>
@@ -115,40 +121,14 @@
                 </h6>
             </div>
             <div class="card-body">
-                <form method="POST" action="{{ route('admin.venues.courts.store', $venue) }}">
+                <form id="createCourtForm" method="POST" action="{{ route('admin.venues.courts.store', $venue) }}">
                     @csrf
-                    <div class="row g-2">
-                        <div class="col-md-5">
-                            <label class="form-label fs-11 mb-1" for="new_court_name">Nama Lapangan <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control form-control-sm @error('name') is-invalid @enderror" id="new_court_name" name="name" value="{{ old('name') }}" placeholder="Contoh: Court 1 / Lapangan A" required />
-                            @error('name')
-                                <div class="invalid-feedback fs-11">{{ $message }}</div>
-                            @enderror
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label fs-11 mb-1" for="new_court_surface">Permukaan Lantai</label>
-                            <input type="text" class="form-control form-control-sm @error('surface') is-invalid @enderror" id="new_court_surface" name="surface" value="{{ old('surface') }}" placeholder="Contoh: Parquet / Vinyl" />
-                            @error('surface')
-                                <div class="invalid-feedback fs-11">{{ $message }}</div>
-                            @enderror
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label fs-11 mb-1" for="new_court_is_indoor">Tipe</label>
-                            <select class="form-select form-select-sm" id="new_court_is_indoor" name="is_indoor">
-                                <option value="1" {{ old('is_indoor', '1') == '1' ? 'selected' : '' }}>Indoor</option>
-                                <option value="0" {{ old('is_indoor') === '0' ? 'selected' : '' }}>Outdoor</option>
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label fs-11 mb-1" for="new_court_is_active">Status</label>
-                            <select class="form-select form-select-sm" id="new_court_is_active" name="is_active">
-                                <option value="1" {{ old('is_active', '1') == '1' ? 'selected' : '' }}>Aktif</option>
-                                <option value="0" {{ old('is_active') === '0' ? 'selected' : '' }}>Nonaktif</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="d-flex justify-content-end mt-2">
-                        <button type="submit" class="btn btn-sm btn-primary">
+                    @include('events.venues._court-fields', [
+                        'courtPrefix' => 'admin-new-court', 'courtNameField' => 'name', 'courtAdmin' => true,
+                        'courtValues' => $errors->hasBag('default') ? $courtOldValues : [], 'courtErrors' => $errors->getBag('default'),
+                    ])
+                    <div class="d-flex justify-content-end mt-3">
+                        <button type="submit" class="btn btn-primary">
                             <span class="fas fa-plus me-1"></span> Simpan Lapangan
                         </button>
                     </div>
@@ -169,8 +149,9 @@
                             <tr>
                                 <th class="py-2">Nama Lapangan</th>
                                 <th class="py-2">Permukaan</th>
-                                <th class="py-2 text-center">Tipe</th>
-                                <th class="py-2 text-center">Status</th>
+                                <th class="py-2 text-center">Kondisi fisik</th>
+                                <th class="py-2 text-center">Lokasi</th>
+                                <th class="py-2 text-center">Status penggunaan</th>
                                 <th class="py-2 text-end">Aksi</th>
                             </tr>
                         </thead>
@@ -181,13 +162,16 @@
                                     {{ $court->name }}
                                 </td>
                                 <td class="align-middle text-600">
-                                    {{ $court->surface ?? '-' }}
+                                    {{ $courtSurfaces[$court->surface] ?? $court->surface ?? 'Belum diisi' }}
+                                </td>
+                                <td class="align-middle text-center">
+                                    {{ $courtConditions[$court->condition] ?? 'Belum dinilai' }}
                                 </td>
                                 <td class="align-middle text-center">
                                     @if($court->is_indoor)
-                                        <span class="badge rounded-pill badge-subtle-info">Indoor</span>
+                                        <span class="badge rounded-pill badge-subtle-info">Dalam ruangan</span>
                                     @else
-                                        <span class="badge rounded-pill badge-subtle-warning">Outdoor</span>
+                                        <span class="badge rounded-pill badge-subtle-warning">Luar ruangan</span>
                                     @endif
                                 </td>
                                 <td class="align-middle text-center">
@@ -208,6 +192,7 @@
                                                 data-action="{{ route('admin.venues.courts.update', [$venue, $court]) }}"
                                                 data-name="{{ $court->name }}"
                                                 data-surface="{{ $court->surface }}"
+                                                data-condition="{{ $court->condition }}"
                                                 data-indoor="{{ $court->is_indoor ? '1' : '0' }}"
                                                 data-active="{{ $court->is_active ? '1' : '0' }}">
                                             <span class="fas fa-edit"></span>
@@ -228,7 +213,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="5" class="text-center py-4 text-600">
+                                <td colspan="6" class="text-center py-4 text-600">
                                     <span class="fas fa-border-all fs-6 d-block mb-2 text-400"></span>
                                     Belum ada lapangan yang ditambahkan pada venue ini.
                                 </td>
@@ -244,48 +229,26 @@
 
 {{-- Modal Edit Lapangan --}}
 @can('venue-court.update')
-<div class="modal fade" id="editCourtModal" tabindex="-1" aria-labelledby="editCourtModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <form id="editCourtForm" method="POST" action="">
-                @csrf
-                @method('PUT')
-                <div class="modal-header">
-                    <h5 class="modal-title fs-10 fw-bold" id="editCourtModalLabel">Edit Data Lapangan</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label" for="edit_court_name">Nama Lapangan <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control" id="edit_court_name" name="name" required />
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="edit_court_surface">Permukaan Lantai</label>
-                        <input type="text" class="form-control" id="edit_court_surface" name="surface" placeholder="Contoh: Parquet / Vinyl" />
-                    </div>
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <label class="form-label" for="edit_court_is_indoor">Tipe Lapangan</label>
-                            <select class="form-select" id="edit_court_is_indoor" name="is_indoor">
-                                <option value="1">Indoor</option>
-                                <option value="0">Outdoor</option>
-                            </select>
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label" for="edit_court_is_active">Status</label>
-                            <select class="form-select" id="edit_court_is_active" name="is_active">
-                                <option value="1">Aktif</option>
-                                <option value="0">Nonaktif</option>
-                            </select>
-                        </div>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-sm btn-primary">Simpan Perubahan</button>
-                </div>
-            </form>
-        </div>
+<div class="modal fade" id="editCourtModal" tabindex="-1" aria-labelledby="editCourtModalLabel" aria-hidden="true" @if($courtToRetry) data-reopen="true" @endif>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content" id="editCourtForm" method="POST" action="{{ $courtToRetry ? route('admin.venues.courts.update', [$venue, $courtToRetry]) : '' }}">
+            @csrf
+            @method('PUT')
+            <div class="modal-header">
+                <h5 class="modal-title fs-10 fw-bold" id="editCourtModalLabel">Edit Data Lapangan</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body">
+                @include('events.venues._court-fields', [
+                    'courtPrefix' => 'admin-edit-court', 'courtNameField' => 'name', 'courtAdmin' => true,
+                    'courtValues' => $courtToRetry ? $courtOldValues : [], 'courtErrors' => $errors->getBag('courtEdit'.$courtToRetry?->id),
+                ])
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
+            </div>
+        </form>
     </div>
 </div>
 @endcan
@@ -294,35 +257,27 @@
 
 @push('scripts')
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    var editModal = document.getElementById('editCourtModal');
-    if (editModal) {
-        editModal.addEventListener('show.bs.modal', function (event) {
-            var btn = event.relatedTarget;
-            if (!btn) return;
-
-            var action = btn.getAttribute('data-action');
-            var name = btn.getAttribute('data-name');
-            var surface = btn.getAttribute('data-surface');
-            var indoor = btn.getAttribute('data-indoor');
-            var active = btn.getAttribute('data-active');
-
-            var form = document.getElementById('editCourtForm');
-            if (form) form.action = action;
-
-            var nameInput = document.getElementById('edit_court_name');
-            if (nameInput) nameInput.value = name || '';
-
-            var surfaceInput = document.getElementById('edit_court_surface');
-            if (surfaceInput) surfaceInput.value = surface || '';
-
-            var indoorSelect = document.getElementById('edit_court_is_indoor');
-            if (indoorSelect) indoorSelect.value = indoor || '1';
-
-            var activeSelect = document.getElementById('edit_court_is_active');
-            if (activeSelect) activeSelect.value = active || '1';
-        });
-    }
+document.addEventListener('DOMContentLoaded', () => {
+    const modal = document.getElementById('editCourtModal');
+    if (!modal) return;
+    const form = document.getElementById('editCourtForm');
+    modal.addEventListener('show.bs.modal', ({relatedTarget}) => {
+        if (!relatedTarget) return;
+        const {action, name, surface, condition, indoor, active} = relatedTarget.dataset;
+        form.action = action;
+        const surfaceSelect = form.elements.surface;
+        surfaceSelect.querySelector('[data-legacy]')?.remove();
+        if (surface && !Array.from(surfaceSelect.options).some(option => option.value === surface)) {
+            const option = new Option(surface, surface);
+            option.dataset.legacy = '';
+            surfaceSelect.add(option);
+        }
+        for (const [field, value] of Object.entries({name, surface, condition, is_indoor: indoor, is_active: active})) {
+            form.elements[field].value = value;
+        }
+        form.querySelectorAll('.is-invalid').forEach(input => input.classList.remove('is-invalid'));
+    });
+    if (modal.dataset.reopen) bootstrap.Modal.getOrCreateInstance(modal).show();
 });
 </script>
 @endpush

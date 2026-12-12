@@ -13,7 +13,7 @@
         </div>
         <div class="input-group input-group-sm mb-2"><input type="url" class="form-control" id="registration-personnel-invitation-url" aria-label="Link roster tenaga pendukung" readonly hidden><button type="button" class="btn btn-outline-primary" data-registration-copy-personnel-invitation hidden>Salin Link</button></div>
         <div id="registration-personnel-invitation-message" class="fs-10 mb-2" role="status" aria-live="polite"></div>
-        <p class="text-muted fs-10">Anggota aktif dari daftar Pelatih &amp; Tenaga Pendukung serta pengurus aktif dapat dipilih. Orang baru melalui link menunggu persetujuan keanggotaan di /panel/coaches, lalu kembali untuk bergabung roster.</p>
+        <p class="text-muted fs-10">Anggota aktif dari daftar Pelatih &amp; Tenaga Pendukung serta pengurus aktif dapat dipilih. Orang baru melalui link menunggu persetujuan pengurus di menu <strong>Pelatih &amp; Tenaga Pendukung</strong>, lalu kembali untuk bergabung roster.</p>
         @endif
         @forelse(($personnelOptions['requirements'] ?? []) as $requirement)
         <fieldset class="border rounded p-3 mb-3" data-personnel-role="{{ $requirement['role_id'] }}" data-min="{{ $requirement['min'] }}" data-max="{{ $requirement['max'] }}" data-role-name="{{ $requirement['name'] }}" data-role-code="{{ $requirement['role_code'] ?? '' }}" data-license-allowed="{{ !empty($requirement['license_allowed']) ? '1' : '0' }}">

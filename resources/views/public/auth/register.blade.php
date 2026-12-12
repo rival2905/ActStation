@@ -23,7 +23,7 @@
                         </div>
                         <div class="col-md-7 p-4 p-md-5">
                             <h4 class="mb-1">Registrasi Akun Publik</h4>
-                            <p class="fs-10 text-muted mb-4">Daftar instan tanpa syarat KTP di awal. Jelajahi event dan beli tiket pertandingan.</p>
+                            <p class="fs-10 text-muted mb-4">Daftar instan tanpa syarat KTP di awal. Jelajahi event, daftarkan tim, dan beli tiket pertandingan.</p>
 
                             @if($errors->any())
                             <div class="alert alert-danger py-2 fs-10 mb-3">
@@ -46,9 +46,9 @@
                                     <input class="form-control form-control-sm" type="email" id="email" name="email" value="{{ old('email') }}" required placeholder="email@domain.com">
                                 </div>
                                 <div class="mb-3">
-                                    <label class="form-label fs-10 fw-bold" for="phone_number">Nomor WhatsApp Aktif (Format E.164)</label>
-                                    <input class="form-control form-control-sm" type="text" id="phone_number" name="phone_number" value="{{ old('phone_number') }}" required placeholder="08xxxxxxxxxx">
-                                    <small class="text-muted fs-11">Wajib WhatsApp aktif untuk notifikasi e-ticket & turnamen.</small>
+                                    <label class="form-label fs-10 fw-bold" for="phone_number">Nomor WhatsApp Aktif</label>
+                                    <input class="form-control form-control-sm" type="text" id="phone_number" name="phone_number" value="{{ old('phone_number') }}" required placeholder="081234567890">
+                                    <small class="text-muted fs-11">Contoh: 081234567890. Wajib WhatsApp aktif untuk notifikasi e-ticket &amp; turnamen.</small>
                                 </div>
                                 <div class="row g-2 mb-3">
                                     <div class="col-sm-6">
@@ -60,7 +60,8 @@
                                         <input class="form-control form-control-sm" type="password" id="password_confirmation" name="password_confirmation" required placeholder="Ulangi password">
                                     </div>
                                 </div>
-                                <button type="submit" class="btn btn-primary w-100 btn-sm">Daftar Akun Sekarang</button>
+                                <x-auth-spam-protection action="register" />
+                                <button type="submit" class="btn btn-primary w-100 py-2">Daftar Akun Sekarang</button>
                             </form>
                         </div>
                     </div>

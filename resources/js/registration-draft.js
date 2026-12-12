@@ -100,7 +100,7 @@ export class RegistrationDraftManager {
             if (status === 'saving') {
                 iconEl.setAttribute('class', 'fas fa-sync-alt fa-spin text-primary');
             } else if (status === 'idle') {
-                iconEl.setAttribute('class', 'fas fa-check-circle text-success');
+                iconEl.setAttribute('class', this.draftId ? 'fas fa-check-circle text-success' : 'fas fa-clock text-warning');
             } else if (status === 'offline') {
                 iconEl.setAttribute('class', 'fas fa-wifi-slash text-warning');
             } else if (status === 'conflict') {
@@ -2527,16 +2527,21 @@ export class RegistrationDraftUI {
                     <div class="alert alert-success alert-dismissible fade show d-flex flex-wrap align-items-center justify-content-between p-2 mb-0" role="alert">
                         <div class="fs-10">
                             <span class="fas fa-check-circle me-1"></span>
-                            <strong data-registration-save-message></strong> Lanjutkan melengkapi roster tim ini.
+                            <strong data-registration-save-message></strong> Klik <strong>Lanjut ke Roster &amp; Dokumen</strong> untuk melengkapi anggota tim.
                         </div>
-                        <button type="button" class="btn btn-sm btn-primary py-0 px-2 fs-10" data-registration-feedback-go-roster>
-                            Lanjut ke Roster & Dokumen <span class="fas fa-arrow-right ms-1"></span>
-                        </button>
+                        <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert" aria-label="Tutup"></button>
                     </div>
                 `;
                 const message = feedback.querySelector('[data-registration-save-message]');
                 if (message) message.textContent = `Draft ${teamName} berhasil disimpan!`;
-                feedback.querySelector('[data-registration-feedback-go-roster]')?.addEventListener('click', () => this.navigateStep('roster'));
+            }
+            const saveHelper = this.document?.querySelector('[data-registration-save-helper]');
+            if (saveHelper) {
+                saveHelper.textContent = 'Tim ini sudah tersimpan. Tombol simpan muncul jika informasi tim diubah; tidak membuat tim tambahan.';
+            }
+            const saveNote = this.document?.querySelector('[data-registration-save-note]');
+            if (saveNote) {
+                saveNote.textContent = 'Draft tim tersimpan. Perubahan roster disimpan pada draft aktif.';
             }
             if (this.window?.history?.replaceState && this.window.location.href) {
                 const url = new URL(this.window.location.href);
@@ -3119,7 +3124,8 @@ export class RegistrationDraftUI {
             const target = button.dataset.registrationStepTarget;
             if (target === 'additional' && button.closest?.('li')) button.closest('li').hidden = !allowed.includes(target);
             const label = button.querySelector?.('.d-block');
-            if (label) label.textContent = `${allowed.indexOf(target) + 1}. ${labels[target]}`;
+            const pos = allowed.indexOf(target);
+            if (label && pos >= 0) label.textContent = `${pos + 1}. ${labels[target]}`;
         });
         const reviewHeading = this.document.getElementById('registration-review-heading');
         if (reviewHeading) reviewHeading.textContent = `${allowed.length}. Tinjau, Kirim & Pemeriksaan`;
@@ -3127,6 +3133,12 @@ export class RegistrationDraftUI {
         const next = this.document?.querySelector('[data-registration-step-next]');
         if (previous) previous.disabled = index === 0;
         if (next) { next.hidden = index === allowed.length - 1; next.textContent = `Lanjut ke ${labels[allowed[index + 1]] || ''}`; }
+        const saveNote = this.document?.querySelector('[data-registration-save-note]');
+        if (saveNote) {
+            saveNote.textContent = this.manager?.draftId
+                ? 'Draft tim tersimpan. Perubahan roster disimpan pada draft aktif.'
+                : 'Simpan identitas tim terlebih dahulu sebelum mengisi roster.';
+        }
         this.updateActiveTeam();
         if (this.selectedStep === 'roster') {
             this.updateRosterPicker();

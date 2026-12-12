@@ -3,3 +3,50 @@
 /* -------------------------------------------------------------------------- */
 /* prettier-ignore */
 /*# sourceMappingURL=user.css.map */
+
+/* Prevent double native dropdown arrows & mobile horizontal overflow on select */
+select.form-select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    max-width: 100%;
+    text-overflow: ellipsis;
+}
+
+/* Solid navbar & scrollable mobile sidebar background so scrolled text never bleeds through */
+@media (max-width: 1199.98px) {
+    .navbar-top.navbar-glass {
+        background-color: var(--falcon-body-bg, #edf2f9) !important;
+        backdrop-filter: none !important;
+        border-bottom: 1px solid var(--falcon-border-color, rgba(0, 0, 0, 0.08));
+    }
+    .navbar-vertical .navbar-collapse {
+        background-color: var(--falcon-body-bg, #edf2f9) !important;
+        max-height: calc(100dvh - 4.5rem);
+        overflow-y: auto;
+        padding-bottom: 1.5rem;
+    }
+}
+
+/* Smooth horizontal scrolling for public event nav tabs & FAB clearance on mobile */
+@media (max-width: 575.98px) {
+    .content {
+        padding-bottom: 4.5rem;
+    }
+    .footer {
+        padding-bottom: 4.5rem !important;
+    }
+    .nav-tabs,
+    .nav-pills {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: thin;
+        padding-bottom: 2px;
+    }
+    .nav-tabs .nav-link,
+    .nav-pills .nav-link {
+        white-space: nowrap;
+    }
+}

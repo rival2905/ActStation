@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\UserProfileController;
+use App\Http\Middleware\ProtectPublicAuth;
 use App\Modules\Event\Http\Controllers\Public\CommitteeInvitationController;
 use App\Modules\Event\Http\Controllers\Public\MyEventController;
 use App\Modules\Event\Http\Controllers\Public\MyTicketController;
@@ -45,10 +46,12 @@ Route::prefix('committee-invitations')->name('committee-invitations.')->middlewa
 });
 
 // Registrasi Publik & Onboarding (PRD_EXTERNAL §2.1)
+Route::get('login', fn () => redirect()->route('panel.login'));
+
 Route::middleware('guest')->group(function (): void {
     Route::get('register', [PublicAuthController::class, 'showRegisterForm'])->name('register');
     Route::post('register', [PublicAuthController::class, 'register'])
-        ->middleware('throttle:10,1')
+        ->middleware(['throttle:10,1,public-register:', ProtectPublicAuth::class.':register'])
         ->name('register.submit');
 });
 

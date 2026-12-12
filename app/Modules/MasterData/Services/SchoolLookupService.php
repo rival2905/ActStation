@@ -50,10 +50,34 @@ class SchoolLookupService implements SchoolLookup
             return [];
         }
 
+        $terms = [$q];
+        $replacements = [
+            '/\bsma\s+negeri\b/i' => 'SMAN',
+            '/\bsman\b/i' => 'SMA Negeri',
+            '/\bsmp\s+negeri\b/i' => 'SMPN',
+            '/\bsmpn\b/i' => 'SMP Negeri',
+            '/\bsmk\s+negeri\b/i' => 'SMKN',
+            '/\bsmkn\b/i' => 'SMK Negeri',
+            '/\bsd\s+negeri\b/i' => 'SDN',
+            '/\bsdn\b/i' => 'SD Negeri',
+        ];
+        foreach ($replacements as $pattern => $replacement) {
+            $variant = preg_replace($pattern, $replacement, $q);
+            if (is_string($variant) && $variant !== '' && ! in_array($variant, $terms, true)) {
+                $terms[] = $variant;
+            }
+        }
+
         $schoolsQuery = School::query()
-            ->where(function ($sub) use ($q): void {
-                $sub->where('name', 'like', "%{$q}%")
-                    ->orWhere('npsn', 'like', "%{$q}%");
+            ->where(function ($sub) use ($terms, $q): void {
+                foreach ($terms as $index => $term) {
+                    if ($index === 0) {
+                        $sub->where('name', 'like', "%{$term}%");
+                    } else {
+                        $sub->orWhere('name', 'like', "%{$term}%");
+                    }
+                }
+                $sub->orWhere('npsn', 'like', "%{$q}%");
             });
 
         if ($level) {

@@ -11,6 +11,12 @@
         border-radius: 0.375rem;
         z-index: 1;
     }
+    #school_wrapper,
+    #school_info,
+    #school_info .badge {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+    }
 </style>
 @endpush
 
@@ -301,7 +307,7 @@
                                     <div>
                                         <div class="fw-bold fs-10">KETENTUAN KHUSUS SEKOLAH:</div>
                                         <small class="fs-11">
-                                            Penanggung Jawab (VIC) untuk entitas sekolah <strong>WAJIB pihak sekolah resmi</strong> — Kepala Sekolah, Wakil Kepala Sekolah (Wakasek), Guru Olahraga/Pembina, atau staf resmi sekolah. Siswa/murid <strong>TIDAK DIPERBOLEHKAN</strong> menjadi penanggung jawab hukum sekolah.
+                                            Penanggung Jawab (PIC) untuk entitas sekolah <strong>WAJIB pihak sekolah resmi</strong> — Kepala Sekolah, Wakil Kepala Sekolah (Wakasek), Guru Olahraga/Pembina, atau staf resmi sekolah. Siswa/murid <strong>TIDAK DIPERBOLEHKAN</strong> menjadi penanggung jawab hukum sekolah.
                                         </small>
                                     </div>
                                 </div>
@@ -533,9 +539,6 @@ function renderSchoolResults(data) {
         if (s.school_level) {
             metaParts.push('Jenjang: ' + s.school_level.toUpperCase());
         }
-        if (s.city_id) {
-            metaParts.push(s.city_id);
-        }
         if (s.address) {
             metaParts.push(s.address);
         }
@@ -566,6 +569,30 @@ function selectSchool(s) {
     if (schoolInput) schoolInput.value = s.name;
     if (nameInput) nameInput.value = s.name;
     if (addrInput && s.address) addrInput.value = s.address;
+
+    if (s.province_id) {
+        var provSelect = document.querySelector('select[name="province_id"]');
+        var citySelect = document.querySelector('select[name="city_id"]');
+        if (provSelect && provSelect.value !== String(s.province_id)) {
+            provSelect.value = String(s.province_id);
+            provSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (citySelect && s.city_id) {
+            var targetCity = String(s.city_id);
+            var attempts = 0;
+            var trySelectCity = function() {
+                attempts++;
+                var hasOpt = Array.from(citySelect.options).some(function(o) { return o.value === targetCity; });
+                if (hasOpt) {
+                    citySelect.value = targetCity;
+                    citySelect.dispatchEvent(new Event('change', { bubbles: true }));
+                } else if (attempts < 20) {
+                    setTimeout(trySelectCity, 150);
+                }
+            };
+            setTimeout(trySelectCity, 150);
+        }
+    }
 
     var sLat = s.latitude !== undefined ? s.latitude : s.lat;
     var sLng = s.longitude !== undefined ? s.longitude : s.lng;

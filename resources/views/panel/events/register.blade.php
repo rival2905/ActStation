@@ -20,11 +20,15 @@
 .registration-workspace .table th { white-space: nowrap; }
 .registration-workspace summary { cursor: pointer; }
 @media (max-width: 575.98px) {
-    .registration-workspace .card-body, .registration-workspace .card-header { padding: 1rem; }
+    .registration-workspace .card-body, .registration-workspace .card-header { padding: .875rem; }
     .registration-workspace #team-form-body-content { grid-template-columns: minmax(0,1fr); }
-    .registration-workspace .registration-actions .registration-save-note { width: 100%; order: 3; text-align: center; }
-    .registration-workspace .nav-wizard .nav-item-circle { width: 2rem; height: 2rem; line-height: 2rem; }
-    .registration-workspace .nav-wizard .nav-link { font-size: .75rem; }
+    .registration-workspace .registration-actions .card-body { padding: .625rem .75rem; gap: .5rem !important; flex-wrap: nowrap !important; }
+    .registration-workspace .registration-actions .registration-save-note { display: none; }
+    .registration-workspace .registration-actions .btn { font-size: .78rem; padding: .4rem .6rem; flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .registration-workspace .nav-wizard { flex-wrap: nowrap; overflow-x: auto; gap: .25rem; }
+    .registration-workspace .nav-wizard .nav-item { min-width: 5.5rem; }
+    .registration-workspace .nav-wizard .nav-item-circle { width: 1.85rem; height: 1.85rem; line-height: 1.85rem; }
+    .registration-workspace .nav-wizard .nav-link { font-size: .7rem; line-height: 1.2; }
     .registration-workspace #step1-top-actions { flex-wrap: wrap; }
 }
 @media (min-width: 1200px) {
@@ -34,9 +38,15 @@
 @endpush
 @section('content')
 <div class="registration-workspace">
+@php
+    $hasInstitutionQuestions = \App\Modules\Event\Models\EventQuestion::where('event_id', $event->id)->where('target', 'institution')->exists();
+    $canManageInstitutionQuestions = $hasInstitutionQuestions && app(\App\Contracts\CommunityLookup::class)->canManage((int) auth()->id(), (int) $community->id);
+@endphp
 <div class="d-flex gap-2 flex-wrap mb-3">
     <a class="btn btn-sm btn-falcon-default" href="{{ route('events.activities.index',$event->slug) }}">Kegiatan Pendamping</a>
-    <a class="btn btn-sm btn-falcon-default" href="{{ route('panel.event-questions.edit',[$event,'institution',$community->id]) }}">Pertanyaan Instansi (sekali per event)</a>
+    @if($canManageInstitutionQuestions)
+        <a class="btn btn-sm btn-falcon-default" href="{{ route('panel.event-questions.edit',[$event,'institution',$community->id]) }}">Pertanyaan Instansi (sekali per event)</a>
+    @endif
 </div>
 @php
     $activeRegistrations = $registrations->filter(fn ($r) => in_array($r->status, ['registered', 'revision_needed', 'verified', 'confirmed', 'waiting_list'], true)
@@ -598,7 +608,7 @@
                                                 <span class="fas fa-trash-alt me-1"></span>Hapus Tim
                                             </button>
                                         </div>
-                                        <small class="text-muted fs-11 mt-1 d-block">{{ $activeDraft ? 'Tim ini sudah tersimpan. Tombol simpan muncul jika informasi tim diubah; tidak membuat tim tambahan.' : 'Menyimpan draft pendaftaran tim, bukan pendaftaran final peserta.' }}</small>
+                                        <small class="text-muted fs-11 mt-1 d-block" data-registration-save-helper>{{ $activeDraft ? 'Tim ini sudah tersimpan. Tombol simpan muncul jika informasi tim diubah; tidak membuat tim tambahan.' : 'Menyimpan draft pendaftaran tim, bukan pendaftaran final peserta.' }}</small>
                                     </div>
                                     </div>
                                 </div>
@@ -1006,7 +1016,7 @@
     </div>
     <div class="card mt-3 registration-actions"><div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
         <button type="button" class="btn btn-outline-secondary" data-registration-step-prev disabled><span class="fas fa-chevron-left me-2"></span>Kembali</button>
-        <small class="text-muted registration-save-note">Simpan identitas tim terlebih dahulu. Perubahan roster disimpan pada draft aktif; periksa status penyimpanan sebelum keluar.</small>
+        <small class="text-muted registration-save-note" data-registration-save-note>{{ $activeDraft ? 'Draft tim tersimpan. Perubahan roster disimpan pada draft aktif.' : 'Simpan identitas tim terlebih dahulu sebelum mengisi roster.' }}</small>
         <button type="button" class="btn btn-primary" data-registration-step-next>Lanjut<span class="fas fa-chevron-right ms-2"></span></button>
     </div></div>
 </form>

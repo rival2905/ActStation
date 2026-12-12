@@ -18,6 +18,8 @@ use App\Modules\MasterData\Models\WilayahKodepos;
 use App\Modules\MasterData\Services\SchoolImportService;
 use App\Modules\Settings\Models\Setting;
 use Database\Seeders\RolePermissionSeeder;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -364,6 +366,44 @@ test('venue and courts: court name must be unique per venue, allow same name acr
             'is_active' => true,
         ])
         ->assertRedirect(route('admin.venues.show', $venue2));
+});
+
+test('admin court forms save physical condition independently of active status', function (): void {
+    $venue = Venue::create(['name' => 'GOR Kondisi', 'is_active' => true]);
+    $page = route('admin.venues.show', $venue);
+    $create = route('admin.venues.courts.store', $venue);
+    $payload = ['name' => 'Lapangan Utama', 'surface' => 'Interlock', 'condition' => 'Fair', 'is_indoor' => '0', 'is_active' => '1'];
+
+    $this->actingAs($this->superadmin)->post($create, $payload)->assertRedirect($page)->assertSessionHasNoErrors();
+    $court = $venue->courts()->sole();
+    expect($court->condition)->toBe('Fair')->and($court->is_active)->toBeTrue();
+
+    $response = $this->get($page)->assertOk()->assertSeeText('Kondisi fisik')->assertSeeText('Cukup');
+    $dom = new DOMDocument;
+    @$dom->loadHTML($response->getContent());
+    $xpath = new DOMXPath($dom);
+    foreach (['createCourtForm', 'editCourtForm'] as $form) {
+        foreach (['surface', 'condition', 'is_indoor', 'is_active'] as $field) {
+            expect($xpath->query('//form[@id="'.$form.'"]//select[@name="'.$field.'"]')->length)->toBe(1);
+        }
+    }
+    $response->assertSee('data-condition="Fair"', false);
+
+    $update = route('admin.venues.courts.update', [$venue, $court]);
+    $rejected = $this->from($page)->put($update, array_replace($payload, ['name' => 'Nama revisi', 'condition' => 'invalid']))
+        ->assertRedirect($page)->assertSessionHasErrorsIn('courtEdit'.$court->id, 'condition');
+    expect($court->fresh()->condition)->toBe('Fair');
+    $cookie = config('session.cookie');
+    $retry = $this->withCookie($cookie, $rejected->getCookie($cookie)->getValue())->get($page)->assertOk();
+    $retry->assertSee('data-reopen="true"', false)->assertSee('id="editCourtForm" method="POST" action="'.$update.'"', false);
+    @$dom->loadHTML($retry->getContent());
+    expect($dom->getElementById('admin-edit-court-name')->getAttribute('value'))->toBe('Nama revisi')
+        ->and($dom->getElementById('admin-new-court-name')->getAttribute('value'))->toBe('');
+
+    $this->put($update, array_replace($payload, ['condition' => 'Poor', 'is_active' => '0', 'surface' => 'Kayu Parquet']))
+        ->assertRedirect($page)->assertSessionHasNoErrors();
+    expect($court->fresh()->condition)->toBe('Poor')->and($court->fresh()->is_active)->toBeFalse()
+        ->and($court->fresh()->surface)->toBe('Kayu Parquet');
 });
 
 test('settings: payment secret value update is redacted in activity log', function (): void {

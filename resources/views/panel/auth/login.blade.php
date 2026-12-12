@@ -16,7 +16,9 @@
                                 <div class="bg-holder bg-auth-card-shape" style="background-image:url({{ asset('assets/img/icons/spot-illustrations/half-circle.png') }});"></div>
                                 <div class="z-1 position-relative">
                                     <div class="d-flex align-items-center justify-content-center mb-4">
-                                        <img class="me-2" src="{{ asset('assets/img/logo_fix.png') }}" alt="{{ config('app.name', 'ActStation') }}" width="45">
+                                        <span class="bg-white rounded-3 p-1 shadow-sm me-2 d-inline-flex align-items-center justify-content-center">
+                                            <img src="{{ asset('assets/img/logo_fix.png') }}" alt="{{ config('app.name', 'ActStation') }}" width="38">
+                                        </span>
                                         <span class="link-light font-sans-serif fs-6 fw-bolder">{{ config('app.name', 'ActStation') }}</span>
                                     </div>
                                     <h4 class="text-white fw-bold mb-2">Panel Komunitas</h4>
@@ -68,6 +70,7 @@
                                         </div>
                                     </div>
 
+                                    <x-auth-spam-protection action="login" />
                                     <div class="mb-3">
                                         <button class="btn btn-primary d-block w-100 mb-1" type="submit">Masuk</button>
                                         <a class="btn btn-secondary d-block w-100" href="{{ route('register') }}" >Daftar Akun</a>

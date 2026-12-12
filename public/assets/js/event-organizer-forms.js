@@ -289,6 +289,25 @@ export function initDynamicConditionals(form, allQuestions = []) {
 }
 
 export function initAddOptionButtons(container = document) {
+    container.querySelectorAll('[data-options-list]').forEach((list) => {
+        list.addEventListener('click', (event) => {
+            const removeBtn = event.target.closest('.btn-remove-option');
+            if (!removeBtn) return;
+            const row = removeBtn.closest('.option-row');
+            if (!row) return;
+            const remainingRows = list.querySelectorAll('.option-row');
+            if (remainingRows.length <= 2) {
+                const input = row.querySelector('input[name="options[]"]');
+                if (input) {
+                    input.value = '';
+                    input.focus();
+                }
+                return;
+            }
+            row.remove();
+        });
+    });
+
     container.querySelectorAll('[data-add-option-btn]').forEach((btn) => {
         btn.addEventListener('click', () => {
             const targetContainer = btn.closest('[data-options-section]')?.querySelector('[data-options-list]');
@@ -306,9 +325,6 @@ export function initAddOptionButtons(container = document) {
                     <button type="button" class="btn btn-outline-secondary btn-remove-option" title="Hapus baris ini">&times;</button>
                 </div>
             `;
-            row.querySelector('.btn-remove-option').addEventListener('click', () => {
-                row.remove();
-            });
             targetContainer.appendChild(row);
             row.querySelector('input').focus();
         });

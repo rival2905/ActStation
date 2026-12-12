@@ -22,7 +22,9 @@ Penyelenggara turnamen dapat menambahkan master venue atau lapangan baru secara 
   * Penyelenggara wajib mencentang persetujuan bahwa data master venue/lapangan yang telah dibuat tidak dapat diubah atau dihapus oleh panitia secara mandiri (koreksi kesalahan data wajib diajukan ke admin internal).
 - **Atribut Data**:
   * Venue: Nama, alamat lengkap, provinsi, kota/kabupaten, koordinat geospasial opsional, dan foto venue (maks 2 MB).
+  * Saat membuka **Tambah venue**, pilih titik pada peta atau masukkan latitude dan longitude. Penanda dapat digeser; lokasi perangkat hanya diminta setelah pengguna menekan tombol. Koordinat boleh kosong, tetapi wajib berpasangan jika diisi. Ini tidak mengubah hak koreksi venue yang sudah tersimpan.
   * Lapangan: Venue induk, nama lapangan, jenis permukaan (kayu/parket, vinyl, semen/aspal, rumput sintetis), kondisi fisik, dan penanda indoor/outdoor.
+  * Form tambah dan edit pada detail venue admin memakai pilihan permukaan, lokasi, dan kondisi fisik yang sama dengan organizer. Kondisi fisik (Baik/Cukup/Kurang baik) terpisah dari status penggunaan (Aktif/Nonaktif), yang hanya dikelola admin. Data lama tanpa kondisi tetap tampil sebagai Belum dinilai.
 
 ## 4. Sakelar Kontrol Global Admin (`/admin/venues`)
 Admin internal memegang kendali penuh atas izin pembuatan master venue oleh eksternal:

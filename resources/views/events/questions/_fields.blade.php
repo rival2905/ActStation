@@ -15,7 +15,7 @@
 <label class="form-label" for="{{ $key }}-type">Bentuk jawaban</label>
 <select id="{{ $key }}-type" name="type" class="form-select mb-3">@foreach(['text'=>'Teks bebas','number'=>'Angka','select'=>'Pilih satu jawaban','file'=>'Unggah berkas privat (maks. 2 MB)'] as $code=>$label)<option value="{{ $code }}" @selected($value('type','text') === $code)>{{ $label }}</option>@endforeach</select>
 <div data-options-section class="rounded bg-100 p-3 mb-3"><p class="small">Pilihan jawaban. Kosongkan baris yang tidak dipakai; jawaban Ya/Tidak ditulis persis seperti ini.</p><div data-options-list class="row">
-@for($i=0;$i<max(2,count($options));$i++)<div class="col-sm-6 mb-2"><input class="form-control" aria-label="Pilihan {{ $i+1 }}" name="options[]" maxlength="255" value="{{ $options[$i] ?? '' }}" placeholder="{{ $i === 0 ? 'Contoh: Ya' : 'Contoh: Tidak' }}"></div>@endfor
+@for($i=0;$i<max(2,count($options));$i++)<div class="col-sm-6 mb-2 option-row"><div class="input-group input-group-sm"><span class="input-group-text bg-body-tertiary">#{{ $i+1 }}</span><input class="form-control" aria-label="Pilihan {{ $i+1 }}" name="options[]" maxlength="255" value="{{ $options[$i] ?? '' }}" placeholder="{{ $i === 0 ? 'Contoh: Ya' : 'Contoh: Tidak' }}"><button type="button" class="btn btn-outline-secondary btn-remove-option" title="Hapus pilihan ini">&times;</button></div></div>@endfor
 </div><button type="button" class="btn btn-sm btn-outline-primary" data-add-option-btn>Tambah pilihan jawaban</button></div>
 <input type="hidden" name="is_required" value="0"><div class="form-check"><input id="{{ $key }}-required" class="form-check-input" type="checkbox" name="is_required" value="1" @checked($value('is_required',false))><label class="form-check-label" for="{{ $key }}-required">Wajib dijawab jika pertanyaan ini tampil</label></div>
 </fieldset>
@@ -34,4 +34,4 @@
 <div class="col-12"><label class="form-label" for="{{ $key }}-condition">Tampil jika jawaban sebelumnya</label><select id="{{ $key }}-condition" class="form-select" name="conditional_value"><option value="">Pilih jawaban pemicu</option>@foreach($parentOptions as $option)<option value="{{ $option }}" @selected($value('conditional_value') === $option)>{{ $option }}</option>@endforeach</select></div></div>
 <p class="small mt-2">Contoh: pertanyaan kesediaan tampil hanya muncul jika jawaban punya kesenian adalah Ya. Simpan pertanyaan pertama sebelum membuat lanjutannya. Kondisi hanya memakai sasaran sama dan urutan lebih awal.</p>
 </fieldset>
-<p class="small text-body-secondary">Setelah ada jawaban, definisi terkunci untuk menjaga riwayat. Minat tampil bukan penetapan penampil.</p>
+<p class="small text-body-secondary">Jawaban yang sudah tersimpan mengunci pertanyaan untuk kelompok pengisi yang sama. Minat tampil bukan penetapan penampil.</p>

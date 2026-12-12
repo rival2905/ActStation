@@ -40,7 +40,7 @@ test('public invitation form renders gender input and saves gender on guest regi
         'gender' => 'female',
     ]);
 
-    $submitResponse->assertRedirect(route('panel.login'));
+    $submitResponse->assertRedirect(route('panel.my-requests.index'));
     $submitResponse->assertSessionHasNoErrors();
 
     $newUser = User::where('email', 'atlet.putri@actstation.test')->first();

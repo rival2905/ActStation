@@ -13,7 +13,7 @@
     $entities = $panelOfficialEntities ?? collect();
     $entitiesCount = $entities->count();
 @endphp
-<nav class="navbar navbar-light navbar-glass navbar-top navbar-expand flex-wrap">
+<nav class="navbar navbar-light navbar-glass navbar-top navbar-expand flex-nowrap py-2">
     <button class="btn navbar-toggler-humburger-icon navbar-toggler me-1 me-sm-3" type="button" data-bs-toggle="collapse" data-bs-target="#navbarVerticalCollapse" aria-controls="navbarVerticalCollapse" aria-expanded="false" aria-label="Buka menu panel">
         <span class="navbar-toggle-icon"><span class="toggle-line"></span></span>
     </button>
@@ -24,7 +24,7 @@
         </div>
     </a>
 
-    <ul class="navbar-nav navbar-nav-icons ms-auto flex-row flex-wrap justify-content-end align-items-center">
+    <ul class="navbar-nav navbar-nav-icons ms-auto flex-row flex-nowrap justify-content-end align-items-center gap-1">
         <!-- Entity Switcher / Indicator -->
         <li class="nav-item pe-2">
             @if($entitiesCount > 1)
@@ -74,7 +74,7 @@
         </li>
 
         @auth
-        <li class="nav-item pe-2">
+        <li class="nav-item pe-1 pe-sm-2 d-none d-sm-block">
             <a href="{{ route('verification.notice') }}" class="badge {{ auth()->user()->hasVerifiedEmail() ? 'badge-subtle-success' : 'badge-subtle-warning' }} text-decoration-none">
                 {{ auth()->user()->hasVerifiedEmail() ? 'Email akun terverifikasi' : 'Verifikasi email akun' }}
             </a>

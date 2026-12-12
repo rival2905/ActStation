@@ -144,7 +144,8 @@ test('admin can independently disable panel venue and court creation while mappi
     $this->actingAs($admin)->put($url, ['allow_panel_venue_creation' => false, 'allow_panel_court_creation' => true])
         ->assertRedirect(route('admin.venues.index'))->assertSessionHasNoErrors();
     $response = $this->actingAs($this->owner)->get(route('panel.organizer.venues.edit', $event))->assertOk();
-    $response->assertDontSee('id="create-venue-form"', false)->assertSee('id="create-court-form"', false);
+    $response->assertDontSee('id="create-venue-form"', false)->assertDontSee('id="new-venue-map"', false)
+        ->assertDontSee('/leaflet/leaflet.js', false)->assertSee('id="create-court-form"', false);
     $this->post(route('panel.organizer.venues.store', $event), [])->assertForbidden();
     $this->post(route('panel.organizer.venues.courts.store', $event), [
         'venue_id' => $this->venues[0]->id, 'court_name' => 'DEMO Switch Allowed',
@@ -175,6 +176,36 @@ test('workspace offers simple independent create forms with mandatory irreversib
         expect($xpath->query('.//input[@name="confirm_master_data" and @required]', $form->item(0))->length)->toBe(1);
     }
     expect($xpath->query('//form//form')->length)->toBe(0);
+    expect($xpath->query('//form[@id="create-court-form"]//select[@name="condition" and @required]/option[@value="Fair"]')->length)->toBe(1)
+        ->and($xpath->query('//form[@id="create-court-form"]//*[@name="is_active"]')->length)->toBe(0);
+});
+
+test('organizer can choose a venue map point and save both coordinates', function (): void {
+    DB::table('wilayah')->insertOrIgnore([
+        ['kode' => '32', 'nama' => 'Jawa Barat'], ['kode' => '32.73', 'nama' => 'Bandung'],
+    ]);
+    $event = Event::factory()->create(['user_id' => $this->owner->id, 'venue_id' => $this->venues[0]->id]);
+    $page = route('panel.organizer.venues.edit', $event);
+    $store = route('panel.organizer.venues.store', $event);
+    $payload = ['creation_type' => 'venue', 'venue_name' => 'DEMO Titik Peta', 'address' => 'Jl. Contoh',
+        'province_id' => '32', 'city_id' => '32.73', 'latitude' => '-6.9175000', 'longitude' => '107.6191000'];
+
+    $this->actingAs($this->owner)->from($page)->post($store, $payload)->assertSessionHasErrors('confirm_master_data');
+    $response = $this->get($page)->assertOk()->assertSee('/leaflet/leaflet.js', false);
+    $dom = new DOMDocument;
+    @$dom->loadHTML($response->getContent());
+    $xpath = new DOMXPath($dom);
+    expect($xpath->query('//details[@id="create-venue" and @open]//form[@id="create-venue-form"]//*[@id="new-venue-map"]')->length)->toBe(1)
+        ->and($dom->getElementById('new-venue-latitude')->getAttribute('value'))->toBe($payload['latitude'])
+        ->and($dom->getElementById('new-venue-longitude')->getAttribute('value'))->toBe($payload['longitude']);
+
+    $this->post($store, array_replace($payload, ['longitude' => '', 'confirm_master_data' => '1']))
+        ->assertSessionHasErrors('longitude');
+    $this->post($store, $payload + ['confirm_master_data' => '1'])->assertRedirect($page)->assertSessionHasNoErrors();
+    $venue = Venue::where('name', $payload['venue_name'])->sole();
+    expect((float) $venue->latitude)->toBe(-6.9175)
+        ->and((float) $venue->longitude)->toBe(107.6191)
+        ->and(DB::table('event_venues')->where('event_id', $event->id)->where('venue_id', $venue->id)->exists())->toBeTrue();
 });
 
 test('venue photo validates real MIME and stores accepted file without trusting master flags', function (): void {

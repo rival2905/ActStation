@@ -9,6 +9,12 @@
         </div>
         <p class="fs-10 text-muted">Simpan pilihan venue/lapangan di atas terlebih dahulu jika ada perubahan. Form berikut hanya menambahkan data baru ke pilihan yang sudah tersimpan; tidak menyimpan perubahan centang yang belum disimpan.</p>
         @if($allowVenueCreation)
+        @push('styles')
+            <link rel="stylesheet" href="{{ asset('assets/vendors/leaflet/leaflet.css') }}">
+        @endpush
+        @push('scripts')
+            <script src="{{ asset('assets/vendors/leaflet/leaflet.js') }}"></script>
+        @endpush
         <details class="border rounded p-3 mb-3" id="create-venue" @if(old('creation_type') === 'venue') open @endif>
             <summary class="fw-bold">Tambah venue</summary>
             <form class="mt-3" method="POST" enctype="multipart/form-data" action="{{ route($workspaceRoutePrefix.'venues.store', $event) }}" id="create-venue-form">
@@ -39,14 +45,31 @@
                         <textarea class="form-control" id="new-venue-address" name="address" required maxlength="2000" rows="2" placeholder="Jalan, nomor, kelurahan dan kecamatan">{{ old('address') }}</textarea>
                     </div>
                     <div class="col-12">
-                        <details>
-                            <summary class="fs-10">Foto dan koordinat (opsional)</summary>
-                            <div class="row g-2 mt-1">
-                                <div class="col-sm-6"><label class="form-label" for="new-venue-latitude">Latitude</label><input class="form-control" type="number" step="any" min="-90" max="90" id="new-venue-latitude" name="latitude" value="{{ old('latitude') }}"></div>
-                                <div class="col-sm-6"><label class="form-label" for="new-venue-longitude">Longitude</label><input class="form-control" type="number" step="any" min="-180" max="180" id="new-venue-longitude" name="longitude" value="{{ old('longitude') }}"></div>
-                                <div class="col-12"><label class="form-label" for="new-venue-photo">Foto venue</label><input class="form-control" type="file" id="new-venue-photo" name="image" accept="image/jpeg,image/png,image/webp"><p class="fs-10 text-muted mb-0">JPEG, PNG atau WebP, maksimal 2 MB. Isi kedua koordinat jika memakai lokasi titik. Foto perlu dipilih ulang setelah validasi gagal.</p></div>
+                        <fieldset class="border rounded p-3 bg-body-tertiary">
+                            <legend class="float-none w-auto px-1 fs-10 fw-bold mb-0">Titik lokasi venue (opsional)</legend>
+                            <p class="fs-10 text-muted mb-2" id="new-venue-map-help">Klik atau ketuk peta untuk pasang titik. Geser penanda untuk koreksi, atau isi kedua koordinat secara manual.</p>
+                            <div class="d-flex flex-wrap gap-2 mb-2">
+                                <button class="btn btn-outline-primary py-2" type="button" id="new-venue-use-location" hidden>Gunakan lokasi saya</button>
+                                <button class="btn btn-outline-secondary py-2" type="button" id="new-venue-clear-point" hidden>Hapus titik</button>
                             </div>
-                        </details>
+                            <div id="new-venue-map" class="rounded border z-0" style="height: 280px" role="region" aria-label="Peta pemilihan lokasi venue" aria-describedby="new-venue-map-help" hidden></div>
+                            <p class="fs-10 text-danger mt-2 mb-0" id="new-venue-map-status" role="status"></p>
+                            <noscript><p class="fs-10 text-muted mb-0">Aktifkan JavaScript untuk memakai peta, atau isi koordinat secara manual.</p></noscript>
+                            <div class="row g-2 mt-1">
+                                @foreach(['latitude' => 90, 'longitude' => 180] as $coordinate => $limit)
+                                    <div class="col-sm-6">
+                                        <label class="form-label" for="new-venue-{{ $coordinate }}">{{ ucfirst($coordinate) }}</label>
+                                        <input class="form-control @error($coordinate) is-invalid @enderror" type="number" step="any" min="-{{ $limit }}" max="{{ $limit }}" id="new-venue-{{ $coordinate }}" name="{{ $coordinate }}" value="{{ is_scalar(old($coordinate)) ? old($coordinate) : '' }}">
+                                        @error($coordinate)<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                    </div>
+                                @endforeach
+                            </div>
+                        </fieldset>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="new-venue-photo">Foto venue (opsional)</label>
+                        <input class="form-control" type="file" id="new-venue-photo" name="image" accept="image/jpeg,image/png,image/webp">
+                        <p class="fs-10 text-muted mb-0">JPEG, PNG atau WebP, maksimal 2 MB. Foto perlu dipilih ulang setelah validasi gagal.</p>
                     </div>
                 </div>
                 <div class="form-check mt-3">
@@ -69,30 +92,18 @@
             <form class="mt-3" method="POST" action="{{ route($workspaceRoutePrefix.'venues.courts.store', $event) }}" id="create-court-form">
                 @csrf
                 <input type="hidden" name="creation_type" value="court">
-                <div class="row g-3">
-                    <div class="col-sm-6">
-                        <label class="form-label" for="new-court-venue">Venue <span class="text-danger">*</span></label>
-                        <select class="form-select" id="new-court-venue" name="venue_id" required>
-                            <option value="">Pilih venue event</option>
-                            @foreach($courtVenues as $venue)<option value="{{ $venue->id }}" @selected(old('venue_id', $courtVenues->count() === 1 ? $courtVenues->first()->id : null) == $venue->id)>{{ $venue->name }}</option>@endforeach
-                        </select>
-                    </div>
-                    <div class="col-sm-6"><label class="form-label" for="new-court-name">Nama lapangan <span class="text-danger">*</span></label><input class="form-control" name="court_name" id="new-court-name" required maxlength="255" value="{{ old('court_name') }}" placeholder="Contoh: Lapangan 1"></div>
-                    <div class="col-sm-4">
-                        <label class="form-label" for="new-court-surface">Jenis permukaan <span class="text-danger">*</span></label>
-                        <select class="form-select" id="new-court-surface" name="surface" required>
-                            <option value="">Pilih permukaan</option>
-                            @foreach(['Wood' => 'Kayu', 'Interlock' => 'Interlock', 'Vinyl' => 'Vinyl', 'Concrete' => 'Beton / semen', 'Rubber' => 'Karet', 'Grass' => 'Rumput alami', 'Artificial turf' => 'Rumput sintetis', 'Other' => 'Lainnya'] as $value => $label)<option value="{{ $value }}" @selected(old('surface') === $value)>{{ $label }}</option>@endforeach
-                        </select>
-                    </div>
-                    <div class="col-sm-4">
-                        <label class="form-label" for="new-court-condition">Kondisi <span class="text-danger">*</span></label>
-                        <select class="form-select" id="new-court-condition" name="condition" required>
-                            @foreach(['Good' => 'Baik', 'Fair' => 'Cukup', 'Poor' => 'Kurang baik'] as $value => $label)<option value="{{ $value }}" @selected(old('condition', 'Good') === $value)>{{ $label }}</option>@endforeach
-                        </select>
-                    </div>
-                    <div class="col-sm-4"><label class="form-label" for="new-court-indoor">Lokasi lapangan <span class="text-danger">*</span></label><select class="form-select" id="new-court-indoor" name="is_indoor" required><option value="1" @selected(old('is_indoor', '1') == '1')>Dalam ruangan</option><option value="0" @selected(old('is_indoor', '1') == '0')>Luar ruangan</option></select></div>
+                <div class="mb-3">
+                    <label class="form-label" for="new-court-venue">Venue <span class="text-danger">*</span></label>
+                    <select class="form-select" id="new-court-venue" name="venue_id" required>
+                        <option value="">Pilih venue event</option>
+                        @foreach($courtVenues as $venue)<option value="{{ $venue->id }}" @selected(old('venue_id', $courtVenues->count() === 1 ? $courtVenues->first()->id : null) == $venue->id)>{{ $venue->name }}</option>@endforeach
+                    </select>
                 </div>
+                @include('events.venues._court-fields', [
+                    'courtPrefix' => 'new-court', 'courtNameField' => 'court_name', 'courtAdmin' => false,
+                    'courtValues' => old('creation_type') === 'court' ? array_filter(session()->getOldInput(), 'is_scalar') : [],
+                    'courtErrors' => old('creation_type') === 'court' ? $errors->getBag('default') : new \Illuminate\Support\MessageBag,
+                ])
                 <div class="alert alert-danger mt-3 mb-2" role="alert">Data lapangan masuk master bersama. Setelah disimpan, organizer/panitia tidak dapat mengedit atau menghapusnya. Koreksi hanya melalui admin.</div>
                 <div class="form-check"><input class="form-check-input" type="checkbox" name="confirm_master_data" id="confirm-new-court" value="1" required><label class="form-check-label" for="confirm-new-court">Saya sudah memeriksa data dan memahami pembatasan tersebut.</label></div>
                 <button class="btn btn-primary mt-3" type="submit">Simpan lapangan dan gunakan di event</button>
@@ -149,13 +160,83 @@
     loadCities(city.dataset.selected);
     const latitude = document.getElementById('new-venue-latitude');
     const longitude = document.getElementById('new-venue-longitude');
-    const pairCoordinates = () => {
+    const disclosure = document.getElementById('create-venue');
+    const mapElement = document.getElementById('new-venue-map');
+    const mapStatus = document.getElementById('new-venue-map-status');
+    const locate = document.getElementById('new-venue-use-location');
+    const clear = document.getElementById('new-venue-clear-point');
+    let map, marker, coordinateRevision = 0;
+
+    const syncCoordinates = (recenter = false) => {
+        coordinateRevision++;
         latitude.required = longitude.value !== '';
         longitude.required = latitude.value !== '';
+        if (!map) return;
+        if (!latitude.value || !longitude.value || !latitude.validity.valid || !longitude.validity.valid) {
+            marker?.remove();
+            marker = null;
+            return;
+        }
+        const point = [latitude.valueAsNumber, longitude.valueAsNumber];
+        if (marker) marker.setLatLng(point);
+        else marker = L.marker(point, { draggable: true, alt: 'Titik lokasi venue' }).addTo(map)
+            .on('dragend', () => setPoint(marker.getLatLng()));
+        if (recenter) map.setView(point, 15);
     };
-    latitude.addEventListener('input', pairCoordinates);
-    longitude.addEventListener('input', pairCoordinates);
-    pairCoordinates();
+
+    const setPoint = (point, recenter = false) => {
+        const {lat, lng} = L.latLng(point).wrap();
+        latitude.value = lat.toFixed(7);
+        longitude.value = lng.toFixed(7);
+        syncCoordinates(recenter);
+    };
+
+    const showMap = () => {
+        if (!disclosure.open) return;
+        if (!window.L) {
+            mapStatus.textContent = 'Peta tidak tersedia. Isi koordinat secara manual.';
+            return;
+        }
+        if (!map) {
+            mapElement.hidden = false;
+            L.Icon.Default.imagePath = @json(asset('assets/img/icons/leaflet').'/');
+            map = L.map(mapElement, { scrollWheelZoom: false, worldCopyJump: true }).setView([-6.9175, 107.6191], 11);
+            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                maxZoom: 19,
+            }).addTo(map);
+            map.on('click', event => setPoint(event.latlng));
+            syncCoordinates(true);
+            locate.hidden = clear.hidden = false;
+        }
+        requestAnimationFrame(() => map.invalidateSize());
+    };
+
+    [latitude, longitude].forEach(input => input.addEventListener('input', () => syncCoordinates(true)));
+    clear.addEventListener('click', () => {
+        latitude.value = longitude.value = '';
+        mapStatus.textContent = '';
+        syncCoordinates();
+    });
+    locate.addEventListener('click', () => {
+        if (!navigator.geolocation) {
+            mapStatus.textContent = 'Lokasi perangkat tidak tersedia. Pilih titik di peta atau isi manual.';
+            return;
+        }
+        const revision = coordinateRevision;
+        locate.disabled = true;
+        mapStatus.textContent = '';
+        navigator.geolocation.getCurrentPosition(({coords}) => {
+            locate.disabled = false;
+            if (revision === coordinateRevision) setPoint([coords.latitude, coords.longitude], true);
+        }, () => {
+            locate.disabled = false;
+            if (revision === coordinateRevision) mapStatus.textContent = 'Lokasi perangkat tidak dapat diakses. Pilih titik di peta atau isi manual.';
+        }, {enableHighAccuracy: true, timeout: 10000});
+    });
+    disclosure.addEventListener('toggle', showMap);
+    syncCoordinates();
+    showMap();
 })();
 </script>
 @endpush

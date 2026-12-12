@@ -294,6 +294,16 @@
     .assistant-chat-msg-pending .assistant-chat-bubble::after { animation: none; }
 }
 @media (max-width: 575.98px) {
+    .assistant-chat-launcher {
+        right: 0.75rem;
+        bottom: calc(0.875rem + env(safe-area-inset-bottom));
+        padding: 0.45rem 0.9rem;
+        font-size: 0.8125rem;
+        min-height: 40px;
+    }
+    body:has(.registration-actions) .assistant-chat-launcher {
+        bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    }
     #assistant-chat .offcanvas-header {
         padding-top: max(0.75rem, env(safe-area-inset-top));
         padding-bottom: 0.75rem;

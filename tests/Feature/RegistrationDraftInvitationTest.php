@@ -410,7 +410,7 @@ test('matching category gender is accepted for guest roster without approving me
         'password' => 'password123', 'password_confirmation' => 'password123',
         'birth_place' => 'Bandung', 'birth_date' => '2008-01-01', 'gender' => $gender,
         'identity_number' => '3273010101080001',
-    ])->assertRedirect(route('panel.login'))->assertSessionHasNoErrors();
+    ])->assertRedirect(route('my-events.index'))->assertSessionHasNoErrors();
     $athlete = User::where('email', 'valid-category@example.invalid')->firstOrFail();
     expect($this->draft->fresh()->payload['members'][0]['user_id'])->toBe($athlete->id)
         ->and(CommunityAthlete::where('user_id', $athlete->id)->firstOrFail()->status)->toBe('pending');
@@ -700,7 +700,7 @@ test('saved academic member records education detail without repeating identity 
         ->assertDontSee('name="birth_place"', false)
         ->assertDontSee('<form', false)
         ->assertSee('>Lengkapi Berkas Turnamen</a>', false)
-        ->assertSee('href="'.route('panel.login').'"', false)->assertSee('Kembali ke Panel');
+        ->assertSee('href="'.route('panel.my-requests.index').'"', false)->assertSee('Kembali ke Panel');
     $profileBefore = $athlete->fresh()->getAttributes();
     $rosterBefore = $this->draft->fresh()->payload;
     $this->post(route('invitations.public.join', $token), [

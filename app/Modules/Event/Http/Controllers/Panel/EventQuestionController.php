@@ -36,6 +36,13 @@ class EventQuestionController extends Controller
         return back()->with('success', 'Pertanyaan diperbarui.');
     }
 
+    public function destroy(Request $request, Event $event, EventQuestion $question)
+    {
+        $this->questions->delete($event, $request->user(), $question);
+
+        return back()->with('success', 'Pertanyaan dihapus.');
+    }
+
     public function edit(Request $request, Event $event, string $target, int $subjectId)
     {
         return view('events.questions.edit', $this->questions->form($event, $request->user(), $target, $subjectId));
