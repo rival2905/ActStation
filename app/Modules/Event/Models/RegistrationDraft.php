@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Event\Models;
 
 use App\Models\User;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -70,11 +71,27 @@ class RegistrationDraft extends Model
         return $this->expires_at !== null && $this->expires_at->isPast();
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public function safePayload(): array
+    {
+        try {
+            $payload = $this->payload;
+
+            return is_array($payload) ? $payload : [];
+        } catch (DecryptException) {
+            return [];
+        }
+    }
+
     public function isSubmitted(): bool
     {
+        $payload = $this->safePayload();
+
         return $this->participant_id !== null
-            || ! empty($this->payload['_tombstone'])
-            || ! empty($this->payload['_submitted']);
+            || ! empty($payload['_tombstone'])
+            || ! empty($payload['_submitted']);
     }
 
     public function scopeUnexpired(Builder $query): Builder

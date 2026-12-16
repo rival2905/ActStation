@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Event\Http\Controllers\Panel;
 
 use App\Contracts\CommunityLookup;
+use App\Contracts\EmailDelivery;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Community\Models\Document;
@@ -18,6 +19,7 @@ use App\Modules\Event\Services\RosterValidator;
 use App\Modules\Event\Services\TeamPersonnelRoster;
 use App\Modules\MasterData\Models\DocumentType;
 use App\Modules\Payment\Models\Transaction;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -92,9 +94,10 @@ class OrganizerTeamController extends Controller
             if ($search !== '') {
                 $needle = mb_strtolower($search);
                 $allDrafts = $allDrafts->filter(function (RegistrationDraft $d) use ($needle, $draftCommunities): bool {
-                    $teamName = (string) ($d->payload['team_name'] ?? '');
-                    $contactPerson = (string) ($d->payload['contact_person'] ?? $d->user?->name ?? '');
-                    $contactPhone = (string) ($d->payload['contact_phone'] ?? $d->user?->phone_number ?? '');
+                    $payload = $d->safePayload();
+                    $teamName = (string) ($payload['team_name'] ?? '');
+                    $contactPerson = (string) ($payload['contact_person'] ?? $d->user?->name ?? '');
+                    $contactPhone = (string) ($payload['contact_phone'] ?? $d->user?->phone_number ?? '');
                     $communityName = (string) ($draftCommunities[$d->community_id]?->name ?? '');
                     $categoryName = (string) ($d->category?->name ?? '');
                     $userName = (string) ($d->user?->name ?? '');
@@ -116,11 +119,13 @@ class OrganizerTeamController extends Controller
             }
 
             $allDrafts = $allDrafts->sortBy(function (RegistrationDraft $d) use ($draftSort, $draftCommunities): mixed {
+                $payload = $d->safePayload();
+
                 return match ($draftSort) {
-                    'team_name' => mb_strtolower((string) ($d->payload['team_name'] ?? 'Tanpa Nama')),
+                    'team_name' => mb_strtolower((string) ($payload['team_name'] ?? 'Tanpa Nama')),
                     'category' => mb_strtolower((string) ($d->category?->name ?? '')),
                     'community' => mb_strtolower((string) ($draftCommunities[$d->community_id]?->name ?? 'Komunitas #'.$d->community_id)),
-                    'members_count' => count((array) ($d->payload['members'] ?? [])),
+                    'members_count' => count((array) ($payload['members'] ?? [])),
                     'status' => $d->isExpired() ? 1 : 0,
                     'expires_at' => $d->expires_at?->getTimestamp() ?? 0,
                     'updated_at' => $d->updated_at?->getTimestamp() ?? 0,
@@ -154,13 +159,19 @@ class OrganizerTeamController extends Controller
         }
 
         if (($request->ajax() || $request->wantsJson()) && $activeTab === 'drafts') {
+            $committeeAccess = app(EventCommitteeAccess::class);
+            $canCancelDrafts = $workspace === 'admin'
+                || $committeeAccess->allows($event, Auth::user(), 'teams.review')
+                || $committeeAccess->owner($event, Auth::user());
+
             return response()->json([
-                'data' => $drafts->getCollection()->map(function (RegistrationDraft $d) use ($event, $workspaceRoutePrefix, $draftCommunities): array {
-                    $teamName = (string) ($d->payload['team_name'] ?? 'Tanpa Nama');
+                'data' => $drafts->getCollection()->map(function (RegistrationDraft $d) use ($event, $workspaceRoutePrefix, $draftCommunities, $canCancelDrafts): array {
+                    $payload = $d->safePayload();
+                    $teamName = (string) ($payload['team_name'] ?? 'Tanpa Nama');
                     $comm = $draftCommunities[$d->community_id] ?? null;
-                    $contactPerson = (string) ($d->payload['contact_person'] ?? $d->user?->name ?? '-');
-                    $contactPhone = (string) ($d->payload['contact_phone'] ?? $d->user?->phone_number ?? '-');
-                    $members = (array) ($d->payload['members'] ?? []);
+                    $contactPerson = (string) ($payload['contact_person'] ?? $d->user?->name ?? '-');
+                    $contactPhone = (string) ($payload['contact_phone'] ?? $d->user?->phone_number ?? '-');
+                    $members = (array) ($payload['members'] ?? []);
                     $isExpired = $d->isExpired();
                     $waDigits = ($contactPhone !== '' && $contactPhone !== '-')
                         ? (string) preg_replace('/[^0-9]/', '', $contactPhone)
@@ -175,6 +186,12 @@ class OrganizerTeamController extends Controller
                             'kind' => 'draft',
                             'id' => $d->id,
                         ]),
+                        'cancel_url' => $canCancelDrafts ? route($workspaceRoutePrefix.'teams.drafts.destroy', [
+                            'event' => $event->id,
+                            'draft' => $d->id,
+                        ]) : null,
+                        'can_cancel' => $canCancelDrafts,
+                        'community_missing' => $comm === null,
                         'category_name' => (string) ($d->category?->name ?? '-'),
                         'community_name' => (string) ($comm?->name ?? 'Komunitas #'.$d->community_id),
                         'user_name' => (string) ($d->user?->name ?? '-'),
@@ -644,6 +661,144 @@ class OrganizerTeamController extends Controller
         });
 
         return back()->with('success', "Pembayaran manual tim [{$participant->team_name}] telah diverifikasi lunas.");
+    }
+
+    public function destroyDraft(Request $request, Event $event, string $draft): RedirectResponse
+    {
+        if (! $request->routeIs('admin.*')) {
+            $committeeAccess = app(EventCommitteeAccess::class);
+            abort_unless(
+                $committeeAccess->allows($event, Auth::user(), 'teams.review')
+                || $committeeAccess->owner($event, Auth::user()),
+                403,
+                'Akses ditolak: Anda tidak memiliki izin untuk membatalkan draft tim.'
+            );
+        } elseif (! Auth::user()?->can('event-participant.delete') && ! Auth::user()?->hasRole('superadmin')) {
+            abort(403, 'Akses ditolak: Anda tidak memiliki izin untuk membatalkan draft tim.');
+        }
+
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $workspaceRoutePrefix = $request->routeIs('admin.*') ? 'admin.events.workspace.' : 'panel.organizer.';
+        $stagedPaths = [];
+        $teamLabel = 'Tanpa Nama';
+        $registrantUser = null;
+
+        $error = DB::transaction(function () use ($event, $draft, $validated, &$stagedPaths, &$teamLabel, &$registrantUser): ?string {
+            $lockedDraft = RegistrationDraft::with('user:id,name,email,is_active')
+                ->where('event_id', $event->id)
+                ->whereKey($draft)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedDraft->participant_id !== null) {
+                return 'Draft ini sudah diserahkan menjadi peserta resmi dan tidak dapat dibatalkan sebagai draft.';
+            }
+
+            $payload = $lockedDraft->safePayload();
+            $teamLabel = (string) ($payload['team_name'] ?? 'Tanpa Nama');
+            $registrantUser = $lockedDraft->user;
+
+            try {
+                $files = $lockedDraft->files;
+                if (is_array($files)) {
+                    foreach ((array) ($files['team_documents'] ?? []) as $doc) {
+                        if (is_array($doc) && ! empty($doc['staged_path'])) {
+                            $stagedPaths[] = (string) $doc['staged_path'];
+                        }
+                    }
+                    foreach ((array) ($files['athlete_documents'] ?? []) as $docs) {
+                        if (! is_array($docs)) {
+                            continue;
+                        }
+                        foreach ($docs as $doc) {
+                            if (is_array($doc) && ! empty($doc['staged_path'])) {
+                                $stagedPaths[] = (string) $doc['staged_path'];
+                            }
+                        }
+                    }
+                    foreach ((array) ($files['personnel_licenses'] ?? []) as $roles) {
+                        if (! is_array($roles)) {
+                            continue;
+                        }
+                        foreach ($roles as $doc) {
+                            if (is_array($doc) && ! empty($doc['staged_path'])) {
+                                $stagedPaths[] = (string) $doc['staged_path'];
+                            }
+                        }
+                    }
+                }
+            } catch (DecryptException) {
+                // Skip undecryptable legacy staged files cleanly.
+            }
+
+            DB::table('activity_logs')->insert([
+                'user_id' => Auth::id(),
+                'event' => 'draft_cancelled',
+                'auditable_type' => RegistrationDraft::class,
+                'auditable_id' => null,
+                'old_values' => json_encode([
+                    'draft_id' => (string) $lockedDraft->id,
+                    'event_id' => (int) $event->id,
+                    'community_id' => (int) $lockedDraft->community_id,
+                    'team_name' => $teamLabel,
+                ]),
+                'new_values' => json_encode([
+                    'reason' => $validated['reason'] ?? null,
+                ]),
+                'ip_address' => request()->ip(),
+                'user_agent' => substr((string) request()->userAgent(), 0, 255),
+                'created_at' => now(),
+            ]);
+
+            $lockedDraft->delete();
+
+            return null;
+        });
+
+        if ($error !== null) {
+            return redirect()
+                ->route($workspaceRoutePrefix.'teams.index', ['event' => $event->id, 'tab' => 'drafts'])
+                ->with('error', $error);
+        }
+
+        foreach (array_unique($stagedPaths) as $path) {
+            Storage::disk('local')->delete($path);
+        }
+
+        if ($registrantUser && ! empty($registrantUser->email) && app()->bound(EmailDelivery::class)) {
+            try {
+                $reasonText = trim((string) ($validated['reason'] ?? ''));
+                $body = "Draft pendaftaran tim \"{$teamLabel}\" pada event {$event->title} telah dibatalkan oleh panitia.";
+                if ($reasonText !== '') {
+                    $body .= " Alasan: {$reasonText}.";
+                }
+                $body .= ' Silakan lakukan registrasi ulang dari awal melalui tombol di bawah ini.';
+
+                app(EmailDelivery::class)->send([
+                    'recipient_user_id' => $registrantUser->id,
+                    'recipient_email' => (string) $registrantUser->email,
+                    'recipient_name' => (string) ($registrantUser->name ?? 'Peserta'),
+                    'subject' => "Draft Pendaftaran Tim Dibatalkan — {$event->title}",
+                    'body' => $body,
+                    'action_url' => route('events.register', $event->slug),
+                    'action_label' => 'Daftar Ulang Sekarang',
+                    'type' => 'information',
+                    'attachments' => [],
+                ]);
+            } catch (\Throwable $e) {
+                Log::warning('Gagal mengirim notifikasi email pembatalan draft: '.$e->getMessage(), [
+                    'event_id' => $event->id,
+                    'draft_id' => $draft,
+                ]);
+            }
+        }
+
+        return redirect()
+            ->route($workspaceRoutePrefix.'teams.index', ['event' => $event->id, 'tab' => 'drafts'])
+            ->with('success', "Draft pendaftaran tim [{$teamLabel}] berhasil dibatalkan dan notifikasi registrasi ulang telah dikirim ke akun pendaftar.");
     }
 
     public function destroy(Event $event, EventParticipant $participant): RedirectResponse

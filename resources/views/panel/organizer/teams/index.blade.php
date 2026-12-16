@@ -207,13 +207,18 @@
                 <tbody class="list" id="table-drafts-body">
                     @forelse($drafts as $d)
                     @php
-                        $teamName = $d->payload['team_name'] ?? 'Tanpa Nama';
+                        $draftPayload = $d->safePayload();
+                        $teamName = $draftPayload['team_name'] ?? 'Tanpa Nama';
                         $comm = $draftCommunities[$d->community_id] ?? null;
-                        $contactPerson = $d->payload['contact_person'] ?? $d->user?->name ?? '-';
-                        $contactPhone = $d->payload['contact_phone'] ?? $d->user?->phone_number ?? '-';
-                        $members = $d->payload['members'] ?? [];
+                        $contactPerson = $draftPayload['contact_person'] ?? $d->user?->name ?? '-';
+                        $contactPhone = $draftPayload['contact_phone'] ?? $d->user?->phone_number ?? '-';
+                        $members = $draftPayload['members'] ?? [];
                         $isExpired = $d->isExpired();
                         $waDigits = $formatWaDigits($contactPhone !== '-' ? $contactPhone : null);
+                        $committeeAccessDraft = app(\App\Modules\Event\Services\EventCommitteeAccess::class);
+                        $canCancelDraft = $workspace === 'admin'
+                            || $committeeAccessDraft->allows($event, auth()->user(), 'teams.review')
+                            || $committeeAccessDraft->owner($event, auth()->user());
                     @endphp
                     <tr class="btn-reveal-trigger">
                         <td class="align-middle ps-3">
@@ -224,7 +229,12 @@
                             <span class="badge badge-subtle-secondary">{{ $d->category?->name ?? '-' }}</span>
                         </td>
                         <td class="align-middle">
-                            <div class="fw-semi-bold text-900">{{ $comm?->name ?? 'Komunitas #' . $d->community_id }}</div>
+                            <div class="fw-semi-bold text-900">
+                                {{ $comm?->name ?? 'Komunitas #' . $d->community_id }}
+                                @if($comm === null)
+                                    <span class="badge badge-subtle-danger fs-11 ms-1" title="Komunitas tidak lagi ditemukan di database">Komunitas tidak ditemukan</span>
+                                @endif
+                            </div>
                             <small class="text-600 fs-11">{{ $d->user?->name ?? '-' }}@if($d->user?->email) ({{ $d->user->email }})@endif</small>
                         </td>
                         <td class="align-middle text-nowrap">
@@ -262,6 +272,11 @@
                                     <a href="https://wa.me/{{ $waDigits }}?text={{ urlencode('Halo ' . $contactPerson . ', kami dari panitia ' . $event->title . ' ingin menanyakan kelanjutan pendaftaran tim ' . $teamName . '.') }}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-falcon-default text-success" title="Hubungi PIC via WhatsApp">
                                         <span class="fab fa-whatsapp me-1"></span>Hubungi PIC
                                     </a>
+                                @endif
+                                @if($canCancelDraft)
+                                    <button type="button" class="btn btn-xs btn-outline-danger" data-cancel-draft-btn data-cancel-url="{{ route($workspaceRoutePrefix.'teams.drafts.destroy', ['event' => $event->id, 'draft' => $d->id]) }}" data-draft-name="{{ $teamName }}" data-bs-toggle="modal" data-bs-target="#modalCancelDraft" title="Batalkan draft tim ini">
+                                        <span class="fas fa-ban me-1"></span>Batalkan
+                                    </button>
                                 @endif
                             </div>
                         </td>
@@ -631,6 +646,39 @@
     </div>
 @endif
 </div>
+
+@if($activeTab === 'drafts')
+<!-- Modal Konfirmasi Batalkan Draft -->
+<div class="modal fade" id="modalCancelDraft" tabindex="-1" aria-labelledby="modalCancelDraftLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form id="cancelDraftForm" method="POST" action="#">
+            @csrf
+            @method('DELETE')
+            <div class="modal-content">
+                <div class="modal-header bg-body-tertiary">
+                    <h5 class="modal-title fs-9 text-danger" id="modalCancelDraftLabel">
+                        <span class="fas fa-ban me-2"></span>Batalkan Draft Pendaftaran Tim?
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body fs-10">
+                    <p class="mb-2">Anda akan membatalkan draft tim <strong id="cancelDraftTeamName">-</strong>. Draft dan berkas sementara yang belum dikirim akan dihapus, serta kuota kategori komunitas akan kembali tersedia.</p>
+                    <div>
+                        <label class="form-label fw-semi-bold" for="cancelDraftReason">Alasan Pembatalan (Opsional)</label>
+                        <textarea class="form-control form-control-sm" id="cancelDraftReason" name="reason" rows="2" maxlength="500" placeholder="Contoh: Komunitas tidak valid / tim mengundurkan diri sebelum submit."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer bg-body-tertiary">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Kembali</button>
+                    <button type="submit" class="btn btn-sm btn-danger">
+                        <span class="fas fa-trash-alt me-1"></span>Ya, Batalkan Draft
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
 @endsection
 
 @if($activeTab === 'drafts')
@@ -775,23 +823,33 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? `<small class="text-600 fs-11">Batas: ${escapeHtml(d.expires_at_formatted)}</small>`
                 : '';
 
-            const followUpHtml = d.wa_follow_up_url
-                ? `<a href="${escapeHtml(d.wa_follow_up_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-falcon-default text-success" title="Hubungi PIC via WhatsApp"><span class="fab fa-whatsapp me-1"></span>Hubungi PIC</a>`
-                : '<span class="text-400">-</span>';
+            const missingBadgeHtml = d.community_missing
+                ? '<span class="badge badge-subtle-danger fs-11 ms-1" title="Komunitas tidak lagi ditemukan di database">Komunitas tidak ditemukan</span>'
+                : '';
+
+            const followUpHtml = [
+                `<a href="${escapeHtml(d.inspection_url)}" class="btn btn-xs btn-falcon-default"><span class="fas fa-eye me-1"></span>Lihat</a>`,
+                d.wa_follow_up_url
+                    ? `<a href="${escapeHtml(d.wa_follow_up_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-falcon-default text-success" title="Hubungi PIC via WhatsApp"><span class="fab fa-whatsapp me-1"></span>Hubungi PIC</a>`
+                    : '',
+                (d.can_cancel && d.cancel_url)
+                    ? `<button type="button" class="btn btn-xs btn-outline-danger" data-cancel-draft-btn data-cancel-url="${escapeHtml(d.cancel_url)}" data-draft-name="${escapeHtml(d.team_name)}" data-bs-toggle="modal" data-bs-target="#modalCancelDraft" title="Batalkan draft tim ini"><span class="fas fa-ban me-1"></span>Batalkan</button>`
+                    : ''
+            ].filter(Boolean).join(' ');
 
             return `
                 <tr class="btn-reveal-trigger">
                     <td class="align-middle ps-3">
-                        <a class="fw-semi-bold d-block text-decoration-none" href="${escapeHtml(d.inspection_url)}">${escapeHtml(d.team_name)}</a>
+                        <a class="fw-semi-bold d-block text-decoration-none text-900" href="${escapeHtml(d.inspection_url)}">${escapeHtml(d.team_name)}</a>
                         <small class="text-600 fs-11">Draft: ${escapeHtml(d.id_short)}...</small>
                     </td>
-                    <td class="align-middle text-nowrap">${escapeHtml(d.category_name)}</td>
+                    <td class="align-middle text-nowrap"><span class="badge badge-subtle-secondary">${escapeHtml(d.category_name)}</span></td>
                     <td class="align-middle">
-                        <div class="fw-semi-bold">${escapeHtml(d.community_name)}</div>
+                        <div class="fw-semi-bold text-900">${escapeHtml(d.community_name)} ${missingBadgeHtml}</div>
                         <small class="text-600 fs-11">${userMeta}</small>
                     </td>
                     <td class="align-middle text-nowrap">
-                        <div class="fw-semi-bold">${escapeHtml(d.contact_person)}</div>
+                        <div class="fw-semi-bold text-900">${escapeHtml(d.contact_person)}</div>
                         ${waPhoneHtml}
                     </td>
                     <td class="align-middle text-center text-nowrap">
@@ -804,7 +862,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <div>${escapeHtml(d.created_at_formatted)}</div>
                         ${expiresHtml}
                     </td>
-                    <td class="align-middle text-end pe-3 text-nowrap">${followUpHtml}</td>
+                    <td class="align-middle text-end pe-3 text-nowrap"><div class="d-inline-flex gap-1 align-items-center">${followUpHtml}</div></td>
                 </tr>
             `;
         }).join('');
@@ -956,6 +1014,17 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     }
+
+    document.addEventListener('click', function (e) {
+        const btn = e.target.closest('[data-cancel-draft-btn]');
+        if (!btn) return;
+        const form = document.getElementById('cancelDraftForm');
+        const nameEl = document.getElementById('cancelDraftTeamName');
+        const reasonEl = document.getElementById('cancelDraftReason');
+        if (form) form.setAttribute('action', btn.getAttribute('data-cancel-url') || '#');
+        if (nameEl) nameEl.textContent = btn.getAttribute('data-draft-name') || 'Tanpa Nama';
+        if (reasonEl) reasonEl.value = '';
+    });
 
     renderPagination();
     updateHeaderSortIcons();

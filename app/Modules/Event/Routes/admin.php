@@ -88,6 +88,7 @@ Route::scopeBindings()->prefix('events/{event}')->name('events.workspace.')->gro
     Route::post('teams/{participant}/verify', [OrganizerTeamController::class, 'verify'])->middleware('permission:event-participant.confirm')->name('teams.verify');
     Route::post('teams/{participant}/request-revision', [OrganizerTeamController::class, 'requestRevision'])->middleware('permission:event-participant.update')->name('teams.requestRevision');
     Route::post('teams/{participant}/confirm-manual-payment', [OrganizerTeamController::class, 'confirmManualPayment'])->middleware('permission:event-participant.confirm')->name('teams.confirmManualPayment');
+    Route::delete('teams/drafts/{draft}', [OrganizerTeamController::class, 'destroyDraft'])->middleware('permission:event-participant.delete')->name('teams.drafts.destroy');
     Route::delete('teams/{participant}', [OrganizerTeamController::class, 'destroy'])->middleware('permission:event-participant.delete')->name('teams.destroy');
     Route::put('scheduling/{game}/court', [OrganizerScheduleController::class, 'updateCourt'])->middleware('permission:tournament.schedule')->name('scheduling.court.update');
     Route::get('scheduling', [OrganizerScheduleController::class, 'index'])->middleware('permission:event-schedule.view')->name('scheduling.index');

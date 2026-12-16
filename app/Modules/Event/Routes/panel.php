@@ -168,6 +168,7 @@ Route::middleware(['auth', 'EnsurePanelAccess'])->group(function (): void {
         Route::post('events/{event}/teams/{participant}/verify', [OrganizerTeamController::class, 'verify'])->name('teams.verify');
         Route::post('events/{event}/teams/{participant}/request-revision', [OrganizerTeamController::class, 'requestRevision'])->name('teams.requestRevision');
         Route::post('events/{event}/teams/{participant}/confirm-manual-payment', [OrganizerTeamController::class, 'confirmManualPayment'])->name('teams.confirmManualPayment');
+        Route::delete('events/{event}/teams/drafts/{draft}', [OrganizerTeamController::class, 'destroyDraft'])->name('teams.drafts.destroy');
         Route::delete('events/{event}/teams/{participant}', [OrganizerTeamController::class, 'destroy'])->name('teams.destroy');
 
         // Scheduling

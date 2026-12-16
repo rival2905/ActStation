@@ -11,6 +11,7 @@ use App\Contracts\TeamPersonnelProvider;
 use App\Modules\Event\Models\EventParticipant;
 use App\Modules\Event\Models\RegistrationDraft;
 use App\Modules\MasterData\Models\DocumentType;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection as SupportCollection;
@@ -82,13 +83,17 @@ class AthleteEventWorkspace
             // ponytail: encrypted payload requires a batched scan; add a transactional roster index when scan latency warrants it.
             ->lazy(100)
             ->filter(function (RegistrationDraft $draft) use ($userId): bool {
-                if ($draft->isSubmitted() || $draft->isExpired()) {
+                try {
+                    if ($draft->isSubmitted() || $draft->isExpired()) {
+                        return false;
+                    }
+                    $payload = $draft->payload ?? [];
+                    if ((int) $draft->user_id === $userId) {
+                        return true;
+                    }
+                } catch (DecryptException) {
                     return false;
                 }
-                if ((int) $draft->user_id === $userId) {
-                    return true;
-                }
-                $payload = $draft->payload ?? [];
                 foreach ((array) ($payload['members'] ?? []) as $member) {
                     if (is_array($member) && isset($member['user_id']) && (int) $member['user_id'] === $userId) {
                         return true;

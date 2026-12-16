@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Community\Http\Requests\CommunityRequest;
 use App\Modules\Community\Models\Community;
 use App\Modules\Community\Models\SchoolRegistration;
+use App\Modules\Community\Services\CommunityCleanupService;
 use App\Modules\Community\Services\CommunityLifecycle;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -118,13 +119,13 @@ class CommunityController extends Controller
             ->with('success', 'Komunitas berhasil diperbarui.');
     }
 
-    public function destroy(Community $community): RedirectResponse
+    public function destroy(Community $community, CommunityCleanupService $cleanupService): RedirectResponse
     {
-        $community->delete();
+        $cleanupService->cleanupDeletedCommunity($community);
 
         return redirect()
             ->route('admin.communities.index')
-            ->with('success', 'Komunitas berhasil dihapus.');
+            ->with('success', 'Komunitas berhasil dihapus beserta pembersihan draft, keanggotaan, dan tautan undangan aktif.');
     }
 
     public function verify(Request $request, Community $community, CommunityLifecycle $lifecycle): RedirectResponse
