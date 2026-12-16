@@ -1,5 +1,5 @@
 @php
-    $boothTitle = $event?->title ?? 'Your team. Your moment.';
+    $boothTitle = $event?->title ?? 'Every Moment Deserves a Spotlight.';
     $boothSport = $event?->sportCategory?->name ?? 'Semua cabang olahraga';
     $boothDates = $event?->starts_at?->format('d M Y');
     if ($event?->ends_at && $event->ends_at->format('Y-m-d') !== $event?->starts_at?->format('Y-m-d')) {
@@ -11,99 +11,186 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="referrer" content="no-referrer">
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#101d2c">
-    <title>Photobooth — {{ $boothTitle }} · ActStation</title>
+    <title>ActStation Studio — {{ $boothTitle }} · ActStation</title>
     <link rel="stylesheet" href="{{ asset('assets/css/event-photobooth.css') }}?v={{ filemtime(public_path('assets/css/event-photobooth.css')) }}">
     <script src="{{ asset('assets/js/event-photobooth-frames.js') }}?v={{ filemtime(public_path('assets/js/event-photobooth-frames.js')) }}" defer></script>
     <script src="{{ asset('assets/js/event-photobooth-export.js') }}?v={{ filemtime(public_path('assets/js/event-photobooth-export.js')) }}" defer></script>
     <script src="{{ asset('assets/js/event-photobooth.js') }}?v={{ filemtime(public_path('assets/js/event-photobooth.js')) }}" defer></script>
+    @vite('resources/js/photobooth/studio.js')
 </head>
 <body>
-<div class="shell" id="photobooth" data-event-title="{{ $boothTitle }}" data-event-meta="{{ $boothMeta }}">
+<div id="photobooth" data-event-title="{{ $boothTitle }}" data-event-meta="{{ $boothMeta }}" data-studio="{{ json_encode($studio ?? []) }}"
+     @if($event) data-public-booth="{{ route('events.photobooth', $event->slug, false) }}" @endif>
     <header class="topbar">
-        <div class="brand" aria-label="ActStation Photobooth"><span class="brand-mark" aria-hidden="true">A</span><span>ActStation<small>PHOTO STUDIO</small></span></div>
-        <div class="topbar-end"><span class="local-badge"><span aria-hidden="true"></span>100% lokal di perangkatmu</span>
-            @if($eventUrl || $resultsUrl)
-                <nav class="nav" aria-label="Navigasi event">
-                    @if($eventUrl)<a href="{{ $eventUrl }}">Kembali ke event</a>@endif
-                    @if($resultsUrl)<a href="{{ $resultsUrl }}">Jadwal & hasil</a>@endif
-                </nav>
-            @endif
+        <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="currentColor"/><path d="M6 31 19 9h7l8 22h-8l-2-6H15l4-6h3l-1-3-8 15Z" fill="#101222"/><path d="M31 5l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z" fill="#101222"/></svg><h1>ActStation <em>Studio</em></h1></div>
+        <span class="event-label">{{ ($studio['preview'] ?? false) ? 'Pratinjau · ' : '' }}{{ $boothTitle }}</span>
+        <div class="row history">
+            <button id="undo" class="icon" data-icon="undo" aria-label="Urungkan" title="Urungkan" disabled></button>
+            <button id="redo" class="icon" data-icon="redo" aria-label="Ulangi" title="Ulangi" disabled></button>
         </div>
+        <button class="ghost" id="privacy" data-icon="lock" aria-label="Privasi foto"><span>Foto lokal</span></button>
+        <button class="primary" data-icon="download" id="open-export">Ekspor</button>
     </header>
-    <main>
-        <section class="hero" aria-labelledby="booth-heading">
-            <div><p class="eyebrow">BEYOND THE GAME / ACTSTATION ORIGINALS</p><h1 id="booth-heading">MOMENMU.<br><em>PANGGUNGMU.</em></h1><p class="hero-copy">Dari pinggir lapangan sampai lingkar pertemanan. Pilih bingkai, bawa energimu, simpan ceritanya.</p></div>
-            <div class="event-tag"><span class="event-tag-label">STUDIO SESSION</span><span class="event-name">{{ $boothTitle }}</span><span class="event-meta">{{ $boothMeta }}</span>@unless($event)<span class="demo-label">DEMO ORGANIZER · Bingkai contoh ActStation</span>@endunless</div>
+    <main id="workspace">
+        <aside class="library" id="library">
+            <div class="row"><h2>Template <small id="total"></small></h2>
+                <button id="random" class="icon push" title="Template acak" data-icon="shuffle" aria-label="Template acak"></button>
+                <button class="icon mobile" data-close data-icon="down" aria-label="Tutup katalog"></button>
+            </div>
+            <div class="row"><label class="search" data-icon="search"><input id="frame-search" type="search" placeholder="Cari template atau gaya" aria-label="Cari template"></label>
+                <button id="toggle-filters" class="icon" data-icon="tune" aria-label="Filter katalog" aria-expanded="false"></button>
+            </div>
+            <div id="filters" hidden>
+                <select id="frame-category" aria-label="Kategori"></select>
+                <div class="row"><select id="pose-filter" aria-label="Filter pose"></select><select id="ratio-filter" aria-label="Filter rasio"></select></div>
+            </div>
+            <nav class="row shelf" aria-label="Koleksi">
+                <button data-shelf="all" aria-pressed="true">Semua</button><button data-shelf="picks">Pilihan</button><button data-shelf="likes">Favorit</button><button data-shelf="recent">Terakhir</button>
+            </nav>
+            <div class="scroll"><div id="frame-grid"></div><p id="frame-empty" hidden>Tidak ada template yang cocok. Coba koleksi atau filter lain.</p></div>
+        </aside>
+        <section class="stage" id="booth-panel-2" aria-label="Studio">
+            <div class="row toolbar">
+                <div class="row modes" aria-label="Tampilan">
+                    <button data-mode="flat" aria-pressed="true" data-icon="frame">Desain</button>
+                    <button data-mode="machine" data-icon="box">Booth 3D</button>
+                    <button data-mode="card">Kartu</button>
+                    <button data-mode="diorama">Diorama</button>
+                </div>
+                <button class="icon" id="fullscreen-preview" data-icon="expand" aria-label="Perbesar pratinjau" title="Layar penuh"></button>
+            </div>
+            <div id="artboard">
+                <canvas id="strip-preview" width="1080" height="1350" aria-label="Desain aktif"></canvas>
+                <canvas id="world" width="960" height="1080" hidden aria-label="Studio 3D interaktif"></canvas>
+                <div id="timeline" hidden></div>
+                <div id="live" hidden>
+                    <video id="camera-preview" autoplay muted playsinline></video>
+                    <canvas id="overlay"></canvas><div id="grid" hidden></div>
+                    <span id="countdown" hidden></span>
+                </div>
+            </div>
+            <div class="row stage-tools">
+                <strong id="frame-name"></strong><span class="mono" id="size"></span>
+                <button id="favorite" class="icon" data-icon="heart" aria-label="Favorit" title="Favorit"></button>
+                <button id="print" hidden>Cetak 3D</button><button id="flip" hidden>Balik</button>
+                <select id="scene" aria-label="Adegan 3D" hidden></select>
+            </div>
+            <div class="session">
+                <div class="row">
+                    <div id="photo-slots" role="group" aria-label="Pose dalam sesi"></div>
+                    <div class="progress-info"><b id="photo-count"></b><small>POSE</small></div>
+                    <button class="icon" id="remove-photo" data-icon="trash" aria-label="Hapus foto" title="Hapus foto" disabled></button>
+                    <button class="icon" id="duplicate" data-icon="copy" aria-label="Duplikat pose" title="Duplikat ke slot kosong"></button>
+                    <button class="mobile primary" id="quick" data-icon="camera">Foto</button>
+                </div>
+                <div class="row" id="live-actions" hidden><button id="camera-stop">Stop</button><button id="capture-photo" class="primary" disabled>Ambil foto</button><button id="capture-all" disabled>Semua</button></div>
+                <p id="booth-status" role="status">Menyiapkan studio…</p>
+                <p id="booth-error" role="alert" hidden></p>
+            </div>
         </section>
-        <noscript><p class="error">Photobooth memerlukan JavaScript untuk memproses foto secara lokal. Aktifkan JavaScript lalu muat ulang halaman.</p></noscript>
-        <nav class="steps" aria-label="Langkah photobooth">
-            <button type="button" data-booth-step="1" aria-controls="booth-panel-1" aria-current="step"><span class="step-number">01</span><span><strong>Pilih bingkai</strong><small>Temukan gayamu</small></span></button>
-            <button type="button" data-booth-step="2" aria-controls="booth-panel-2" disabled><span class="step-number">02</span><span><strong>Ambil momen</strong><small>Kamera atau galeri</small></span></button>
-            <button type="button" data-booth-step="3" aria-controls="booth-panel-3" disabled><span class="step-number">03</span><span><strong>Racik & simpan</strong><small>Bawa pulang ceritamu</small></span></button>
-        </nav>
-        <div class="workspace">
-            <section class="studio" aria-labelledby="studio-heading">
-                <h2 id="studio-heading" class="sr-only">Ruang foto ActStation</h2>
-                <section id="booth-panel-1" data-booth-panel="1" aria-labelledby="frame-heading">
-                    <div class="section-heading"><div><p class="eyebrow">01 / YOUR FRAME</p><h2 id="frame-heading">Satu bingkai. Banyak cerita.</h2></div><span class="edition-tag">STUDIO COLLECTION</span></div>
-                    <p class="section-copy">Pilih desain favoritmu. Pratinjau langsung mengikuti pilihanmu.</p>
-                    <div class="frame-tools">
-                        <label class="field" for="frame-search"><span>Cari bingkai</span><input id="frame-search" type="search" placeholder="Cari nama atau suasana…" autocomplete="off"></label>
-                        <label class="field" for="frame-category"><span>Kategori</span><select id="frame-category"><option value="all">Semua kategori</option></select></label>
+        <aside class="inspector" id="inspector">
+            <nav class="tools" aria-label="Alat studio">
+                <button class="mobile" data-tab="catalog" data-icon="frame">Template</button>
+                <button data-tab="photos" data-icon="camera">Foto</button>
+                <button data-tab="edit" data-icon="tune">Edit</button>
+                <button data-tab="layers" data-icon="layers">Layer</button>
+                <button data-tab="motion" data-icon="movie">Reels</button>
+            </nav>
+            <div class="pane" id="pane">
+                <button class="icon mobile collapse" data-close data-icon="down" aria-label="Tutup pengaturan"></button>
+                <section id="photos" data-panel>
+                    <h2>Isi fotomu</h2>
+                    <div class="row sources"><button class="primary" id="choose-photo" data-icon="gallery">Galeri</button><button id="camera-settings" data-icon="camera" aria-expanded="false">Kamera</button></div>
+                    <input type="file" id="photo-file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+                    <div id="camera" hidden>
+                        <label class="check"><input type="checkbox" id="camera-consent" aria-describedby="privacy-note" @checked($event === null)><span>{{ $event === null ? 'Izinkan kamera untuk demo. Kamera menyala setelah tombol Nyalakan kamera ditekan.' : 'Saya setuju menyalakan kamera untuk mengambil foto.' }}</span></label>
+                        <button id="camera-toggle" class="primary" disabled>Nyalakan kamera</button>
+                        <select id="device" aria-label="Kamera"><option value="">Kamera otomatis</option></select>
+                        <div class="row"><select id="timer-seconds" aria-label="Timer"><option value="0">Tanpa timer</option><option value="3" selected>3 detik</option><option value="5">5 detik</option><option value="10">10 detik</option></select><button id="flip-camera">Balik kamera</button></div>
+                        <div class="row wrap"><label><input type="checkbox" id="mirror-camera" checked>Cermin</label><label><input type="checkbox" id="sound-on" checked>Suara</label><label><input type="checkbox" id="show-grid">Kisi</label></div>
+                        <label>Filter wajah lokal<select id="ar"><option value="">Tanpa filter AR</option></select></label>
+                        <label><input type="checkbox" id="group">Pose bersama</label>
+                        <button id="challenge" data-icon="shuffle">Acak tantangan pose</button>
+                        <p id="guide"></p>
+                        <button id="fullscreen-camera">Layar penuh kamera</button>
                     </div>
-                    <div id="frame-grid" class="frame-grid" role="region" tabindex="0" aria-label="Koleksi bingkai foto"></div>
-                    <p id="frame-empty" class="field-note" role="status" hidden>Tidak ada bingkai yang cocok. Coba kategori atau kata lain.</p>
-                    <div class="panel-bottom"><label class="field pose-field" for="pose-count"><span>Jumlah pose</span><select id="pose-count" aria-describedby="pose-note"></select></label><p id="pose-note" class="field-note">Pilihan pose mengikuti bingkai.</p><button class="button" id="demo-from-frames" type="button" disabled>Coba pose demo</button><button class="button primary" id="use-frame" type="button" disabled>Pakai bingkai ini <span aria-hidden="true">↗</span></button></div>
+                    <button class="demo" id="demo-poses" data-icon="spark">Coba pose demo</button>
+                    <small>JPG, PNG, WebP · hingga 12 MB per foto</small>
+                    <hr>
+                    <h3>Pengaturan desain</h3>
+                    <label>Jumlah pose<select id="pose-count"></select></label>
+                    <div id="personal"></div>
+                    <label>Caption<input id="frame-caption" maxlength="50" placeholder="Tulis pesan singkat"></label>
+                    <label id="logo-field" hidden>Logo tim<input type="file" id="team-logo" accept="image/jpeg,image/png,image/webp"></label>
+                    <small id="fan" hidden>Kartu hiburan buatan sendiri. Bukan penghargaan atau statistik resmi.</small>
                 </section>
-                <section id="booth-panel-2" data-booth-panel="2" aria-labelledby="capture-heading" hidden>
-                    <div class="section-heading"><div><p class="eyebrow">02 / YOUR MOMENT</p><h2 id="capture-heading">Siap? Bawa energimu.</h2></div><span class="edition-tag">CAMERA / GALLERY</span></div>
-                    <div class="stage">
-                        <div class="stage-empty" id="stage-empty"><div class="court-icon" aria-hidden="true"><span>A</span></div><strong>Panggungnya sudah siap.</strong><p>Nyalakan kamera atau bawa foto dari galerimu.</p><span class="stage-stamp">REAL TEAM. REAL MOMENTS.</span></div>
-                        <canvas id="selected-photo" width="1000" height="650" hidden role="img" aria-label="Foto pada slot terpilih"></canvas>
-                        <video id="camera-preview" autoplay muted playsinline hidden aria-label="Pratinjau kamera"></video>
-                        <span class="camera-label" id="camera-label" hidden>KAMERA AKTIF · CERMIN</span>
-                        <div class="countdown" id="countdown" hidden aria-hidden="true"></div>
-                    </div>
-                    <label class="consent"><input type="checkbox" id="camera-consent" aria-describedby="privacy-note" @checked($event === null)><span>{{ $event === null ? 'Izinkan kamera untuk demo. Kamera menyala setelah tombol Nyalakan kamera ditekan.' : 'Saya setuju menyalakan kamera untuk mengambil foto.' }}</span></label>
-                    <div class="actions capture-actions"><button class="button secondary" id="camera-toggle" type="button" disabled>Nyalakan kamera</button><button class="button primary" id="capture-photo" type="button" disabled>Ambil foto</button><button class="button" id="choose-photo" type="button" disabled>Pilih dari galeri</button></div>
-                    <input class="sr-only" type="file" id="photo-file" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-label="Pilih satu foto JPG, PNG, atau WebP untuk slot terpilih">
-                    <div class="camera-tools"><label class="field" for="timer-seconds"><span>Timer</span><select id="timer-seconds"><option value="0">Tanpa timer</option><option value="3" selected>3 detik</option><option value="5">5 detik</option><option value="10">10 detik</option></select></label><button class="button" id="flip-camera" type="button" disabled>Balik kamera</button><label class="check-field"><input id="mirror-camera" type="checkbox" checked>Cermin</label><label class="check-field"><input id="sound-on" type="checkbox" checked>Suara timer</label></div>
-                    <div class="actions"><button class="button secondary" id="capture-all" type="button" disabled>Ambil semua pose</button><button class="button" id="fullscreen-camera" type="button" disabled>Kamera layar penuh</button><button class="button text-button" id="demo-poses" type="button" disabled>Coba pose demo</button></div>
-                    <p class="slot-note">JPG, PNG, WebP · maks. 12 MB, 36 megapiksel, sisi 12.000 px. Kamera memerlukan HTTPS atau localhost. Pose demo bukan foto pribadimu.</p>
-                    <div class="panel-bottom"><p class="field-note">Isi semua slot, lalu beri sentuhan terakhirmu.</p><button class="button primary" id="customize-photos" type="button" disabled>Racik hasil fotomu <span aria-hidden="true">↗</span></button></div>
+                <section id="edit" data-panel hidden>
+                    <h2>Atur foto</h2>
+                    <p id="need-photo">Isi pose yang dipilih dahulu.</p>
+                    <div id="adjustments"></div>
+                    <div id="pose-tools" class="row"><button id="earlier">Geser kiri</button><button id="later">Geser kanan</button></div>
+                    <details id="background-tools"><summary>Potong latar dengan AI</summary>
+                        <p>Pemrosesan lokal. Unduh model saat pertama dipakai.</p>
+                        <label>Latar<select id="background"></select></label>
+                        <input type="color" id="bg-color" aria-label="Warna latar" value="#bafe55" hidden>
+                        <input type="file" id="bg-file" aria-label="Gambar latar" accept="image/jpeg,image/png,image/webp" hidden>
+                        <label>Perhalus tepi<input id="smooth" type="range" min="0" max="10" value="3"></label>
+                        <label><input type="checkbox" id="shadow">Bayangan</label>
+                        <label><input type="checkbox" id="outline">Garis stiker</label>
+                        <label><input type="checkbox" id="refine">Rapikan manual sebelum menerapkan</label>
+                        <div class="row"><button id="segment" class="primary">Terapkan</button><button id="restore">Foto asli</button></div>
+                    </details>
                 </section>
-                <section id="booth-panel-3" data-booth-panel="3" aria-labelledby="customize-heading" hidden>
-                    <div class="section-heading"><div><p class="eyebrow">03 / YOUR SIGNATURE</p><h2 id="customize-heading">Sedikit sentuhan. Khas kamu.</h2></div><span class="edition-tag">FINISHING ROOM</span></div>
-                    <p class="section-copy">Pilih slot di bawah untuk mengatur potongan fotonya. Lihat hasilnya langsung di pratinjau.</p>
-                    <div class="edit-card">
-                        <label class="field" for="look-filter"><span>Nuansa foto</span><select id="look-filter"></select></label>
-                        <div class="range-fields"><label class="field" for="photo-zoom"><span>Perbesar foto</span><input id="photo-zoom" type="range" min="1" max="3" step="0.05" value="1" disabled></label><label class="field" for="photo-x"><span>Geser kiri / kanan</span><input id="photo-x" type="range" min="-1" max="1" step="0.05" value="0" disabled></label><label class="field" for="photo-y"><span>Geser atas / bawah</span><input id="photo-y" type="range" min="-1" max="1" step="0.05" value="0" disabled></label></div>
-                        <label class="field" for="frame-caption"><span>Pesan di bingkai <small>Opsional · maks. 50 karakter</small></span><input id="frame-caption" type="text" maxlength="50" placeholder="Satu tim. Seribu cerita." autocomplete="off"></label>
-                    </div>
-                    <div class="export-heading"><h3>Simpan momenmu</h3><p>Foto tetap lokal. Pilih format yang paling pas.</p></div>
-                    <div class="download-actions"><button class="button primary" id="download-strip" type="button" disabled>Unduh strip PNG</button><button class="button secondary" id="download-story" type="button" disabled>Unduh Story PNG</button><button class="button" id="download-gif" type="button" disabled>Unduh GIF</button><button class="button" id="download-video" type="button" disabled>Unduh video</button></div>
-                    <div class="share-row"><label class="field" for="share-format"><span>Format berbagi</span><select id="share-format"><option value="strip">Strip PNG</option><option value="story">Story PNG</option><option value="gif">GIF</option><option value="video">Video</option></select></label><button class="button" id="preview-output" type="button" aria-haspopup="dialog" disabled>Pratinjau format</button><button class="button secondary" id="share-output" type="button" disabled>Bagikan hasil</button></div>
-                    <label class="check-field"><input id="video-sound" type="checkbox" checked>Efek suara untuk video (tanpa mikrofon)</label>
-                    <p class="download-note">Dukungan GIF, video, dan berbagi bergantung pada browser. Jika berbagi tidak tersedia, simpan hasil lalu bagikan dari galeri perangkatmu.</p>
+                <section id="layers" data-panel hidden><h2>Teks & stiker</h2><div id="layer-controls"></div></section>
+                <section id="motion" data-panel hidden><h2>Cinematic Reels</h2><div id="motion-controls"></div></section>
+                <section id="effects"><hr><h3>Material & efek</h3>
+                    <label>Efek<select id="effect"></select></label>
+                    <label>Intensitas<input type="range" id="intensity" min="0" max="100" value="65"></label>
+                    <label><input type="checkbox" id="tilt">Ikuti kemiringan perangkat</label>
+                    <label><input type="checkbox" id="save-style">Ingat template & efek</label>
                 </section>
-                <div class="session-photos"><div class="section-heading compact"><h3>Pose dalam sesimu</h3><button class="button text-button danger" id="remove-photo" type="button" disabled>Hapus foto terpilih</button></div><div class="slots" id="photo-slots" role="group" aria-label="Pilih slot foto yang ingin diisi, diatur, atau diganti"></div><p class="slot-note">Pilih slot untuk mengatur atau mengganti foto. Ganti foto lewat langkah Ambil momen.</p></div>
-                <div class="session-feedback"><p class="status" id="booth-status" role="status" aria-live="polite" aria-atomic="true">Menyiapkan photobooth…</p><p class="error" id="booth-error" role="alert" hidden></p></div>
-            </section>
-            <aside class="print-panel" aria-labelledby="print-heading">
-                <div class="section-heading compact"><div><p class="eyebrow">LIVE PREVIEW</p><h2 id="print-heading">Cerita dalam bingkai.</h2></div><span class="live-dot" aria-hidden="true"></span></div>
-                <div class="preview-toolbar"><p class="preview-label">ACTSTATION ORIGINAL FRAME</p><button class="button icon-button" id="fullscreen-preview" type="button" aria-label="Perbesar pratinjau" aria-haspopup="dialog">⛶</button></div>
-                <div class="print-preview"><canvas id="strip-preview" width="720" height="1800" role="img" aria-label="Pratinjau strip foto dengan bingkai terpilih"></canvas></div>
-                <p class="print-count" id="photo-count">0 dari 3 foto terisi</p>
-                <button class="button outline combine-trigger" id="combine-open" type="button" aria-haspopup="dialog" disabled>Gabungkan beberapa strip <span aria-hidden="true">+</span></button><p class="download-note">Buat satu kolase dari strip sesimu atau gambar lokal.</p>
-            </aside>
-        </div>
-        <div class="privacy-bar"><span class="privacy-symbol" aria-hidden="true">◇</span><div><strong>Kenanganmu, milikmu.</strong><p class="privacy" id="privacy-note">Privat di perangkatmu. Foto tidak diunggah, dikirim, atau disimpan di server maupun penyimpanan browser. Unduhan hanya tersimpan jika kamu memilihnya. Foto sesi hilang saat halaman dimuat ulang atau ditutup. Berbagi hanya berjalan atas pilihanmu.</p></div></div>
+            </div>
+        </aside>
     </main>
-    <footer class="footer"><span>ACTSTATION · PLAY. CONNECT. BELONG.</span><span>LOCAL PHOTOS. REAL MEMORIES.</span></footer>
+    <noscript>Aktifkan JavaScript untuk memakai studio.</noscript>
+    <dialog id="privacy-dialog"><div class="dialog-heading"><h2>Privasi foto</h2><form method="dialog"><button>Tutup</button></form></div>
+        <p id="privacy-note">Foto dan pelacakan wajah diproses di perangkatmu. Foto hilang saat halaman dimuat ulang atau ditutup. Favorit, riwayat template dan preferensi desain tersimpan lokal tanpa foto. Berbagi hanya berjalan atas pilihanmu.</p>
+        @if($eventUrl)<a href="{{ $eventUrl }}">Kembali ke event</a>@endif
+        @if($resultsUrl)<a href="{{ $resultsUrl }}">Jadwal & hasil</a>@endif
+    </dialog>
+    <dialog id="mask-editor">
+        <h2>Rapikan potongan</h2>
+        <p>Usap area foto untuk menghapus latar atau mengembalikan detail yang terpotong.</p>
+        <canvas id="mask-canvas" aria-label="Sunting potongan foto"></canvas>
+        <div class="row"><select id="brush" aria-label="Kuas"><option value="erase">Hapus</option><option value="restore">Pulihkan</option></select>
+            <input type="range" aria-label="Ukuran kuas" id="brush-size" min="1" max="20" value="6"></div>
+        <form method="dialog" class="row"><button value="cancel">Batal</button><button class="primary" value="save">Simpan potongan</button></form>
+    </dialog>
+    <dialog id="export"><div class="dialog-heading"><h2>Ekspor & bagikan</h2><form method="dialog"><button>Tutup</button></form></div>
+        <p id="export-note" role="status"></p>
+        <div class="downloads">
+            <button class="primary" id="download-strip">PNG</button><button id="download-story">Story PNG</button>
+            <button id="download-gif">GIF</button><button id="download-video">Video</button>
+        </div>
+        <button id="cancel-export" hidden>Batalkan ekspor</button>
+        <div class="row"><select id="share-format" aria-label="Format berbagi"><option value="strip">PNG</option><option value="story">Story</option><option value="gif">GIF</option><option value="video">Video</option></select><button id="preview-output">Pratinjau</button><button id="share-output">Bagikan</button></div>
+        <small>Video MP4 atau WebM sesuai browser. Jika menu berbagi tidak tersedia, file diunduh.</small>
+        <button id="combine-open" data-icon="layers">Gabungkan beberapa strip</button>
+        <hr><h3>Buat versi kamu</h3><p>Link hanya membuka template, tanpa foto atau teks pribadi.
+            @if(!$event) Link demo memerlukan akses panel.
+            @elseif($studio['preview'] ?? false) Link publik tersedia saat booth aktif sesuai jadwal.
+            @endif
+        </p>
+        <div class="row"><button id="copy-link">Salin link</button><button id="qr">QR template</button><a id="remix">Buat versi kamu</a></div>
+        <div id="qr-result" hidden></div>
+        <textarea id="social" rows="3" maxlength="500" aria-label="Caption berbagi"></textarea>
+        <div class="row"><button id="preset">Ide caption</button><button id="copy-caption">Salin caption</button></div>
+        <button id="new-session">Mulai sesi baru</button>
+    </dialog>
     <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="fullscreen-heading">
         <div class="dialog-heading"><h2 id="fullscreen-heading">Momenmu, lebih dekat.</h2><form method="dialog"><button class="button" type="submit" aria-label="Tutup pratinjau">Tutup <span aria-hidden="true">×</span></button></form></div>
         <div class="fullscreen-stage"><canvas id="fullscreen-canvas" width="720" height="1800" role="img" aria-label="Pratinjau besar strip foto"></canvas><img id="output-image" alt="Pratinjau hasil ekspor" hidden><video id="output-video" controls playsinline aria-label="Pratinjau video" hidden></video></div>

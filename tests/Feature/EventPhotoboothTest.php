@@ -4,10 +4,23 @@ declare(strict_types=1);
 
 use App\Models\User;
 use App\Modules\Event\Models\Event;
+use App\Modules\Event\Services\PhotoboothStudio;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
 
 uses(DatabaseTransactions::class);
+
+test('an existing booth without the Studio columns still accepts visitors with safe defaults', function (): void {
+    $legacy = (new Event)->newFromBuilder(['status' => 'published', 'photobooth_enabled' => 1]);
+    $design = app(PhotoboothStudio::class)->design($legacy);
+    expect($legacy->photoboothIsOpen())->toBeTrue()
+        ->and($design['template'])->toBe('magazine-cover')
+        ->and($design['templates'])->toBe([])
+        ->and($design['logo'])->toBeNull()
+        ->and($design['preview'])->toBeFalse();
+});
 
 function photoboothOrganizer(): User
 {
@@ -74,4 +87,70 @@ test('only the active owner can enable a public booth and revoke its guest URL',
     expect($event->fresh()->photobooth_enabled)->toBeFalse();
     $this->get($public)->assertNotFound();
     $this->get($eventPage)->assertOk()->assertDontSee(url($public));
+});
+
+test('studio branding stays owner scoped and public access observes the Jakarta schedule', function (): void {
+    Storage::fake('public');
+    $owner = photoboothOrganizer();
+    $event = Event::factory()->for($owner, 'user')->create(['status' => 'published']);
+    $base = '/panel/photobooth/'.$event->id;
+    $public = '/events/'.$event->slug.'/photobooth';
+    $settings = [
+        'template' => 'player-rookie', 'templates' => ['magazine-cover', 'player-rookie'],
+        'caption' => 'Studio lokal', 'hashtag' => '#EventKita', 'placement' => 'top-left',
+        'start' => '2027-02-11T08:00', 'end' => '2027-02-11T09:00',
+        'color' => '#cdc911', 'count_views' => '1', 'official' => true,
+    ];
+
+    $this->get($base.'/preview')->assertRedirect(route('panel.login'));
+    $this->actingAs(photoboothOrganizer())->get($base.'/settings')->assertNotFound();
+    $this->get($base.'/preview')->assertNotFound();
+    $this->put($base.'/settings', $settings)->assertNotFound();
+    $this->actingAs($owner)->get($base.'/settings')->assertOk()->assertSee('Magazine Cover');
+    $this->put($base.'/settings', $settings + [
+        'logo' => UploadedFile::fake()->image('event.png', 80, 80),
+        'background' => UploadedFile::fake()->image('back.jpg', 100, 100),
+        'sponsor' => UploadedFile::fake()->image('sponsor.png', 50, 50),
+    ])->assertSessionHasNoErrors()->assertRedirect($base.'/settings');
+    $stored = $event->fresh()->photobooth_studio;
+    Storage::disk('public')->assertExists([$stored['logo'], $stored['background'], $stored['sponsor']]);
+    expect($stored)->not->toHaveKey('official');
+    $this->get($base.'/preview')->assertOk()->assertViewHas('studio', fn ($s) => $s['preview'] === true
+        && $s['logo'] === '/storage/'.$stored['logo'] && $s['templates'] === $settings['templates']);
+    $this->get($public)->assertNotFound();
+    $this->put($base)->assertRedirect();
+    $this->travelTo(now('Asia/Jakarta')->setDate(2027, 2, 11)->setTime(7, 59));
+    $this->get($public)->assertNotFound();
+    $this->get(route('events.show', $event->slug))->assertDontSee(url($public));
+    $this->travel(1)->minute();
+    $this->get($public)->assertOk()->assertViewHas('studio', fn ($s) => ! $s['preview'] && $s['template'] === 'player-rookie'
+        && $s['hashtag'] === '#EventKita' && ! isset($s['count_views']));
+    $this->get(route('events.show', $event->slug))->assertSee(url($public));
+    $this->travel(1)->hour();
+    $this->get($public)->assertNotFound();
+    $this->get($base.'/preview')->assertOk();
+    expect($event->fresh()->photobooth_opens)->toBe(1);
+    $this->put($base.'/settings', [
+        'template' => 'magazine-cover', 'placement' => 'bottom-right', 'remove_logo' => '1',
+    ])->assertSessionHasNoErrors();
+    $this->get($public)->assertOk()->assertViewHas('studio', fn ($s) => $s['logo'] === null
+        && $s['sponsor'] !== null && $s['templates'] === []);
+    expect($event->fresh()->photobooth_opens)->toBe(1);
+});
+
+test('studio rejects unknown designs, external assets, invalid schedules and forged logos', function (): void {
+    $owner = photoboothOrganizer();
+    $event = Event::factory()->for($owner, 'user')->create(['status' => 'published']);
+    $base = '/panel/photobooth/'.$event->id;
+    $this->actingAs($owner)->put($base.'/settings', [
+        'template' => 'unknown-design', 'templates' => ['magazine-cover'],
+        'logo' => UploadedFile::fake()->createWithContent('fake.png', '<svg />'),
+        'sponsor' => 'https://invalid.test/logo.png', 'color' => 'invalid', 'placement' => 'footer',
+        'start' => '2027-02-11T08:00', 'end' => '2027-02-10T08:00',
+    ])->assertSessionHasErrors(['template', 'templates', 'logo', 'sponsor', 'color', 'placement', 'end']);
+    expect($event->fresh()->photobooth_studio)->toBeNull();
+    $owner->update(['is_active' => false]);
+    $this->get($base.'/settings')->assertForbidden();
+    $this->get($base.'/preview')->assertForbidden();
+    $this->put($base.'/settings')->assertForbidden();
 });

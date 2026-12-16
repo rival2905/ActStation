@@ -80,7 +80,11 @@ class CommunityInvitation extends Model
         }
 
         try {
-            return url('/invite/'.Crypt::decryptString($this->encrypted_token));
+            $plainToken = Crypt::decryptString($this->encrypted_token);
+
+            return $this->invite_type === 'coach'
+                ? url('/coach-invite/'.$plainToken)
+                : url('/invite/'.$plainToken);
         } catch (\Throwable) {
             return null;
         }

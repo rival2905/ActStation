@@ -47,6 +47,34 @@
         validate(stripCanvas);
         const result = canvas(1080, 1920);
         const ctx = result.getContext('2d');
+        if (frame?.collection === 'studio') {
+            if (stripCanvas.width === 1080 && stripCanvas.height === 1920) {
+                ctx.drawImage(stripCanvas, 0, 0);
+                return result;
+            }
+            ctx.fillStyle = frame.background;
+            ctx.fillRect(0, 0, 1080, 1920);
+            ctx.save();
+            ctx.globalAlpha = 0.32;
+            ctx.filter = 'blur(70px)';
+            const scale = Math.max(1280 / stripCanvas.width, 2120 / stripCanvas.height);
+            const w = stripCanvas.width * scale, h = stripCanvas.height * scale;
+            ctx.drawImage(stripCanvas, (1080 - w) / 2, (1920 - h) / 2, w, h);
+            ctx.restore();
+            ctx.fillStyle = frame.accent;
+            ctx.fillRect(60, 115, 62, 7);
+            ctx.fillStyle = frame.ink;
+            text(ctx, title, 60, 190, 960, 40);
+            ctx.save();
+            ctx.shadowColor = '#08091d55';
+            ctx.shadowBlur = 52;
+            ctx.shadowOffsetY = 22;
+            fit(ctx, stripCanvas, 60, 232, 960, 1456);
+            ctx.restore();
+            text(ctx, frame.name, 60, 1778, 610, 30);
+            text(ctx, 'Made with ActStation', 706, 1778, 314, 26);
+            return result;
+        }
         const themed = frame?.collection === 'share';
         ctx.fillStyle = themed ? frame.background : ink;
         ctx.fillRect(0, 0, 1080, 1920);

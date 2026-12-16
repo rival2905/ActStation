@@ -20,7 +20,8 @@ class PanelCoachRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'user_id' => ['required', 'integer', Rule::exists('users', 'id')->where('is_active', true)],
+            'user_id' => ['required_without:email', 'nullable', 'integer', Rule::exists('users', 'id')->where('is_active', true)],
+            'email' => ['required_without:user_id', 'nullable', 'string', 'email', 'max:255'],
             'sports_personnel_role_id' => ['nullable', 'integer', Rule::exists('sports_personnel_roles', 'id')->where('is_active', true)],
             'development_level_id' => ['nullable', 'integer', 'exists:development_levels,id'],
             'gender_scope' => ['required', 'in:male,female,all'],

@@ -120,7 +120,7 @@ export function machine(root, front, capture) {
     chassis(body, chrome, rubber, green);
     const lens = optics(body, chrome, rubber, green);
     const panel = controls(body, chrome, rubber, green);
-    shade(body, 0, -1.982, 0, 6.9, 4.4);
+    shade(body, 0, -1.982, -.38, 6.9, 3.17);
 
     const geometry = new T.PlaneGeometry(1, 1, 1, 40);
     const { position, uv } = geometry.attributes;

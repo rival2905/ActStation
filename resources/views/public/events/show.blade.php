@@ -76,7 +76,7 @@
 
 <div class="row g-3 g-lg-4">
     <div class="col-lg-8">
-        @if($event->photobooth_enabled)
+        @if($event->photoboothIsOpen())
             <div class="card mb-4">
                 <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
                     <div>

@@ -59,7 +59,10 @@ function controls(canvas, camera, model) {
     }
     function pick(point) {
         ray.setFromCamera(point, camera);
-        return ray.intersectObjects(model.targets || [], true).find(item => item.object.visible)?.object;
+        const targets = model.targets || [];
+        let hit = ray.intersectObjects(targets, true).find(item => item.object.visible)?.object;
+        while (hit && !targets.includes(hit)) hit = hit.parent;
+        return hit;
     }
     function zoom(factor) {
         if (!model.zoom?.(factor)) input.zoom = clamp(input.zoom * factor, .61, 2.28);
@@ -155,6 +158,9 @@ export function createWorld(canvas, { mode, scene: name, front, back, photo, onC
     const lite = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) < 5;
     const context = canvas.getContext('webgl2', { antialias: !lite, alpha: false, preserveDrawingBuffer: true });
     if (!context) throw new Error('WebGL 2 tidak tersedia. Gunakan studio ringan.');
+    // A reused WebGL canvas can retain the previous CanvasTexture unpack flags.
+    context.pixelStorei(context.UNPACK_FLIP_Y_WEBGL, false);
+    context.pixelStorei(context.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     const renderer = new T.WebGLRenderer({ canvas, context });
     const scene = new T.Scene();
     const root = group(scene);
@@ -219,6 +225,9 @@ export function createWorld(canvas, { mode, scene: name, front, back, photo, onC
             disposed = true;
             control.dispose();
             release(scene, [art.map, reverse?.map]);
+            // A following scene shares this context. In particular, the stars use
+            // additive blending, which must never carry over to opaque surfaces.
+            renderer.resetState();
             renderer.dispose();
         },
     };

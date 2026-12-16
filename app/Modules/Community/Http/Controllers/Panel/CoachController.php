@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Community\Http\Controllers\Panel;
 
+use App\Models\User;
 use App\Modules\Community\Http\Requests\Panel\CoachDecisionRequest;
 use App\Modules\Community\Http\Requests\Panel\PanelCoachIndexRequest;
 use App\Modules\Community\Http\Requests\Panel\PanelCoachRequest;
@@ -37,8 +38,15 @@ class CoachController extends PanelBaseController
         }
         $personnelRoles = SportsPersonnelRole::where('is_active', true)->orderBy('sort_order')->get();
         $developmentLevels = DB::table('development_levels')->get();
+        $coachInviteLinks = $community->invitations()
+            ->select(['id', 'community_id', 'invite_type', 'is_global', 'status', 'registrations_count', 'max_registrations', 'expires_at', 'encrypted_token', 'created_at'])
+            ->where('invite_type', 'coach')
+            ->where('is_global', true)
+            ->where('status', 'pending')
+            ->latest()
+            ->get();
 
-        return view('panel.coaches.index', compact('community', 'coaches', 'developmentLevels', 'personnelRoles', 'schoolExtracurricularUnits', 'schoolExtracurricularsByCoach', 'allCoachesCount', 'selectedExtracurricularId'));
+        return view('panel.coaches.index', compact('community', 'coaches', 'developmentLevels', 'personnelRoles', 'schoolExtracurricularUnits', 'schoolExtracurricularsByCoach', 'allCoachesCount', 'selectedExtracurricularId', 'coachInviteLinks'));
     }
 
     public function store(PanelCoachRequest $request): RedirectResponse
@@ -47,6 +55,20 @@ class CoachController extends PanelBaseController
         $this->authorize('update', $community);
 
         $data = $request->validated();
+        if (empty($data['user_id']) && ! empty($data['email'])) {
+            $user = User::query()
+                ->whereRaw('LOWER(email) = ?', [strtolower(trim((string) $data['email']))])
+                ->where('is_active', true)
+                ->first();
+            if (! $user) {
+                throw ValidationException::withMessages([
+                    'email' => 'Akun dengan email tersebut belum terdaftar di ActStation. Bagikan Link Undangan Pelatih agar yang bersangkutan bisa mendaftar sendiri.',
+                ]);
+            }
+            $data['user_id'] = (int) $user->id;
+        }
+        unset($data['email']);
+
         $data['sports_personnel_role_id'] ??= SportsPersonnelRole::where('code', 'coach')->where('is_active', true)->value('id');
         abort_unless($data['sports_personnel_role_id'], 422, 'Pilih peran aktif.');
         $duplicates = $community->coaches()->where('user_id', $data['user_id'])->where('status', 'active')->whereNull('ended_at')
@@ -57,7 +79,7 @@ class CoachController extends PanelBaseController
                 }
             })->exists();
         if ($duplicates) {
-            throw ValidationException::withMessages(['user_id' => 'Akun sudah aktif pada peran tersebut.']);
+            throw ValidationException::withMessages(['email' => 'Akun tersebut sudah aktif pada peran yang dipilih.']);
         }
         $data['started_at'] = $data['started_at'] ?? now()->toDateString();
         $data['status'] = $data['status'] ?? 'active';

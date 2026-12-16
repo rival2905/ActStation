@@ -124,6 +124,7 @@ export async function verify(kind, ratio, fallback = false) {
     const original = MediaRecorder.isTypeSupported;
     if (fallback) MediaRecorder.isTypeSupported = type => !type.includes('mp4') && original.call(MediaRecorder, type);
     const file = await motion.file(kind, new AbortController().signal);
+    latest = file;
     MediaRecorder.isTypeSupported = original;
     assert(status.endsWith('100%'), 'Progress ' + status);
     const gif = kind === 'gif';
@@ -135,7 +136,13 @@ export async function verify(kind, ratio, fallback = false) {
             output.onerror = () => reject(new Error('Could not play ' + file.type));
             output.src = url;
         });
-        assert(populated(output), 'Blank first frame');
+        if (!gif) {
+            output.muted = true;
+            await output.play();
+            await new Promise(resolve => output.requestVideoFrameCallback(resolve));
+            output.pause();
+        }
+        assert(populated(output), 'Blank first frame ' + file.type + ' ' + output.videoWidth + ' ' + output.currentTime + ' ' + output.readyState);
         const width = gif ? output.naturalWidth : output.videoWidth;
         const height = gif ? output.naturalHeight : output.videoHeight;
         const scale = gif ? 480 / Math.max(w, h) : 1080 / Math.min(w, h);
@@ -166,6 +173,15 @@ export async function verify(kind, ratio, fallback = false) {
     } finally {
         URL.revokeObjectURL(url);
     }
+}
+
+let latest;
+export function encoded() {
+    const reader = new FileReader();
+    return new Promise(resolve => {
+        reader.onload = () => resolve(reader.result);
+        reader.readAsDataURL(latest);
+    });
 }
 
 export function removeMusic() {

@@ -3,6 +3,12 @@
 @section('title', 'Anggota Komunitas & Roster - ' . config('app.name', 'ActStation'))
 
 @section('content')
+@php
+    $activeAthletesCount = $athletes->where('status', 'active')->count();
+    $primaryGlobalLink = ($globalLinks ?? collect())->first();
+    $primaryGlobalUrl = $primaryGlobalLink?->invitation_url ?: session('invite_url');
+@endphp
+
 @if(session('invite_url'))
 <div class="alert alert-success alert-dismissible fade show mb-3" role="alert">
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
@@ -10,7 +16,7 @@
             <strong><span class="fas fa-check-circle me-1" aria-hidden="true"></span>Tautan Undangan Berhasil Dibuat:</strong>
             <span class="d-block text-break fs-11 mt-1 font-monospace">{{ session('invite_url') }}</span>
         </div>
-        <button class="btn btn-sm btn-outline-success text-nowrap" type="button" onclick="navigator.clipboard.writeText('{{ session('invite_url') }}');" aria-label="Salin tautan undangan">
+        <button class="btn btn-sm btn-outline-success text-nowrap" type="button" onclick="copyInvitationLink('{{ session('invite_url') }}', this)" aria-label="Salin tautan undangan">
             <span class="fas fa-copy me-1" aria-hidden="true"></span>Salin Tautan
         </button>
     </div>
@@ -18,69 +24,120 @@
 </div>
 @endif
 
-<div class="alert alert-subtle-info d-flex gap-2 align-items-start mb-3">
-    <span class="fas fa-info-circle mt-1"></span>
-    <div>
-        <strong>Penambahan atlet memerlukan persetujuan atlet yang bersangkutan.</strong>
-        <div class="fs-11">
-            {{ ($community->subtype ?? null) === 'club' ? 'Satu atlet hanya boleh aktif di satu klub.' : 'Atlet dapat bergabung di komunitas ini.' }}
-            Gunakan fitur <strong>Link Global</strong> untuk mengundang calon atlet yang dapat mendaftar mandiri.
+{{-- Hero Header --}}
+<div class="card mb-3 border-primary-subtle">
+    <div class="card-body py-3">
+        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
+            <div class="d-flex align-items-start gap-2">
+                <span class="avatar avatar-l bg-subtle-primary rounded d-flex align-items-center justify-content-center flex-shrink-0">
+                    <span class="fas fa-running text-primary fs-9"></span>
+                </span>
+                <div>
+                    <h1 class="fs-7 mb-1">Anggota Komunitas &amp; Roster</h1>
+                    <p class="text-muted fs-10 mb-0">
+                        @if(($community->subtype ?? null) === 'school')
+                            Kelola Anggota Ekskul <strong>{{ $community->name }}</strong>. Keanggotaan ini bukan roster tim kompetisi; pemilihan tim dilakukan saat daftar event.
+                        @else
+                            Kelola Anggota Komunitas <strong>{{ $community->name }}</strong>. Keanggotaan ini bukan roster tim kompetisi; pemilihan tim dilakukan saat daftar event.
+                        @endif
+                    </p>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+                <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#globalLinkModal">
+                    <span class="fas fa-sliders-h me-1"></span>Atur Link Global
+                </button>
+                <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#modalAddAthlete">
+                    <span class="fas fa-envelope me-1"></span>Tambah via Email Akun
+                </button>
+            </div>
         </div>
     </div>
 </div>
 
-@if(isset($globalLinks) && $globalLinks->isNotEmpty())
-<div class="card mb-3">
-    <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center">
-        <h6 class="mb-0 text-900"><span class="fas fa-link me-2 text-primary"></span>Link Global Atlet</h6>
-        <span class="badge badge-subtle-primary">{{ $globalLinks->count() }} link aktif</span>
+{{-- 3 KPI Ringkas --}}
+<div class="row g-2 mb-3">
+    <div class="col-4">
+        <div class="card h-100">
+            <div class="card-body py-2 px-3">
+                <div class="fs-11 text-600">Atlet Aktif</div>
+                <div class="fs-6 fw-bold text-success">{{ $activeAthletesCount }}</div>
+            </div>
+        </div>
     </div>
-    <div class="table-responsive">
-        <table class="table table-sm table-striped fs-10 mb-0 align-middle">
-            <thead class="bg-200 text-900">
-                <tr>
-                    <th class="ps-3" style="min-width: 280px;">Link</th>
-                    <th>Pendaftar</th>
-                    <th>Kadaluarsa</th>
-                    <th class="text-end pe-3">Aksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($globalLinks as $link)
-                <tr>
-                    <td class="ps-3">
-                        @if($link->invitation_url)
-                        <div class="input-group input-group-sm">
-                            <input class="form-control font-monospace fs-11" value="{{ $link->invitation_url }}" readonly aria-label="Link global" id="global-link-{{ $link->id }}">
-                            <button class="btn btn-outline-primary" type="button" onclick="copyInvitationLink('{{ $link->invitation_url }}', this)" aria-label="Salin link global" title="Salin link">
-                                <span class="fas fa-copy"></span>
-                            </button>
-                        </div>
-                        @else
-                        <span class="text-400 font-monospace fs-11">-</span>
-                        @endif
-                    </td>
-                    <td class="text-700">
-                        <span class="fw-semi-bold">{{ $link->registrations_count }}</span>{{ $link->max_registrations ? ' / ' . $link->max_registrations : '' }} pendaftar
-                    </td>
-                    <td class="text-700">{{ $link->expires_at?->format('d M Y') ?: 'Tanpa Batas' }}</td>
-                    <td class="text-end pe-3">
-                        <form method="POST" action="{{ route('panel.invitations.revoke', $link) }}" class="d-inline" onsubmit="return confirm('Hapus / cabut link global ini?')">
-                            @csrf
-                            @method('DELETE')
-                            <input type="hidden" name="panel_community_id" value="{{ $community->id }}">
-                            <button class="btn btn-sm btn-outline-danger py-0 px-2 fs-11" aria-label="Hapus link global" title="Hapus link">
-                                <span class="fas fa-times me-1"></span>Hapus
-                            </button>
-                        </form>
-                    </td>
-                </tr>
-                @endforeach
-            </tbody>
-        </table>
+    <div class="col-4">
+        <div class="card h-100">
+            <div class="card-body py-2 px-3">
+                <div class="fs-11 text-600">Menunggu Persetujuan</div>
+                <div class="fs-6 fw-bold text-warning">{{ count($pendingAthletes) }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-4">
+        <div class="card h-100">
+            <div class="card-body py-2 px-3">
+                <div class="fs-11 text-600">Link Undangan Aktif</div>
+                <div class="fs-6 fw-bold text-primary">{{ ($globalLinks ?? collect())->count() }}</div>
+            </div>
+        </div>
     </div>
 </div>
-@endif
+
+{{-- Card Utama: Undang Atlet via URL (Cara Termudah) --}}
+<div class="card mb-3 border border-primary-subtle">
+    <div class="card-header bg-subtle-primary py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="fw-bold fs-10 text-primary">
+            <span class="fas fa-link me-1"></span>Undang Atlet lewat Link (Cara Termudah)
+        </div>
+        @if(! $primaryGlobalUrl)
+            <form method="POST" action="{{ route('panel.invitations.store') }}" class="m-0">
+                @csrf
+                <input type="hidden" name="panel_community_id" value="{{ $community->id }}">
+                <input type="hidden" name="invite_type" value="athlete">
+                <input type="hidden" name="is_global" value="1">
+                <input type="hidden" name="expires_days" value="30">
+                <button type="submit" class="btn btn-sm btn-primary">
+                    <span class="fas fa-magic me-1"></span>Buat Link Undangan Atlet
+                </button>
+            </form>
+        @endif
+    </div>
+    <div class="card-body py-3">
+        @if($primaryGlobalUrl)
+            <p class="fs-10 text-700 mb-2">
+                Bagikan link ini ke grup WhatsApp pemain. Atlet bisa login atau daftar akun sendiri tanpa perlu Anda menanyakan ID pengguna — setelah mendaftar, setujui pengajuannya di bawah.
+                {{ ($community->subtype ?? null) === 'club' ? 'Satu atlet hanya boleh aktif di satu klub.' : '' }}
+            </p>
+            <div class="input-group input-group-sm mb-2">
+                <input class="form-control bg-body fw-semi-bold font-monospace fs-11" value="{{ $primaryGlobalUrl }}" readonly aria-label="Link global atlet" id="athleteGlobalInviteUrl">
+                <button class="btn btn-primary" type="button" onclick="copyInvitationLink('{{ $primaryGlobalUrl }}', this)">
+                    <span class="fas fa-copy me-1"></span>Salin Link
+                </button>
+                <a href="https://wa.me/?text={{ urlencode('Halo, silakan klik link berikut untuk bergabung sebagai Atlet di ' . $community->name . ' (ActStation): ' . $primaryGlobalUrl) }}" target="_blank" rel="noopener noreferrer" class="btn btn-success">
+                    <span class="fab fa-whatsapp me-1"></span>Bagikan WA
+                </a>
+            </div>
+            @if($primaryGlobalLink)
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 fs-11 text-600">
+                    <div>
+                        Dipakai: <strong>{{ $primaryGlobalLink->registrations_count }}</strong>{{ $primaryGlobalLink->max_registrations ? ' / ' . $primaryGlobalLink->max_registrations : '' }} pendaftar
+                        · Berlaku: {{ $primaryGlobalLink->expires_at?->format('d M Y') ?: 'Tanpa Batas' }}
+                    </div>
+                    <form method="POST" action="{{ route('panel.invitations.revoke', $primaryGlobalLink) }}" class="m-0" onsubmit="return confirm('Hapus / cabut link global ini?')">
+                        @csrf
+                        @method('DELETE')
+                        <input type="hidden" name="panel_community_id" value="{{ $community->id }}">
+                        <button class="btn btn-xs btn-outline-danger" type="submit">
+                            <span class="fas fa-ban me-1"></span>Cabut Link
+                        </button>
+                    </form>
+                </div>
+            @endif
+        @else
+            <p class="fs-10 text-muted mb-0">Klik <strong>Buat Link Undangan Atlet</strong> di atas untuk membuat tautan undangan khusus {{ $community->name }} yang siap dibagikan ke WhatsApp pemain.</p>
+        @endif
+    </div>
+</div>
 
 @if(isset($incomingRegistrations) && $incomingRegistrations->isNotEmpty())
 <div class="card mb-3 border border-primary-subtle">
@@ -156,27 +213,8 @@
 @endif
 
 <div class="card mb-3">
-    <div class="card-header bg-body-tertiary">
-        <div class="row align-items-center">
-            <div class="col">
-                <h5 class="mb-0">Anggota Komunitas &amp; Roster</h5>
-                <p class="text-600 fs-10 mb-0">
-                    @if(($community->subtype ?? null) === 'school')
-                        Kelola Anggota Ekskul {{ $community->name }}. Keanggotaan ini bukan roster tim kompetisi; pemilihan tim dilakukan terpisah.
-                    @else
-                        Kelola Anggota Komunitas {{ $community->name }}. Keanggotaan ini bukan roster tim kompetisi; pemilihan tim dilakukan terpisah.
-                    @endif
-                </p>
-            </div>
-            <div class="col-auto d-flex gap-2">
-                <button class="btn btn-sm btn-outline-primary" type="button" data-bs-toggle="modal" data-bs-target="#globalLinkModal">
-                    <span class="fas fa-link me-1"></span>Link Global
-                </button>
-                <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#modalAddAthlete">
-                    <span class="fas fa-user-plus me-1"></span>Tambah Atlet
-                </button>
-            </div>
-        </div>
+    <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center py-2">
+        <h6 class="mb-0 fs-10 fw-bold">Daftar Atlet &amp; Undangan</h6>
     </div>
     <div class="card-body p-0">
         <!-- Navigation Tabs -->
@@ -537,22 +575,28 @@
     </div>
 </div>
 
-<!-- Modal Tambah Atlet Langsung -->
+<!-- Modal Tambah Atlet via Email -->
 <div class="modal fade" id="modalAddAthlete" tabindex="-1" aria-labelledby="modalAddAthleteLabel" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <form method="POST" action="{{ route('panel.athletes.store') }}">
                 @csrf
                 <input type="hidden" name="panel_community_id" value="{{ $community->id }}">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="modalAddAthleteLabel">Tambah Atlet ke Roster</h5>
+                <div class="modal-header bg-body-tertiary">
+                    <div>
+                        <h5 class="modal-title fs-9 mb-0" id="modalAddAthleteLabel">Tambah Atlet via Email Akun</h5>
+                        <small class="text-muted fs-11">Khusus atlet yang sudah memiliki akun ActStation.</small>
+                    </div>
                     <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body fs-10">
                     <div class="mb-3">
-                        <label class="form-label" for="user_id">ID Pengguna Atlet (User ID) <span class="text-danger">*</span></label>
-                        <input class="form-control" type="number" id="user_id" name="user_id" placeholder="Masukkan ID User Atlet" required />
-                        <div class="fs-11 text-600 mt-1">ID akun pengguna atlet yang terdaftar di sistem.</div>
+                        <label class="form-label" for="athlete_email">Alamat Email Akun Atlet <span class="text-danger">*</span></label>
+                        <input class="form-control @error('email') is-invalid @enderror" type="email" id="athlete_email" name="email" value="{{ old('email') }}" placeholder="contoh: atlet@gmail.com" required />
+                        @error('email')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                        <div class="fs-11 text-600 mt-1">Belum punya akun? Tutup jendela ini lalu bagikan <strong>Link Undangan Atlet</strong>.</div>
                     </div>
 
                     <div class="row g-2">
@@ -581,9 +625,9 @@
                         <input class="form-control" type="date" id="joined_at" name="joined_at" value="{{ date('Y-m-d') }}" required />
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button class="btn btn-secondary btn-sm" type="button" data-bs-dismiss="modal">Batal</button>
-                    <button class="btn btn-primary btn-sm" type="submit">Tambahkan Atlet</button>
+                <div class="modal-footer bg-body-tertiary">
+                    <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-dismiss="modal">Batal</button>
+                    <button class="btn btn-primary btn-sm" type="submit"><span class="fas fa-paper-plane me-1"></span>Kirim Undangan Atlet</button>
                 </div>
             </form>
         </div>

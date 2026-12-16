@@ -2,7 +2,7 @@ import {burst, mix, display, mono, serif, script, ink, paper} from './paint.js';
 
 const strip='2:5', wide='16:9', square='1:1', story='9:16', page='4:5';
 const styles = [
-    ['Seoul Four','Korean Photobooth',strip,'#fff6f2','#ac396f',ink,'Soft bloom',[4,3],'연결 • GOOD DAY'],
+    ['Seoul Four','Korean Photobooth',strip,'#fff6f2','#ac396f',ink,'Soft bloom',[4,3],'SEOUL • GOOD DAY'],
     ['Kiss Club','Japanese Purikura',page,'#ffdcee','#e81c88','#74124d','Glitter',[4,6],'Sweet!'],
     ['Dot Com','Y2K',square,'#a49bff','#ceff3a',ink,'Chrome reflection',[2],'online.now'],
     ['Negative Space','Retro Film',strip,'#1b1b1b','#ffc079',paper,'Film grain',[5,6,4],'COLOR   400'],
@@ -61,7 +61,7 @@ export function slots(f,n) {
     case 'Holographic': return [[70,299,521,873,-.064],[551,162,448,902,.064]];
     case 'Chrome': return [[131,46,818,834]];
     case 'Glass': return [[43,59,829,617],[225,621,812,615],[43,1183,830,585]];
-    case 'Neon': return grid(108,193,1704,734,3,60);
+    case 'Neon': return grid(108,193,1704,734,n,3,60);
     case 'Cyberpunk': return [[85,221,875,610],[82,866,469,348],[585,900,376,314]];
     case 'Pixel Art': return grid(66,205,588,1425,n,1,40);
     case 'Comic': return [[60,75,961,477,-.02],[67,596,459,626,.055],[559,561,453,657,-.024]];
@@ -128,7 +128,7 @@ function draw(p) {
         for(const {x,y,w} of boxes) ribbon('',x+w/2,y,194,61,'#ff693aaf',paper,-.19);
         ribbon(title,486,714,814,109,a,paper,.144,script); break;
     case 'Minimalist':
-        all(); text(title,67,832,104,k,728,serif,'italic bold','left');
+        all(); text(title,67,935,104,k,913,serif,'italic bold','left');
         box(62,126,106,10,a); text('01 — 01',67,183,28,k,222,mono,500,'left'); break;
     case 'Luxury':
         for(let i=0;i<7;i++) {
@@ -141,7 +141,7 @@ function draw(p) {
         box(0,0,w,h,metal); all(12,paper,26); ribbon(title,519,1106,893,135,b,paper,-.11); break;
     case 'Chrome':
         for(let i=0;i<9;i++) {circle(540,469,557-i*18,metal);circle(540,469,545-i*18,b);}
-        all(9,metal,410); head(906,191,display,metal); break;
+        all(9,metal,410); head(905,176,display,ink); head(897,176,display,paper); break;
     case 'Glass':
         all(16,'#ffffffa8',72); ribbon(title,539,1223,w+45,124,'#ffffffbd',b,.067,serif); break;
     case 'Neon':
@@ -165,7 +165,7 @@ function draw(p) {
         all(); head(113,143,display,a); barcode(70,1102,94,641,a);
         spin(991,525,Math.PI/2,()=>text('STUDIO   /   001',991,527,79,paper,653,mono)); break;
     case 'Magazine':
-        all(); text(title,59,393,270,k,735,serif,'italic bold','left');
+        all(); text(title,59,393,270,k,559,serif,'italic bold','left');
         text('01   /   02',61,875,33,k,472,mono,400,'left'); barcode(1422,192,379,68,a); break;
     case 'Graduation':
         all(10,a,404);
@@ -204,8 +204,8 @@ function draw(p) {
         all(); ribbon(title,540,950,w+30,192,a,b,-.076);
         for(let i=0;i<6;i++) stars(97+179*i,1772,44+12*Math.sin(i+t)); break;
     case 'Sports':
-        all(); ribbon(title,1027,540,1077,157,a,b,-.126);
-        for(let i=0;i<4;i++) line([84+i*83,796,242+i*83,511],a,52); break;
+        all(); ribbon(title,1214,525,1077,118,a,b,-.055);
+        for(let i=0;i<4;i++) line([84+i*83,897,242+i*83,612],a,52); break;
     case 'Esports':
         all(8,a,92); ribbon(title,540,935,1209,190,b,a,-.05);
         for(let i=0;i<2;i++) ribbon('P'+(i+1),129,175+i*1490,195,108,a,b); break;

@@ -63,6 +63,9 @@ Route::middleware(['auth', 'EnsurePanelAccess'])->group(function (): void {
     Route::prefix('photobooth')->name('photobooth.')->middleware('role:community_manager|organizer|superadmin')->group(function (): void {
         Route::get('/', [EventPhotoboothController::class, 'index'])->name('index');
         Route::get('demo', [EventPhotoboothController::class, 'demo'])->name('demo');
+        Route::get('{event}/settings', [EventPhotoboothController::class, 'settings'])->whereNumber('event')->name('settings');
+        Route::put('{event}/settings', [EventPhotoboothController::class, 'update'])->whereNumber('event')->middleware('throttle:20,1')->name('update');
+        Route::get('{event}/preview', [EventPhotoboothController::class, 'preview'])->whereNumber('event')->name('preview');
         Route::put('{event}', [EventPhotoboothController::class, 'enable'])->whereNumber('event')->name('enable');
         Route::delete('{event}', [EventPhotoboothController::class, 'disable'])->whereNumber('event')->name('disable');
     });

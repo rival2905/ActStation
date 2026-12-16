@@ -24,6 +24,8 @@ class Event extends Model
 
     public const PHOTOBOOTH_PUBLIC_STATUSES = ['published', 'ongoing', 'completed'];
 
+    protected $hidden = ['photobooth_studio', 'photobooth_opens'];
+
     /**
      * @var list<string>
      */
@@ -63,6 +65,7 @@ class Event extends Model
             'personnel_requirements' => 'array',
             'registration_open' => 'boolean',
             'photobooth_enabled' => 'boolean',
+            'photobooth_studio' => 'array',
             'allow_manual_payment' => 'boolean',
             'max_participants' => 'integer',
             'starts_at' => 'datetime',
@@ -75,6 +78,19 @@ class Event extends Model
     protected static function newFactory(): EventFactory
     {
         return EventFactory::new();
+    }
+
+    public function photoboothIsOpen(): bool
+    {
+        if (! $this->photobooth_enabled || ! in_array($this->status, self::PHOTOBOOTH_PUBLIC_STATUSES, true)) {
+            return false;
+        }
+
+        $studio = $this->photobooth_studio ?? [];
+        $now = now('Asia/Jakarta')->format('Y-m-d\TH:i');
+
+        return (empty($studio['start']) || $now >= $studio['start'])
+            && (empty($studio['end']) || $now < $studio['end']);
     }
 
     public function ticketSalesAreOpen(): bool

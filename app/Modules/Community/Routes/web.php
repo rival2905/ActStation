@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Modules\Community\Http\Controllers\CommunityLinkMediaController;
 use App\Modules\Community\Http\Controllers\CommunityLinkPublicController;
 use App\Modules\Community\Http\Controllers\Panel\ShortLinkController;
+use App\Modules\Community\Http\Controllers\Public\CoachInvitationController;
 use App\Modules\Community\Http\Controllers\Public\InvitationController;
 use App\Modules\Community\Models\ShortLink;
 use Illuminate\Support\Facades\Route;
@@ -26,4 +27,12 @@ Route::middleware('throttle:10,1')->group(function (): void {
     Route::post('invite/{token}/join', [InvitationController::class, 'join'])
         ->middleware('auth:web')
         ->name('invitations.public.join');
+
+    Route::get('coach-invite/{token}', [CoachInvitationController::class, 'show'])->name('coach-invitations.public.show');
+    Route::get('coach-invite/{token}/login', [CoachInvitationController::class, 'loginRedirect'])->name('coach-invitations.public.login');
+    Route::post('coach-invite/{token}/join', [CoachInvitationController::class, 'join'])
+        ->middleware('auth:web')
+        ->name('coach-invitations.public.join');
+    Route::post('coach-invite/{token}/register', [CoachInvitationController::class, 'registerAndJoin'])
+        ->name('coach-invitations.public.register');
 });

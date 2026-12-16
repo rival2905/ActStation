@@ -32,11 +32,14 @@ class InvitationController extends PanelBaseController
             $request->user()
         );
 
-        $inviteUrl = url('/invite/'.$result['plain_token']);
+        $isCoachInvite = ($data['invite_type'] ?? 'athlete') === 'coach';
+        $inviteUrl = $isCoachInvite
+            ? route('coach-invitations.public.show', $result['plain_token'])
+            : url('/invite/'.$result['plain_token']);
 
         return redirect()
-            ->route('panel.athletes.index')
-            ->with('success', 'Link undangan berhasil dibuat.')
+            ->route($isCoachInvite ? 'panel.coaches.index' : 'panel.athletes.index')
+            ->with('success', $isCoachInvite ? 'Link undangan pelatih & tenaga pendukung berhasil dibuat.' : 'Link undangan berhasil dibuat.')
             ->with('invite_url', $inviteUrl)
             ->with('plain_token', $result['plain_token']);
     }
@@ -47,10 +50,11 @@ class InvitationController extends PanelBaseController
         $this->authorize('update', $community);
         $this->assertBelongsToCommunity($community, $invitation->community_id);
 
+        $isCoachInvite = $invitation->invite_type === 'coach';
         $this->invitationService->revokeInvitation($invitation);
 
         return redirect()
-            ->route('panel.athletes.index')
+            ->route($isCoachInvite ? 'panel.coaches.index' : 'panel.athletes.index')
             ->with('success', 'Undangan berhasil dicabut.');
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Community\Http\Controllers\Panel;
 
+use App\Models\User;
 use App\Modules\Community\Http\Requests\Panel\PanelAthleteIndexRequest;
 use App\Modules\Community\Http\Requests\Panel\PanelAthleteRequest;
 use App\Modules\Community\Http\Requests\Panel\SchoolAthleteExtracurricularRequest;
@@ -15,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class AthleteController extends PanelBaseController
@@ -69,8 +71,15 @@ class AthleteController extends PanelBaseController
             ->latest()
             ->get();
 
-        $globalLinks = $rawInvitations->where('is_global', true)->where('status', 'pending')->values();
-        $invitations = $rawInvitations->where('is_global', false)->values();
+        $globalLinks = $rawInvitations
+            ->where('invite_type', 'athlete')
+            ->where('is_global', true)
+            ->where('status', 'pending')
+            ->values();
+        $invitations = $rawInvitations
+            ->where('invite_type', 'athlete')
+            ->where('is_global', false)
+            ->values();
         $developmentLevels = DB::table('development_levels')->get();
         $schoolExtracurricularsByAthlete = $extracurriculars->membershipsForDirectory($community, $athletes);
         $allAthletesCount = $athletes->count();
@@ -112,9 +121,25 @@ class AthleteController extends PanelBaseController
         $this->authorize('update', $community);
 
         $data = $request->validated();
+        $userId = $data['user_id'] ?? null;
+        if ($userId === null && ! empty($data['email'])) {
+            $user = User::query()
+                ->whereRaw('LOWER(email) = ?', [strtolower(trim((string) $data['email']))])
+                ->where('is_active', true)
+                ->first();
+            if (! $user) {
+                throw ValidationException::withMessages([
+                    'email' => 'Akun dengan email tersebut belum terdaftar di ActStation. Gunakan Link Undangan Atlet agar calon atlet dapat mendaftar sendiri.',
+                ]);
+            }
+            $userId = (int) $user->id;
+        }
+        unset($data['email']);
+        $data['user_id'] = (int) $userId;
+
         $this->membershipService->addOrInviteAthlete(
             $community,
-            (int) $data['user_id'],
+            (int) $userId,
             $data,
             'community'
         );

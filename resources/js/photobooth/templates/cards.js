@@ -18,8 +18,8 @@ const editions = [
 export const cards = editions.map(([type,category,background,accent,slot,pattern]) => ({
     id:'player-'+type.toLowerCase().replace(' ','-'), name:type+' Edition', category, pattern,
     palette:[background,accent,paper], slots:[slot], card:true, effect:'Holographic rainbow', draw,
-    fields:{Nama:'PLAYER NAME', Nomor:'07', Posisi:'Posisi', Cabang:'Cabang olahraga',
-        Tim:'Nama tim', Event:'Nama event', Musim:'Musim', Seri:'AS • 0001', Paraf:'Your mark'},
+    fields:{Nama:'SKY', Nomor:'07', Posisi:'Kapten', Cabang:'Multi-sport',
+        Tim:'Night Owls', Event:'Open Play', Musim:'2026', Seri:'AS • 0001', Paraf:'Sky'},
 }));
 
 function draw(p) {

@@ -1,6 +1,6 @@
 // Run with Node 22+ and Chrome installed (or set CHROME_PATH).
 const { createServer } = require('node:http');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const { readFileSync, writeFileSync, mkdtempSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
@@ -42,7 +42,7 @@ async function run() {
         });
         let tab;
         for (let i = 0; !tab && i < 100; i++) {
-            tab = (await (await fetch(endpoint + '/json/list')).json()).find(page => page.url === url);
+            tab = (await (await fetch(endpoint + '/json/list')).json()).find(page => page.url === url && page.title === 'Reels');
             if (!tab) await new Promise(resolve => setTimeout(resolve, 50));
         }
         if (!tab) throw new Error('Test page failed to start.');
@@ -68,7 +68,18 @@ async function run() {
         for (const kind of ['gif', 'video']) {
             for (const ratio of ['9:16', '1:1', '16:9']) {
                 if (kind === 'video' && ratio === '16:9') await execute('test.removeMusic()');
-                console.log(await execute('test.verify("' + kind + '","' + ratio + '",' + (ratio === '1:1') + ')'));
+                try {
+                    console.log(await execute('test.verify("' + kind + '","' + ratio + '",' + (ratio === '1:1') + ')'));
+                } finally {
+                    const [mime, content] = (await execute('test.encoded()')).split(',');
+                    const path = join(folder, ratio.replace(':', 'x') + '.' + mime.split('/')[1].split(';')[0]);
+                    writeFileSync(path, Buffer.from(content, 'base64'));
+                    let probe = process.env.FFPROBE_PATH;
+                    try { probe ||= require('../storage/app/studio-qa/node_modules/@ffprobe-installer/ffprobe').path; } catch {}
+                    if (probe) console.log(execFileSync(probe, [
+                        '-v', 'error', '-count_frames', '-show_entries', 'stream=codec_name,width,height,start_time,duration,nb_read_frames,avg_frame_rate:format=duration', '-of', 'compact', path,
+                    ], { windowsHide: true, encoding: 'utf8' }));
+                }
             }
         }
         await execute('test.cleanup()');

@@ -1,0 +1,2 @@
+export const backgrounds = ['Hapus', 'Buram', 'Warna', 'Stadion', 'Podium', 'Arena', 'Konferensi pers', 'Studio', 'Neon City', 'Sunset Beach', 'Space', 'Luxury Room', 'Magazine Studio', 'Award Night', 'Festival Stage', 'City Billboard'];
+export const filters = ['Crown', 'Sunglasses', 'Graduation Cap', 'Medal', 'Wings', 'Sparkles', 'Face Paint', 'Team Colors', 'Confetti', 'Neon Outline', 'Headband', 'Party Hat'];

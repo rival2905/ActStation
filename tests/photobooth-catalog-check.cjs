@@ -10,6 +10,9 @@ const { frames, boxes, effects } = require('../resources/js/photobooth/templates
 const originals = window.ActStationBoothFrames.frames;
 const additions = frames.filter((frame) => frame.collection === 'share');
 const studio = frames.filter((frame) => frame.collection === 'studio');
+const manifest = require('../resources/js/photobooth/templates/manifest.json');
+assert.deepEqual(Object.fromEntries(frames.map(({ id, name }) => [id, name])), manifest,
+    'The organizer template allowlist must match the renderer');
 const cards = studio.filter((frame) => frame.card);
 assert.equal(originals.length, 45);
 assert.equal(originals.reduce((total, frame) => total + frame.layouts.length, 0), 92);
@@ -51,7 +54,7 @@ for (const frame of frames) {
         const slots = boxes(frame, n);
         assert.equal(slots.length, n, id);
         for (const slot of slots) {
-            assert.ok(slot.x >= 0 && slot.y >= 0 && slot.w > 0 && slot.h > 0, id);
+            assert.ok(slot.x >= 0 && slot.y >= 0 && slot.w >= 128 && slot.h >= 128, id);
             assert.ok(slot.x + slot.w <= width && slot.y + slot.h <= height, id);
         }
     }
