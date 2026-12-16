@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Community\Http\Controllers\Panel;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Modules\Community\Http\Requests\Panel\SchoolRegistrationRequest;
 use App\Modules\Community\Models\SchoolRegistration;
 use App\Modules\Community\Services\SchoolOnboardingService;
@@ -36,17 +37,37 @@ class SchoolRegistrationController extends Controller
 
     public function verify(Request $request, int $registration, SchoolOnboardingService $service): View
     {
-        abort_unless((bool) $request->user()?->is_active, 403);
-        $record = $service->owned($registration, $request->user());
+        $user = $request->user();
+        if ($user !== null) {
+            abort_unless((bool) $user->is_active, 403);
+        }
 
-        return view('panel.school_registrations.verify', ['registration' => $record]);
+        $record = $service->resolveForEmailVerification($registration, (string) $request->query('token', ''));
+
+        return view('panel.school_registrations.verify', [
+            'registration' => $record,
+            'verified' => false,
+            'usePanelLayout' => $this->usesPanelLayout($user),
+        ]);
     }
 
-    public function consume(SchoolRegistrationRequest $request, int $registration, SchoolOnboardingService $service): RedirectResponse
+    public function consume(SchoolRegistrationRequest $request, int $registration, SchoolOnboardingService $service): RedirectResponse|View
     {
-        $service->consumeEmailVerification($registration, $request->validated('token'), $request->user());
+        $user = $request->user();
+        $service->consumeEmailVerification($registration, $request->validated('token'), $user);
 
-        return redirect()->route('panel.school-registrations.show', $registration)->with('success', 'Email sekolah terkonfirmasi. Menunggu pemeriksaan kewenangan admin.');
+        $record = SchoolRegistration::with(['community', 'user'])->findOrFail($registration);
+        $usePanelLayout = $this->usesPanelLayout($user);
+
+        if ($user && (int) $user->id === (int) $record->user_id && $usePanelLayout) {
+            return redirect()->route('panel.school-registrations.show', $registration)->with('success', 'Email sekolah terkonfirmasi. Menunggu pemeriksaan kewenangan admin.');
+        }
+
+        return view('panel.school_registrations.verify', [
+            'registration' => $record,
+            'verified' => true,
+            'usePanelLayout' => $usePanelLayout,
+        ]);
     }
 
     public function resend(Request $request, int $registration, SchoolOnboardingService $service): RedirectResponse
@@ -99,5 +120,10 @@ class SchoolRegistrationController extends Controller
     public function download(Request $request, int $registration, SchoolOnboardingService $service): mixed
     {
         return $service->downloadEvidence($registration, $request->user());
+    }
+
+    private function usesPanelLayout(?User $user): bool
+    {
+        return (bool) ($user && $user->roles->contains(fn ($role) => in_array($role->panel_access, ['external', 'both'], true)));
     }
 }

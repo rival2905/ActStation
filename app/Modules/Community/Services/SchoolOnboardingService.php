@@ -270,16 +270,18 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
 
             $url = URL::temporarySignedRoute('panel.school-registrations.verify', $registration->expires_at, ['registration' => $registration->id, 'token' => $token]);
             $email = $registration->contact_email;
+            $schoolName = (string) $school->name;
 
-            DB::afterCommit(static function () use ($email, $url, $registrationId): void {
+            DB::afterCommit(static function () use ($email, $schoolName, $url, $registrationId): void {
                 try {
                     app(EmailDelivery::class)->send([
                         'recipient_email' => $email,
+                        'recipient_name' => $schoolName,
                         'subject' => 'Verifikasi Email Sekolah — ActStation',
                         'body' => 'Konfirmasikan email resmi sekolah. Verifikasi email tidak menggantikan pemeriksaan kewenangan oleh admin.',
                         'action_url' => $url,
                         'action_label' => 'Konfirmasi Email Sekolah',
-                        'type' => 'information',
+                        'type' => 'verification',
                     ]);
                 } catch (\Throwable) {
                     Log::warning('School verification delivery failed.', ['school_registration_id' => $registrationId]);
@@ -328,16 +330,18 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
             ]);
 
             $url = URL::temporarySignedRoute('panel.school-registrations.verify', $expiresAt, ['registration' => $registration->id, 'token' => $token]);
+            $schoolName = (string) $school->name;
 
-            DB::afterCommit(static function () use ($normalized, $url, $registrationId): void {
+            DB::afterCommit(static function () use ($normalized, $schoolName, $url, $registrationId): void {
                 try {
                     app(EmailDelivery::class)->send([
                         'recipient_email' => $normalized,
+                        'recipient_name' => $schoolName,
                         'subject' => 'Verifikasi Email Sekolah — ActStation',
                         'body' => 'Konfirmasikan email resmi sekolah yang baru. Verifikasi email tidak menggantikan pemeriksaan kewenangan oleh admin.',
                         'action_url' => $url,
                         'action_label' => 'Konfirmasi Email Sekolah',
-                        'type' => 'information',
+                        'type' => 'verification',
                     ]);
                 } catch (\Throwable) {
                     Log::warning('School verification delivery failed after email update.', ['school_registration_id' => $registrationId]);
@@ -348,18 +352,53 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
         });
     }
 
-    public function consumeEmailVerification(int $registrationId, string $token, User $actor): bool
+    public function resolveForEmailVerification(int $registrationId, string $token): SchoolRegistration
+    {
+        abort_unless(strlen($token) === 64, 403, 'Tautan verifikasi email sekolah tidak valid.');
+
+        $registration = SchoolRegistration::with(['community', 'user'])->findOrFail($registrationId);
+        $school = $registration->community;
+
+        abort_unless(
+            $school
+            && (bool) $school->is_active
+            && $school->subtype === 'school'
+            && $school->npsn === $registration->npsn
+            && $school->contact_email === $registration->contact_email,
+            409
+        );
+
+        abort_unless((bool) $registration->user?->is_active, 409);
+
+        abort_unless(
+            $registration->status === 'pending'
+            && $registration->email_verified_at === null
+            && $registration->expires_at?->isFuture()
+            && $registration->email_token_hash !== null
+            && hash_equals($registration->email_token_hash, hash('sha256', $token)),
+            403,
+            'Tautan verifikasi tidak valid, sudah digunakan, atau sudah digantikan oleh tautan terbaru.'
+        );
+
+        return $registration;
+    }
+
+    public function consumeEmailVerification(int $registrationId, string $token, ?User $actor = null): bool
     {
         return DB::transaction(function () use ($registrationId, $token, $actor): bool {
-            $freshActor = User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
-            abort_unless((bool) $freshActor->is_active, 403);
+            $freshActor = null;
+            if ($actor !== null) {
+                $freshActor = User::whereKey($actor->id)->lockForUpdate()->firstOrFail();
+                abort_unless((bool) $freshActor->is_active, 403);
+            }
 
-            $registration = SchoolRegistration::where('user_id', $freshActor->id)
-                ->whereKey($registrationId)
+            $registration = SchoolRegistration::whereKey($registrationId)
                 ->lockForUpdate()
                 ->firstOrFail();
 
             $school = Community::whereKey($registration->community_id)->lockForUpdate()->firstOrFail();
+            $requester = User::whereKey($registration->user_id)->first();
+            abort_unless((bool) $requester?->is_active, 409);
             abort_unless((bool) $school->is_active && $school->subtype === 'school' && $school->npsn === $registration->npsn && $school->contact_email === $registration->contact_email, 409);
 
             abort_unless(
@@ -371,13 +410,17 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
                 403
             );
 
+            $verifiedAt = now();
             $registration->update([
-                'email_verified_at' => now(),
+                'email_verified_at' => $verifiedAt,
                 'email_token_hash' => null,
                 'expires_at' => null,
             ]);
 
-            $this->audit('updated', $registration, ['email_verified_at' => null], ['email_verified_at' => now()], $freshActor);
+            $this->audit('updated', $registration, ['email_verified_at' => null], [
+                'email_verified_at' => $verifiedAt,
+                'verified_via' => $freshActor && (int) $freshActor->id === (int) $registration->user_id ? 'owner_session' : 'mailbox_token',
+            ], $freshActor);
 
             return true;
         });

@@ -16,6 +16,10 @@ class SchoolRegistrationRequest extends FormRequest
     {
         $user = $this->user();
 
+        if ($this->routeIs('panel.school-registrations.consume')) {
+            return $user === null || (bool) $user->is_active;
+        }
+
         return (bool) ($user && $user->is_active);
     }
 

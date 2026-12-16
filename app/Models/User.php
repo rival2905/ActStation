@@ -177,6 +177,38 @@ class User extends Authenticatable implements MustVerifyEmail
         }
     }
 
+    public function sendPasswordResetNotification($token): void
+    {
+        try {
+            if (! app()->bound(EmailDelivery::class)) {
+                return;
+            }
+
+            $resetUrl = route('panel.password.reset', [
+                'token' => $token,
+                'email' => $this->getEmailForPasswordReset(),
+            ]);
+
+            $payload = [
+                'recipient_user_id' => $this->getKey(),
+                'recipient_email' => (string) $this->getEmailForPasswordReset(),
+                'recipient_name' => $this->name,
+                'subject' => 'Atur Ulang Password Akun ActStation',
+                'body' => 'Kami menerima permintaan untuk mengatur ulang password akun ActStation Anda. Klik tombol di bawah ini untuk membuat password baru. Tautan ini berlaku selama 60 menit. Jika Anda tidak meminta pengaturan ulang password, abaikan email ini.',
+                'action_url' => $resetUrl,
+                'action_label' => 'Atur Ulang Password',
+                'type' => 'verification',
+                'attachments' => [],
+            ];
+
+            app(EmailDelivery::class)->send($payload);
+        } catch (Throwable $e) {
+            Log::warning('Pengiriman email reset password dilewati karena kendala layanan: '.$e->getMessage(), [
+                'user_id' => $this->getKey(),
+            ]);
+        }
+    }
+
     public function isInternal(): bool
     {
         return $this->roles->contains(

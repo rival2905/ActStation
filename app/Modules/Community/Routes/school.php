@@ -13,9 +13,12 @@ Route::middleware(['auth', 'EnsurePanelAccess'])->prefix('school-registrations')
     Route::get('{registration}', [SchoolRegistrationController::class, 'show'])->name('show');
     Route::put('{registration}/email', [SchoolRegistrationController::class, 'updateEmail'])->middleware('throttle:5,1')->name('update-email');
     Route::post('{registration}/resend', [SchoolRegistrationController::class, 'resend'])->middleware('throttle:3,1')->name('resend');
-    Route::get('{registration}/verify', [SchoolRegistrationController::class, 'verify'])->middleware(['signed', 'throttle:10,1'])->name('verify');
-    Route::post('{registration}/verify', [SchoolRegistrationController::class, 'consume'])->middleware(['signed', 'throttle:10,1'])->name('consume');
     Route::post('{registration}/evidence', [SchoolRegistrationController::class, 'evidence'])->middleware('throttle:5,1')->name('evidence');
+});
+
+Route::middleware(['signed', 'throttle:10,1'])->prefix('school-registrations')->name('school-registrations.')->group(function (): void {
+    Route::get('{registration}/verify', [SchoolRegistrationController::class, 'verify'])->name('verify');
+    Route::post('{registration}/verify', [SchoolRegistrationController::class, 'consume'])->name('consume');
 });
 
 Route::middleware(['throttle:10,1'])->prefix('school-authority')->name('school-authority.')->group(function (): void {

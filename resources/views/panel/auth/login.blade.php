@@ -52,8 +52,9 @@
                                     </div>
 
                                     <div class="mb-3">
-                                        <div class="d-flex justify-content-between">
+                                        <div class="d-flex justify-content-between align-items-center">
                                             <label class="form-label" for="password">Password</label>
+                                            <a class="fs-10 text-decoration-none mb-1" href="{{ route('panel.password.request') }}">Lupa password?</a>
                                         </div>
                                         <input class="form-control @error('password') is-invalid @enderror" id="password" type="password" name="password" required autocomplete="current-password" placeholder="••••••••" />
                                         @error('password')

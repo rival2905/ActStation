@@ -36,7 +36,7 @@ interface SchoolOnboardingService
     /**
      * Consume one-time signed verification token for school email ownership confirmation.
      */
-    public function consumeEmailVerification(int $registrationId, string $token, User $actor): bool;
+    public function consumeEmailVerification(int $registrationId, string $token, ?User $actor = null): bool;
 
     /**
      * Admin review and authorization approval/rejection. Requires admin permission 'community.verify'.

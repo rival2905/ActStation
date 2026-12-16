@@ -20,17 +20,23 @@ class ProtectPublicAuth
     /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next, string $action): Response
     {
+        $redirectRoute = match ($action) {
+            'register' => 'register',
+            'forgot-password' => 'panel.password.request',
+            default => 'panel.login',
+        };
+
         if (! in_array($request->input('contact_website'), [null, ''], true)
             || (config('services.turnstile.enabled') && ! $this->verified($request, $action))) {
             throw ValidationException::withMessages([
                 'verification' => 'Verifikasi keamanan tidak berhasil. Coba lagi. Jika kotak verifikasi tidak muncul, muat ulang halaman.',
-            ])->redirectTo(route($action === 'register' ? 'register' : 'panel.login'));
+            ])->redirectTo(route($redirectRoute));
         }
 
         if ($this->sports->recordAttemptRequiresChallenge($request, $action) && ! $this->sports->verify($request, $action)) {
             throw ValidationException::withMessages([
                 'sports_challenge' => 'Selesaikan tantangan olahraga sebelum melanjutkan. Jika tidak bisa bermain, tunggu satu menit lalu coba lagi.',
-            ])->redirectTo(route($action === 'register' ? 'register' : 'panel.login'));
+            ])->redirectTo(route($redirectRoute));
         }
 
         return $next($request);

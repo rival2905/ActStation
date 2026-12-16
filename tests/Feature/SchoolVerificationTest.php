@@ -90,7 +90,7 @@ class SchoolVerificationTest extends TestCase
 
         $this->actingAs($this->user)->get(route('panel.profile.show'))->assertRedirect($target);
         $this->get(route('panel.community.create'))->assertRedirect($target);
-        $this->get($target)->assertOk()->assertSee('Sekolah sudah tersimpan')->assertDontSee('Buat Komunitas');
+        $this->get($target)->assertOk()->assertSee('Sekolah tersimpan')->assertDontSee('Buat Komunitas');
         $this->assertSame('pending', $this->official->fresh()->status);
         $this->assertFalse($this->user->fresh()->hasRole('community_manager'));
     }
@@ -203,7 +203,44 @@ class SchoolVerificationTest extends TestCase
         $replay->assertStatus(403);
     }
 
-    public function test_wrong_actor_access_returns_404(): void
+    public function test_guest_can_verify_school_email_with_valid_signed_token_without_granting_manager(): void
+    {
+        $verifyUrl = URL::temporarySignedRoute(
+            'panel.school-registrations.verify',
+            $this->registration->expires_at,
+            ['registration' => $this->registration->id, 'token' => $this->rawToken]
+        );
+
+        $this->get($verifyUrl)
+            ->assertOk()
+            ->assertSee($this->school->name)
+            ->assertSee($this->registration->contact_email);
+
+        $this->assertNull($this->registration->fresh()->email_verified_at);
+
+        $consumeUrl = URL::temporarySignedRoute(
+            'panel.school-registrations.consume',
+            $this->registration->expires_at,
+            ['registration' => $this->registration->id, 'token' => $this->rawToken]
+        );
+
+        $this->post($consumeUrl, [
+            'token' => $this->rawToken,
+            'consent' => '1',
+        ])
+            ->assertOk()
+            ->assertSee('Email resmi sekolah berhasil dikonfirmasi.');
+
+        $fresh = $this->registration->fresh();
+        $this->assertNotNull($fresh->email_verified_at);
+        $this->assertNull($fresh->email_token_hash);
+        $this->assertNull($fresh->expires_at);
+        $this->assertSame('pending', $fresh->status);
+        $this->assertSame('pending', $this->official->fresh()->status);
+        $this->assertFalse($this->user->fresh()->hasRole('community_manager'));
+    }
+
+    public function test_different_logged_in_user_can_verify_school_email_without_404_and_without_access_to_registration_workspace(): void
     {
         $otherUser = User::factory()->create(['is_active' => true]);
         $otherUser->assignRole('member');
@@ -214,7 +251,7 @@ class SchoolVerificationTest extends TestCase
             ['registration' => $this->registration->id, 'token' => $this->rawToken]
         );
 
-        $this->actingAs($otherUser)->get($signedUrl)->assertNotFound();
+        $this->actingAs($otherUser)->get($signedUrl)->assertOk();
 
         $consumeUrl = URL::temporarySignedRoute(
             'panel.school-registrations.consume',
@@ -225,7 +262,68 @@ class SchoolVerificationTest extends TestCase
         $this->actingAs($otherUser)->post($consumeUrl, [
             'token' => $this->rawToken,
             'consent' => '1',
+        ])
+            ->assertOk()
+            ->assertSee('Email resmi sekolah berhasil dikonfirmasi.');
+
+        $this->assertNotNull($this->registration->fresh()->email_verified_at);
+        $this->assertFalse($otherUser->fresh()->hasRole('community_manager'));
+        $this->assertFalse($this->user->fresh()->hasRole('community_manager'));
+
+        // Management workspace routes must remain strictly scoped to the registration owner.
+        $this->actingAs($otherUser)->get(route('panel.school-registrations.show', $this->registration->id))->assertNotFound();
+        $this->actingAs($otherUser)->post(route('panel.school-registrations.resend', $this->registration->id))->assertNotFound();
+        $this->actingAs($otherUser)->put(route('panel.school-registrations.update-email', $this->registration->id), [
+            'contact_email' => 'attacker@example.test',
         ])->assertNotFound();
+        $this->actingAs($otherUser)->post(route('panel.school-registrations.evidence', $this->registration->id), [
+            'evidence' => UploadedFile::fake()->create('surat.pdf', 100, 'application/pdf'),
+        ])->assertNotFound();
+    }
+
+    public function test_wrong_or_rotated_token_is_rejected_with_403_on_get_and_post(): void
+    {
+        $wrongToken = Str::random(64);
+
+        $verifyUrl = URL::temporarySignedRoute(
+            'panel.school-registrations.verify',
+            $this->registration->expires_at,
+            ['registration' => $this->registration->id, 'token' => $wrongToken]
+        );
+        $this->get($verifyUrl)->assertStatus(403);
+
+        $consumeUrl = URL::temporarySignedRoute(
+            'panel.school-registrations.consume',
+            $this->registration->expires_at,
+            ['registration' => $this->registration->id, 'token' => $wrongToken]
+        );
+        $this->post($consumeUrl, [
+            'token' => $wrongToken,
+            'consent' => '1',
+        ])->assertStatus(403);
+    }
+
+    public function test_inactive_logged_in_user_cannot_verify_school_email(): void
+    {
+        $inactiveUser = User::factory()->create(['is_active' => false]);
+        $inactiveUser->assignRole('member');
+
+        $verifyUrl = URL::temporarySignedRoute(
+            'panel.school-registrations.verify',
+            $this->registration->expires_at,
+            ['registration' => $this->registration->id, 'token' => $this->rawToken]
+        );
+        $this->actingAs($inactiveUser)->get($verifyUrl)->assertStatus(403);
+
+        $consumeUrl = URL::temporarySignedRoute(
+            'panel.school-registrations.consume',
+            $this->registration->expires_at,
+            ['registration' => $this->registration->id, 'token' => $this->rawToken]
+        );
+        $this->actingAs($inactiveUser)->post($consumeUrl, [
+            'token' => $this->rawToken,
+            'consent' => '1',
+        ])->assertStatus(403);
     }
 
     public function test_tampered_or_expired_signature_returns_403(): void

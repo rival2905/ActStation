@@ -6,6 +6,7 @@ use App\Http\Middleware\ProtectPublicAuth;
 use App\Modules\Community\Http\Controllers\CommunityLinkMediaController;
 use App\Modules\Community\Http\Controllers\Panel\AthleteController;
 use App\Modules\Community\Http\Controllers\Panel\Auth\PanelAuthController;
+use App\Modules\Community\Http\Controllers\Panel\Auth\PasswordResetController;
 use App\Modules\Community\Http\Controllers\Panel\CoachController;
 use App\Modules\Community\Http\Controllers\Panel\CommunityActivityController;
 use App\Modules\Community\Http\Controllers\Panel\CommunityLinkPageController;
@@ -27,6 +28,16 @@ Route::middleware('guest')->group(function (): void {
     Route::post('login', [PanelAuthController::class, 'login'])
         ->middleware(['throttle:5,1,public-login:', ProtectPublicAuth::class.':login'])
         ->name('login.attempt');
+
+    Route::get('forgot-password', [PasswordResetController::class, 'showForgotForm'])->name('password.request');
+    Route::post('forgot-password', [PasswordResetController::class, 'sendResetLink'])
+        ->middleware(['throttle:5,1,public-forgot-password:', ProtectPublicAuth::class.':forgot-password'])
+        ->name('password.email');
+
+    Route::get('reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
+    Route::post('reset-password', [PasswordResetController::class, 'reset'])
+        ->middleware('throttle:5,1,public-reset-password:')
+        ->name('password.update');
 });
 
 // Authenticated session termination

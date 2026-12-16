@@ -67,7 +67,7 @@
                 @endauth
                 <x-flash-alert />
                 @auth
-                    @if(! request()->routeIs('panel.school-registrations.show'))
+                    @if(! request()->routeIs('panel.school-registrations.show', 'panel.school-registrations.verify', 'panel.school-registrations.consume'))
                         @php
                             $unverifiedSchoolReg = \App\Modules\Community\Models\SchoolRegistration::query()
                                 ->where('user_id', auth()->id())

@@ -15,11 +15,21 @@ class AuthSportsChallenge
 
     public function required(Request $request, string $action): bool
     {
+        if ($action === 'forgot-password') {
+            return true;
+        }
+
         return RateLimiter::tooManyAttempts($this->key($request, $action), 2);
     }
 
     public function recordAttemptRequiresChallenge(Request $request, string $action): bool
     {
+        if ($action === 'forgot-password') {
+            RateLimiter::hit($this->key($request, $action), 60);
+
+            return true;
+        }
+
         return RateLimiter::hit($this->key($request, $action), 60) > 2;
     }
 
