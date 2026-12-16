@@ -18,7 +18,7 @@ class SchoolLookupService implements SchoolLookup
             return null;
         }
 
-        $school = School::where('npsn', $trimmed)->first();
+        $school = School::with('city')->where('npsn', $trimmed)->first();
         if (! $school) {
             return null;
         }
@@ -37,6 +37,7 @@ class SchoolLookupService implements SchoolLookup
             is_registered: $isRegistered,
             latitude: $school->latitude !== null ? (float) $school->latitude : null,
             longitude: $school->longitude !== null ? (float) $school->longitude : null,
+            city_name: $school->city?->nama ? (string) $school->city->nama : null,
         );
     }
 
@@ -45,7 +46,7 @@ class SchoolLookupService implements SchoolLookup
      */
     public function search(string $query, ?string $level = null, ?string $cityId = null, int $limit = 20): array
     {
-        $q = trim($query);
+        $q = trim((string) preg_replace('/\s+/', ' ', $query));
         if (strlen($q) < 2) {
             return [];
         }
@@ -53,13 +54,20 @@ class SchoolLookupService implements SchoolLookup
         $terms = [$q];
         $replacements = [
             '/\bsma\s+negeri\b/i' => 'SMAN',
+            '/\bsma\s+n\b/i' => 'SMAN',
             '/\bsman\b/i' => 'SMA Negeri',
             '/\bsmp\s+negeri\b/i' => 'SMPN',
+            '/\bsmp\s+n\b/i' => 'SMPN',
             '/\bsmpn\b/i' => 'SMP Negeri',
             '/\bsmk\s+negeri\b/i' => 'SMKN',
+            '/\bsmk\s+n\b/i' => 'SMKN',
             '/\bsmkn\b/i' => 'SMK Negeri',
             '/\bsd\s+negeri\b/i' => 'SDN',
+            '/\bsd\s+n\b/i' => 'SDN',
             '/\bsdn\b/i' => 'SD Negeri',
+            '/\bma\s+negeri\b/i' => 'MAN',
+            '/\bma\s+swasta\b/i' => 'MAS',
+            '/\bkbb\b/i' => 'Bandung Barat',
         ];
         foreach ($replacements as $pattern => $replacement) {
             $variant = preg_replace($pattern, $replacement, $q);
@@ -68,8 +76,16 @@ class SchoolLookupService implements SchoolLookup
             }
         }
 
+        $normalizedForTokens = (string) preg_replace(
+            ['/\bsma\s+negeri\b/i', '/\bsma\s+n\b/i', '/\bsmp\s+negeri\b/i', '/\bsmp\s+n\b/i', '/\bsmk\s+negeri\b/i', '/\bsmk\s+n\b/i', '/\bkbb\b/i'],
+            ['SMAN', 'SMAN', 'SMPN', 'SMPN', 'SMKN', 'SMKN', 'Bandung Barat'],
+            $q
+        );
+        $tokens = array_values(array_filter(explode(' ', $normalizedForTokens), fn ($t) => strlen($t) >= 1));
+
         $schoolsQuery = School::query()
-            ->where(function ($sub) use ($terms, $q): void {
+            ->with('city')
+            ->where(function ($sub) use ($terms, $tokens, $q): void {
                 foreach ($terms as $index => $term) {
                     if ($index === 0) {
                         $sub->where('name', 'like', "%{$term}%");
@@ -78,13 +94,25 @@ class SchoolLookupService implements SchoolLookup
                     }
                 }
                 $sub->orWhere('npsn', 'like', "%{$q}%");
+
+                if (count($tokens) >= 2) {
+                    $sub->orWhere(function ($tokenQuery) use ($tokens): void {
+                        foreach ($tokens as $token) {
+                            $tokenQuery->where(function ($part) use ($token): void {
+                                $part->where('name', 'like', "%{$token}%")
+                                    ->orWhere('address', 'like', "%{$token}%")
+                                    ->orWhereHas('city', fn ($c) => $c->where('nama', 'like', "%{$token}%"));
+                            });
+                        }
+                    });
+                }
             });
 
         if ($level) {
             $levels = match ($level) {
                 'school_sd', 'sd' => ['sd'],
                 'school_smp', 'smp' => ['smp'],
-                'school_sma', 'sma' => ['sma', 'smk'],
+                'school_sma', 'sma' => ['sma', 'smk', 'ma'],
                 'smk' => ['smk'],
                 default => [$level],
             };
@@ -118,6 +146,7 @@ class SchoolLookupService implements SchoolLookup
             is_registered: isset($registeredNpsns[$s->npsn]),
             latitude: $s->latitude !== null ? (float) $s->latitude : null,
             longitude: $s->longitude !== null ? (float) $s->longitude : null,
+            city_name: $s->city?->nama ? (string) $s->city->nama : null,
         ))->all();
     }
 

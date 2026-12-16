@@ -7,11 +7,14 @@ namespace App\Modules\Community\Services;
 use App\Contracts\DTOs\EligibleAthleteDto;
 use App\Contracts\DTOs\RosterCandidateDto;
 use App\Contracts\RosterProvider;
+use App\Models\User;
 use App\Modules\Community\Models\CommunityAthlete;
+use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class RosterProviderService implements RosterProvider
 {
@@ -129,5 +132,34 @@ class RosterProviderService implements RosterProvider
             ->where('candidates.registration_draft_id', $draftId)
             ->where('candidates.user_id', $userId)
             ->exists();
+    }
+
+    public function athleteMembershipStatus(int $communityId, int $userId): ?string
+    {
+        return CommunityAthlete::query()
+            ->where('community_id', $communityId)
+            ->where('user_id', $userId)
+            ->whereNull('left_at')
+            ->latest('id')
+            ->value('status');
+    }
+
+    public function approveDraftCandidate(string $draftId, int $communityId, int $userId, User $actor): array
+    {
+        abort_unless($this->isCandidateForDraft($draftId, $communityId, $userId), 404, 'Calon atlet tidak ditemukan pada draft tim ini.');
+
+        $membership = CommunityAthlete::query()
+            ->where('community_id', $communityId)
+            ->where('user_id', $userId)
+            ->whereNull('left_at')
+            ->firstOrFail();
+
+        try {
+            $approved = app(AthleteMembershipService::class)->approveByManager($membership, $actor);
+        } catch (DomainException $e) {
+            throw ValidationException::withMessages(['athlete' => [$e->getMessage()]]);
+        }
+
+        return ['membership_status' => (string) $approved->status];
     }
 }

@@ -201,6 +201,139 @@
     </div>
 </section>
 
+@php
+    $ownershipTransfers ??= collect();
+    $pendingOwnershipTransfer ??= null;
+    $transferStatusMap = [
+        'pending' => ['label' => 'Menunggu Persetujuan', 'class' => 'badge-subtle-warning'],
+        'accepted' => ['label' => 'Diterima', 'class' => 'badge-subtle-success'],
+        'rejected' => ['label' => 'Ditolak', 'class' => 'badge-subtle-danger'],
+        'cancelled' => ['label' => 'Dibatalkan', 'class' => 'badge-subtle-secondary'],
+        'expired' => ['label' => 'Kedaluwarsa', 'class' => 'badge-subtle-secondary'],
+    ];
+@endphp
+<section class="card mb-3" id="workspace-ownership-transfer" aria-labelledby="workspace-ownership-title">
+    <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h2 class="fs-9 mb-1" id="workspace-ownership-title">Kepemilikan Event &amp; Riwayat Penyerahan</h2>
+            <p class="fs-11 text-body-secondary mb-0">
+                Pemilik saat ini: <strong class="text-body">{{ $event->user?->name ?? '-' }}</strong>
+                @if($event->user?->email)
+                    ({{ $event->user->email }})
+                @endif
+            </p>
+        </div>
+    </div>
+    <div class="card-body">
+        @if(! $isAdmin && $canEditEvent)
+            @if($pendingOwnershipTransfer)
+                @php $transferUrl = route('panel.event-ownership-transfers.show', $pendingOwnershipTransfer->token); @endphp
+                <div class="alert alert-warning mb-3" role="status">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                        <div>
+                            <h3 class="fs-10 fw-bold mb-1">Permintaan Transfer Sedang Menunggu Persetujuan</h3>
+                            <p class="fs-10 mb-1">
+                                Penerima: <strong>{{ $pendingOwnershipTransfer->toUser?->name }}</strong> ({{ $pendingOwnershipTransfer->toUser?->email }})
+                            </p>
+                            <p class="fs-11 mb-0">
+                                Berlaku sampai {{ $pendingOwnershipTransfer->expires_at->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB.
+                                Kepemilikan Anda tetap aktif sampai penerima menyetujui.
+                            </p>
+                            @if($pendingOwnershipTransfer->note)
+                                <p class="fs-11 mt-1 mb-0">Catatan: <em>{{ $pendingOwnershipTransfer->note }}</em></p>
+                            @endif
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-sm btn-falcon-default" onclick="navigator.clipboard?.writeText('{{ $transferUrl }}').then(() => { this.textContent = 'Link Disalin!'; setTimeout(() => { this.textContent = 'Salin Link Konfirmasi'; }, 2000); })">
+                                Salin Link Konfirmasi
+                            </button>
+                            <form method="POST" action="{{ route('panel.organizer.events.ownership-transfer.cancel', [$event, $pendingOwnershipTransfer]) }}" class="d-inline" onsubmit="return confirm('Batalkan permintaan transfer kepemilikan ini?')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Batalkan Permintaan</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            @else
+                <details class="border rounded p-3 mb-3 bg-body-tertiary" @if($errors->has('target_email') || $errors->has('current_password') || $errors->has('note')) open @endif>
+                    <summary class="fw-semi-bold text-primary fs-10"><span class="fas fa-exchange-alt me-1" aria-hidden="true"></span>Transfer Kepemilikan Event ke Akun Lain</summary>
+                    <div class="mt-3">
+                        <div class="alert alert-info fs-11 py-2 mb-3">
+                            <strong>Mekanisme 2 tahap:</strong> Pemilik lama tetap memegang kendali sampai penerima menyetujui permintaan. Jika penerima belum memiliki akses organizer, sistem otomatis memberikannya saat disetujui.
+                        </div>
+                        <form method="POST" action="{{ route('panel.organizer.events.ownership-transfer.store', $event) }}">
+                            @csrf
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="form-label fs-10 fw-bold" for="transfer_target_email">Email Akun Penerima <span class="text-danger">*</span></label>
+                                    <input type="email" id="transfer_target_email" name="target_email" class="form-control form-control-sm @error('target_email') is-invalid @enderror" required maxlength="255" value="{{ old('target_email') }}" placeholder="email.penerima@domain.com">
+                                    @error('target_email')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                    <div class="form-text fs-11">Penerima harus sudah memiliki akun aktif di ActStation.</div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label fs-10 fw-bold" for="transfer_current_password">Kata Sandi Akun Anda <span class="text-danger">*</span></label>
+                                    <input type="password" id="transfer_current_password" name="current_password" class="form-control form-control-sm @error('current_password') is-invalid @enderror" required autocomplete="current-password" placeholder="Masukkan kata sandi untuk konfirmasi">
+                                    @error('current_password')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label fs-10 fw-bold" for="transfer_note">Catatan Penyerahan (Opsional)</label>
+                                    <textarea id="transfer_note" name="note" rows="2" maxlength="500" class="form-control form-control-sm @error('note') is-invalid @enderror" placeholder="Contoh: Penyerahan kepemilikan ke ketua panitia pelaksana baru...">{{ old('note') }}</textarea>
+                                    @error('note')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                </div>
+                            </div>
+                            <div class="mt-3">
+                                <button type="submit" class="btn btn-primary btn-sm" onclick="return confirm('Kirim permintaan transfer kepemilikan event ini? Kepemilikan akan berpindah setelah penerima menyetujui.')">
+                                    <span class="fas fa-paper-plane me-1" aria-hidden="true"></span>Kirim Permintaan Transfer
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </details>
+            @endif
+        @endif
+
+        <h3 class="fs-10 fw-bold mb-2">Riwayat Penyerahan Kepemilikan</h3>
+        @if($ownershipTransfers->isEmpty())
+            <p class="fs-10 text-body-secondary mb-0">Belum ada riwayat transfer kepemilikan untuk event ini.</p>
+        @else
+            <div class="table-responsive">
+                <table class="table table-sm table-striped fs-11 mb-0 align-middle">
+                    <thead class="bg-200">
+                        <tr>
+                            <th>Tanggal Diajukan</th>
+                            <th>Dari</th>
+                            <th>Kepada</th>
+                            <th>Status</th>
+                            <th>Waktu Keputusan</th>
+                            <th>Catatan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($ownershipTransfers as $item)
+                            @php $st = $transferStatusMap[$item->status] ?? ['label' => ucfirst($item->status), 'class' => 'badge-subtle-secondary']; @endphp
+                            <tr>
+                                <td class="text-nowrap">{{ $item->created_at?->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB</td>
+                                <td>
+                                    <div class="fw-semi-bold">{{ $item->fromUser?->name ?? '-' }}</div>
+                                    <div class="text-body-secondary">{{ $item->fromUser?->email ?? '' }}</div>
+                                </td>
+                                <td>
+                                    <div class="fw-semi-bold">{{ $item->toUser?->name ?? '-' }}</div>
+                                    <div class="text-body-secondary">{{ $item->toUser?->email ?? '' }}</div>
+                                </td>
+                                <td><span class="badge {{ $st['class'] }}">{{ $st['label'] }}</span></td>
+                                <td class="text-nowrap">{{ $item->decided_at ? $item->decided_at->timezone('Asia/Jakarta')->format('d M Y H:i').' WIB' : '-' }}</td>
+                                <td class="text-break">{{ $item->note ?: '-' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </div>
+</section>
+
 @if($canViewCreatorAccount)
 <div class="modal fade" id="eventCreatorModal" tabindex="-1" aria-labelledby="eventCreatorTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">

@@ -64,12 +64,16 @@
                         <div class="card-body">
                             <div class="row g-3">
                                 {{-- Subtype --}}
+                                @php
+                                    $selectedSubtype = old('subtype', $defaultSubtype ?? 'club');
+                                    $isInitialSchool = in_array($selectedSubtype, ['school', 'school_sd', 'school_smp', 'school_sma'], true);
+                                @endphp
                                 <div class="col-md-6">
                                     <label class="form-label fs-10 fw-bold text-uppercase" for="subtype">Sub-tipe Komunitas <span class="text-danger">*</span></label>
                                     <select name="subtype" id="subtype" class="form-select form-select-sm @error('subtype') is-invalid @enderror" required onchange="onSubtypeChange()">
                                         <option value="">-- Pilih Jenis Entitas --</option>
                                         @foreach(\App\Contracts\EntityRequirements::COMMUNITY_FORM_SUBTYPES as $key => $label)
-                                            <option value="{{ $key }}" {{ old('subtype', 'club') === $key ? 'selected' : '' }}>{{ $label }}</option>
+                                            <option value="{{ $key }}" {{ $selectedSubtype === $key ? 'selected' : '' }}>{{ $label }}</option>
                                         @endforeach
                                     </select>
                                     @error('subtype')
@@ -78,9 +82,6 @@
                                 </div>
 
                                 {{-- Cabor --}}
-                                @php
-                                    $isInitialSchool = in_array(old('subtype', 'club'), ['school', 'school_sd', 'school_smp', 'school_sma'], true);
-                                @endphp
                                 <div class="col-md-6" id="sport_category_wrapper" style="{{ $isInitialSchool ? 'display: none;' : '' }}">
                                     <label class="form-label fs-10 fw-bold text-uppercase" for="sport_category_id">Cabang Olahraga</label>
                                     <select name="sport_category_id" id="sport_category_id" class="form-select form-select-sm @error('sport_category_id') is-invalid @enderror" {{ $isInitialSchool ? 'disabled' : '' }}>
@@ -118,7 +119,7 @@
                                 </div>
 
                                 {{-- Wrapper Khusus Sekolah (Autocomplete NPSN & Nama) --}}
-                                <div class="col-12" id="school_wrapper" style="{{ in_array(old('subtype'), ['school', 'school_sd', 'school_smp', 'school_sma'], true) ? '' : 'display: none;' }}">
+                                <div class="col-12" id="school_wrapper" style="{{ $isInitialSchool ? '' : 'display: none;' }}">
                                     <div class="border rounded p-3 bg-light border-primary-subtle">
                                         <div class="d-flex align-items-center justify-content-between mb-2">
                                             <label class="form-label fs-10 fw-bold text-uppercase text-primary mb-0" for="school_input">
@@ -538,6 +539,9 @@ function renderSchoolResults(data) {
         var metaParts = ['NPSN: ' + s.npsn];
         if (s.school_level) {
             metaParts.push('Jenjang: ' + s.school_level.toUpperCase());
+        }
+        if (s.city_name) {
+            metaParts.push(s.city_name);
         }
         if (s.address) {
             metaParts.push(s.address);

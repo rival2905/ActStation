@@ -18,8 +18,10 @@ use App\Modules\Event\Services\RosterValidator;
 use App\Modules\Event\Services\TeamPersonnelRoster;
 use App\Modules\MasterData\Models\DocumentType;
 use App\Modules\Payment\Models\Transaction;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -34,9 +36,172 @@ class OrganizerTeamController extends Controller
         private readonly CommunityLookup $communityLookup,
     ) {}
 
-    public function index(Request $request, Event $event): View
+    public function index(Request $request, Event $event): View|JsonResponse
     {
         $this->authorizeOrganizer($event);
+
+        $activeTab = (string) $request->input('tab', 'registered');
+        if (! in_array($activeTab, ['registered', 'drafts'], true)) {
+            $activeTab = 'registered';
+        }
+
+        $workspace = $request->routeIs('admin.*') ? 'admin' : 'organizer';
+        $workspaceRoutePrefix = $workspace === 'admin' ? 'admin.events.workspace.' : 'panel.organizer.';
+        $filters = $request->only(['category_id', 'status', 'search', 'sort', 'direction']);
+        $search = trim((string) $request->input('search', ''));
+        $perPage = max(5, min(100, (int) $request->input('per_page', 10)));
+
+        $draftsQuery = RegistrationDraft::query()
+            ->where('event_id', $event->id)
+            ->whereNull('participant_id')
+            ->with(['user', 'category']);
+
+        if ($request->filled('category_id')) {
+            $draftsQuery->where('event_category_id', $request->input('category_id'));
+        }
+
+        if ($activeTab === 'drafts') {
+            if ($request->input('status') === 'draft_expired') {
+                $draftsQuery->where('expires_at', '<=', now());
+            } elseif ($request->input('status') === 'draft_active') {
+                $draftsQuery->unexpired();
+            }
+        }
+
+        $draftSort = (string) $request->input('sort', 'created_at');
+        $draftDirection = strtolower((string) $request->input('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
+        $allowedDraftSorts = ['team_name', 'category', 'community', 'members_count', 'status', 'created_at', 'expires_at', 'updated_at'];
+        if (! in_array($draftSort, $allowedDraftSorts, true)) {
+            $draftSort = 'created_at';
+        }
+
+        $draftDirectSorts = ['created_at', 'expires_at', 'updated_at'];
+        $needsPhpDraftFiltering = ($activeTab === 'drafts' && $search !== '')
+            || ($activeTab === 'drafts' && ! in_array($draftSort, $draftDirectSorts, true));
+
+        $draftCommunities = [];
+
+        if ($needsPhpDraftFiltering) {
+            $allDrafts = $draftsQuery->get();
+
+            $draftCommunityIds = $allDrafts->pluck('community_id')->filter()->unique()->all();
+            foreach ($draftCommunityIds as $cid) {
+                $draftCommunities[$cid] = $this->communityLookup->find((int) $cid);
+            }
+
+            if ($search !== '') {
+                $needle = mb_strtolower($search);
+                $allDrafts = $allDrafts->filter(function (RegistrationDraft $d) use ($needle, $draftCommunities): bool {
+                    $teamName = (string) ($d->payload['team_name'] ?? '');
+                    $contactPerson = (string) ($d->payload['contact_person'] ?? $d->user?->name ?? '');
+                    $contactPhone = (string) ($d->payload['contact_phone'] ?? $d->user?->phone_number ?? '');
+                    $communityName = (string) ($draftCommunities[$d->community_id]?->name ?? '');
+                    $categoryName = (string) ($d->category?->name ?? '');
+                    $userName = (string) ($d->user?->name ?? '');
+                    $userEmail = (string) ($d->user?->email ?? '');
+
+                    $haystack = mb_strtolower(implode(' ', [
+                        (string) $d->id,
+                        $teamName,
+                        $contactPerson,
+                        $contactPhone,
+                        $communityName,
+                        $categoryName,
+                        $userName,
+                        $userEmail,
+                    ]));
+
+                    return str_contains($haystack, $needle);
+                })->values();
+            }
+
+            $allDrafts = $allDrafts->sortBy(function (RegistrationDraft $d) use ($draftSort, $draftCommunities): mixed {
+                return match ($draftSort) {
+                    'team_name' => mb_strtolower((string) ($d->payload['team_name'] ?? 'Tanpa Nama')),
+                    'category' => mb_strtolower((string) ($d->category?->name ?? '')),
+                    'community' => mb_strtolower((string) ($draftCommunities[$d->community_id]?->name ?? 'Komunitas #'.$d->community_id)),
+                    'members_count' => count((array) ($d->payload['members'] ?? [])),
+                    'status' => $d->isExpired() ? 1 : 0,
+                    'expires_at' => $d->expires_at?->getTimestamp() ?? 0,
+                    'updated_at' => $d->updated_at?->getTimestamp() ?? 0,
+                    default => $d->created_at?->getTimestamp() ?? 0,
+                };
+            }, SORT_REGULAR, $draftDirection === 'desc')->values();
+
+            $currentDraftPage = max(1, (int) $request->input('drafts_page', $request->input('page', 1)));
+            $totalDrafts = $allDrafts->count();
+            $pageItems = $allDrafts->forPage($currentDraftPage, $perPage)->values();
+
+            $drafts = new LengthAwarePaginator(
+                $pageItems,
+                $totalDrafts,
+                $perPage,
+                $currentDraftPage,
+                [
+                    'path' => $request->url(),
+                    'pageName' => 'drafts_page',
+                    'query' => $request->query(),
+                ]
+            );
+        } else {
+            $draftsQuery->orderBy($draftSort, $draftDirection);
+            $drafts = $draftsQuery->paginate($perPage, ['*'], 'drafts_page')->withQueryString();
+
+            $draftCommunityIds = $drafts->pluck('community_id')->filter()->unique()->all();
+            foreach ($draftCommunityIds as $cid) {
+                $draftCommunities[$cid] = $this->communityLookup->find((int) $cid);
+            }
+        }
+
+        if (($request->ajax() || $request->wantsJson()) && $activeTab === 'drafts') {
+            return response()->json([
+                'data' => $drafts->getCollection()->map(function (RegistrationDraft $d) use ($event, $workspaceRoutePrefix, $draftCommunities): array {
+                    $teamName = (string) ($d->payload['team_name'] ?? 'Tanpa Nama');
+                    $comm = $draftCommunities[$d->community_id] ?? null;
+                    $contactPerson = (string) ($d->payload['contact_person'] ?? $d->user?->name ?? '-');
+                    $contactPhone = (string) ($d->payload['contact_phone'] ?? $d->user?->phone_number ?? '-');
+                    $members = (array) ($d->payload['members'] ?? []);
+                    $isExpired = $d->isExpired();
+                    $waDigits = ($contactPhone !== '' && $contactPhone !== '-')
+                        ? (string) preg_replace('/[^0-9]/', '', $contactPhone)
+                        : '';
+
+                    return [
+                        'id' => (string) $d->id,
+                        'id_short' => substr((string) $d->id, 0, 8),
+                        'team_name' => $teamName,
+                        'inspection_url' => route($workspaceRoutePrefix.'teams.inspection.show', [
+                            'event' => $event->id,
+                            'kind' => 'draft',
+                            'id' => $d->id,
+                        ]),
+                        'category_name' => (string) ($d->category?->name ?? '-'),
+                        'community_name' => (string) ($comm?->name ?? 'Komunitas #'.$d->community_id),
+                        'user_name' => (string) ($d->user?->name ?? '-'),
+                        'user_email' => (string) ($d->user?->email ?? ''),
+                        'contact_person' => $contactPerson,
+                        'contact_phone' => $contactPhone,
+                        'wa_digits' => $waDigits,
+                        'wa_url' => $waDigits !== '' ? 'https://wa.me/'.$waDigits : null,
+                        'wa_follow_up_url' => $waDigits !== ''
+                            ? 'https://wa.me/'.$waDigits.'?text='.urlencode('Halo '.$contactPerson.', kami dari panitia '.$event->title.' ingin menanyakan kelanjutan pendaftaran tim '.$teamName.'.')
+                            : null,
+                        'members_count' => count($members),
+                        'is_expired' => $isExpired,
+                        'status_label' => $isExpired ? 'Kadaluarsa' : 'Sedang Mengisi',
+                        'status_badge_type' => $isExpired ? 'danger' : 'warning',
+                        'created_at_formatted' => $d->created_at?->format('d M Y H:i') ?? '-',
+                        'expires_at_formatted' => $d->expires_at?->format('d M Y H:i'),
+                    ];
+                })->values(),
+                'current_page' => $drafts->currentPage(),
+                'last_page' => $drafts->lastPage(),
+                'per_page' => $drafts->perPage(),
+                'total' => $drafts->total(),
+                'from' => $drafts->firstItem() ?? 0,
+                'to' => $drafts->lastItem() ?? 0,
+            ]);
+        }
 
         $query = EventParticipant::query()
             ->where('event_id', $event->id)
@@ -46,13 +211,32 @@ class OrganizerTeamController extends Controller
             $query->where('event_category_id', $request->input('category_id'));
         }
 
-        if ($request->filled('status')) {
-            $query->where('status', $request->input('status'));
+        if ($activeTab === 'registered') {
+            if ($request->filled('status')) {
+                $query->where('status', $request->input('status'));
+            }
+
+            if ($search !== '') {
+                $query->where(function ($q) use ($search): void {
+                    $q->where('team_name', 'like', '%'.$search.'%')
+                        ->orWhere('contact_person', 'like', '%'.$search.'%')
+                        ->orWhere('contact_phone', 'like', '%'.$search.'%')
+                        ->orWhereHas('category', fn ($cq) => $cq->where('name', 'like', '%'.$search.'%'));
+                });
+            }
         }
 
-        $participants = $query->latest('registered_at')->paginate(20)->withQueryString();
+        $participantSort = (string) $request->input('sort', 'registered_at');
+        $participantDirection = strtolower((string) $request->input('direction', 'desc')) === 'asc' ? 'asc' : 'desc';
+        $allowedParticipantSorts = ['team_name', 'registered_at', 'status', 'payment_channel'];
+        if ($activeTab === 'registered' && in_array($participantSort, $allowedParticipantSorts, true)) {
+            $query->orderBy($participantSort, $participantDirection);
+        } else {
+            $query->latest('registered_at');
+        }
+
+        $participants = $query->paginate(20)->withQueryString();
         $categories = $event->categories;
-        $workspace = $request->routeIs('admin.*') ? 'admin' : 'organizer';
 
         $paidParticipantIds = DB::table('transactions')
             ->where('payable_type', 'event_participant')
@@ -144,35 +328,6 @@ class OrganizerTeamController extends Controller
             $participantDocuments[$participant->id] = $pDocs;
         }
 
-        $activeTab = (string) $request->input('tab', 'registered');
-        if (! in_array($activeTab, ['registered', 'drafts'], true)) {
-            $activeTab = 'registered';
-        }
-
-        $draftsQuery = RegistrationDraft::query()
-            ->where('event_id', $event->id)
-            ->whereNull('participant_id')
-            ->with(['user', 'category'])
-            ->latest('updated_at');
-
-        if ($request->filled('category_id')) {
-            $draftsQuery->where('event_category_id', $request->input('category_id'));
-        }
-
-        if ($request->input('status') === 'draft_expired') {
-            $draftsQuery->where('expires_at', '<=', now());
-        } elseif ($request->input('status') === 'draft_active') {
-            $draftsQuery->unexpired();
-        }
-
-        $drafts = $draftsQuery->paginate(20, ['*'], 'drafts_page')->withQueryString();
-
-        $draftCommunityIds = $drafts->pluck('community_id')->filter()->unique()->all();
-        $draftCommunities = [];
-        foreach ($draftCommunityIds as $cid) {
-            $draftCommunities[$cid] = $this->communityLookup->find((int) $cid);
-        }
-
         return view('panel.organizer.teams.index', compact(
             'event',
             'participants',
@@ -184,6 +339,9 @@ class OrganizerTeamController extends Controller
             'drafts',
             'draftCommunities',
             'activeTab',
+            'filters',
+            'draftSort',
+            'draftDirection',
         ));
     }
 

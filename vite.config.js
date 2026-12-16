@@ -11,6 +11,7 @@ export default defineConfig({
                 'resources/css/app.css',
                 'resources/js/app.js',
                 'resources/js/scheduler/main.js',
+                'resources/js/photobooth-tools.js',
             ],
             refresh: true,
             fonts: [

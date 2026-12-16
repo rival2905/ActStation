@@ -44,6 +44,13 @@
                             <span class="text-600 fs-11">
                                 <span class="fas fa-users text-primary me-1"></span>{{ $p->team_name }}
                             </span>
+                            @if(! empty($p->user_roles))
+                                <div class="d-flex flex-wrap gap-1 mt-1">
+                                    @foreach($p->user_roles as $roleBadge)
+                                        <span class="badge badge-subtle-warning fs-11">{{ $roleBadge }}</span>
+                                    @endforeach
+                                </div>
+                            @endif
                         </td>
                         <td class="py-3">
                             <span class="badge badge-subtle-secondary">{{ $p->category?->name ?? 'Umum' }}</span>

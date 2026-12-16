@@ -20,7 +20,7 @@ test('selected invitee has roster status and membership approval, not another se
     const children = list.children[0].children;
     assert.ok(children.some(child => child.textContent === 'Sudah di roster'));
     assert.ok(children.some(child => child.textContent.includes('Usia saat event') && child.textContent.includes('17 thn')));
-    assert.deepEqual(children.filter(child => child.tag === 'button').map(child => child.textContent), ['Setujui Keanggotaan']);
+    assert.deepEqual(children.filter(child => child.tag === 'button').map(child => child.textContent), ['Setujui Masuk Tim']);
 });
 
 test('approval waits for save, prevents duplicate request and refreshes without selecting roster', async () => {

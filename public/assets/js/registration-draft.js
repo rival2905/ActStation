@@ -2109,13 +2109,13 @@ export class RegistrationDraftUI {
                 const approve = this.document.createElement('button');
                 approve.type = 'button';
                 approve.className = 'btn btn-xs btn-outline-success ms-2';
-                approve.textContent = 'Setujui Keanggotaan';
+                approve.textContent = 'Setujui Masuk Tim';
                 approve.disabled = this.pendingApprovals.has(candidate.approval_url);
                 approve.addEventListener('click', () => this.approveCandidate(candidate, categoryId, approve));
                 item.appendChild(approve);
                 const note = this.document.createElement('small');
                 note.className = 'd-block text-muted';
-                note.textContent = 'Persetujuan mengaktifkan keanggotaan. Roster tetap; dokumen diperiksa terpisah.';
+                note.textContent = 'Menyetujui atlet ini masuk roster tim untuk mengikuti event. Dokumen pribadi diperiksa terpisah.';
                 item.appendChild(note);
             }
             container.appendChild(item);
@@ -2140,7 +2140,7 @@ export class RegistrationDraftUI {
             const data = await response.json();
             if (!response.ok) throw new Error(data.message || 'Keanggotaan belum dapat disetujui.');
             if (!isCurrent()) return;
-            this.setMessage('registration-candidate-error', data.message || 'Keanggotaan disetujui. Roster tetap.');
+            this.setMessage('registration-candidate-error', data.message || 'Atlet disetujui masuk tim.');
             await this.refreshCandidates();
         } catch (error) {
             if (isCurrent()) this.setMessage('registration-candidate-error', error.message || 'Hasil persetujuan belum pasti. Periksa status sebelum mencoba lagi.');
@@ -2917,7 +2917,20 @@ export class RegistrationDraftUI {
             const identityChanged = saved && ['team_name', 'contact_person', 'contact_phone', 'notes'].some(id => (saved[id] || '') !== (this.document.getElementById(id)?.value || ''));
             if (!this.manager.draftId || String(this.manager.savedCategoryId || '') !== this.currentCategory() || identityChanged) {
                 this.showStep('category');
-                this.setMessage('registration-wizard-errors', 'Simpan kategori dan informasi tim terlebih dahulu sebelum melengkapi roster.');
+                const missingField = ['event_category_id', 'team_name', 'contact_person', 'contact_phone']
+                    .map(id => this.document.getElementById(id))
+                    .find(input => input && !input.disabled && !input.value?.trim());
+                if (missingField) {
+                    this.setMessage('registration-wizard-errors', 'Lengkapi bagian yang disorot terlebih dahulu, lalu klik Simpan & Daftarkan Tim.');
+                    this.spotlightElement(missingField, 'Lengkapi kolom ini dulu');
+                } else {
+                    this.setMessage('registration-wizard-errors', 'Klik tombol "Simpan & Daftarkan Tim" yang disorot terlebih dahulu sebelum melengkapi roster.');
+                    const saveBtn = this.document.querySelector('[data-registration-save-team]');
+                    if (saveBtn) {
+                        saveBtn.hidden = false;
+                        this.spotlightElement(saveBtn, 'Klik di sini dulu untuk menyimpan tim');
+                    }
+                }
                 return false;
             }
         }
@@ -2930,19 +2943,63 @@ export class RegistrationDraftUI {
         return true;
     }
 
+    spotlightElement(element, hintText) {
+        if (!element || !this.document) return;
+        if (typeof this.document.createElement !== 'function') {
+            element.focus?.();
+            return;
+        }
+        this.document.querySelectorAll('.registration-spotlight').forEach(el => el.classList.remove('registration-spotlight'));
+        this.document.querySelectorAll('.registration-spotlight-hint').forEach(el => el.remove());
+
+        const hint = this.document.createElement('div');
+        hint.className = 'registration-spotlight-hint';
+        hint.setAttribute('role', 'status');
+        hint.innerHTML = '<span class="fas fa-hand-point-down" aria-hidden="true"></span><span></span>';
+        const span = hint.querySelector('span:last-child');
+        if (span) span.textContent = hintText;
+
+        if (element.parentElement) {
+            element.parentElement.insertBefore(hint, element);
+        }
+        element.classList.add('registration-spotlight');
+        setTimeout(() => {
+            if (typeof element.scrollIntoView === 'function') {
+                element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            if (typeof element.focus === 'function') {
+                element.focus({ preventScroll: true });
+            }
+        }, 80);
+
+        const cleanup = () => {
+            element.classList.remove('registration-spotlight');
+            hint.remove();
+        };
+        element.addEventListener('click', cleanup, { once: true });
+        element.addEventListener('input', cleanup, { once: true });
+        element.addEventListener('change', cleanup, { once: true });
+        setTimeout(cleanup, 5000);
+    }
+
     validateStep(step) {
         let message = '';
         let invalid = null;
+        let spotlightHint = '';
         if (step === 'category') {
             const required = ['event_category_id', 'team_name', 'contact_person', 'contact_phone']
                 .map(id => this.document.getElementById(id));
             invalid = required.find(input => !input?.value?.trim());
-            if (required.some(input => !input?.value?.trim())) message = 'Pilih kategori dan lengkapi nama tim serta kontak PIC.';
+            if (required.some(input => !input?.value?.trim())) {
+                message = 'Pilih kategori dan lengkapi nama tim serta kontak PIC.';
+                spotlightHint = 'Lengkapi kolom ini dulu';
+            }
             const option = this.document.getElementById('event_category_id')?.selectedOptions?.[0];
             const token = this.document.getElementById('invitation_token');
             if (!message && option?.dataset.registrationFlow === 'by_invitation' && token?.value?.length !== 64) {
                 invalid = token;
                 message = 'Masukkan token undangan event yang valid untuk kategori ini.';
+                spotlightHint = 'Masukkan token undangan yang valid';
             }
         } else if (step === 'roster') {
             if (!this.validateFinal()) return false;
@@ -2950,7 +3007,16 @@ export class RegistrationDraftUI {
                 const count = group.querySelectorAll('.personnel-role-check:checked').length;
                 if (count < Number(group.dataset.min) || count > Number(group.dataset.max)) {
                     message = `${group.dataset.roleName} membutuhkan ${group.dataset.min}–${group.dataset.max} orang (saat ini ${count}).`;
-                    invalid = this.document.querySelector('[data-registration-add-personnel]') || group.querySelector('input');
+                    const hasRoleChoices = group.querySelectorAll('.personnel-role-check').length > 0;
+                    const personnelInviteBtn = this.document.querySelector('[data-registration-personnel-invite-link]');
+                    const addPersonnelBtn = this.document.querySelector('[data-registration-add-personnel]');
+                    if (!hasRoleChoices && personnelInviteBtn && !personnelInviteBtn.disabled) {
+                        invalid = personnelInviteBtn;
+                        spotlightHint = `Belum ada ${group.dataset.roleName} — klik di sini untuk buat Link Roster Pelatih & Tenaga Pendukung`;
+                    } else {
+                        invalid = (addPersonnelBtn && !addPersonnelBtn.disabled ? addPersonnelBtn : null) || group.querySelector('input');
+                        spotlightHint = `Pilih ${group.dataset.roleName} terlebih dahulu`;
+                    }
                     break;
                 }
             }
@@ -2958,15 +3024,32 @@ export class RegistrationDraftUI {
             const option = this.document.getElementById('event_category_id')?.selectedOptions?.[0];
             const min = Number(option?.dataset.minRoster || 1);
             const max = Number(option?.dataset.maxRoster || Infinity);
-            if (!message && (selected.length < min || selected.length > max)) message = `Pilih ${min}–${max} pemain untuk tim ini. Saat ini ${selected.length} pemain.`;
+            if (!message && (selected.length < min || selected.length > max)) {
+                message = `Pilih ${min}–${max} pemain untuk tim ini. Saat ini ${selected.length} pemain.`;
+                const availableAthletes = [...(this.document.querySelectorAll('.athlete-check') || [])].filter(input => !input.disabled);
+                if (availableAthletes.length === 0) {
+                    invalid = this.document.querySelector('[data-registration-athlete-invite-link]');
+                    spotlightHint = 'Belum ada atlet — klik di sini untuk buat Link Roster dan bagikan ke pemain';
+                } else {
+                    invalid = availableAthletes.find(input => !input.checked) || availableAthletes[0];
+                    spotlightHint = `Centang minimal ${min} pemain di daftar roster ini`;
+                }
+            }
             const captains = [...(this.document.querySelectorAll('.captain-radio:checked') || [])].filter(input => !input.disabled);
-            if (!message && captains.length !== 1) message = 'Pilih satu kapten untuk tim ini.';
+            if (!message && captains.length !== 1) {
+                message = 'Pilih satu kapten untuk tim ini.';
+                invalid = [...(this.document.querySelectorAll('.captain-radio') || [])].find(input => !input.disabled) || invalid;
+                spotlightHint = 'Pilih 1 pemain sebagai kapten tim';
+            }
         }
         const pane = this.document.querySelector(`[data-registration-step-pane="${step}"]`);
         if (!message) {
             invalid = [...(pane?.querySelectorAll('input, select, textarea') || [])]
                 .find(input => !input.disabled && input.checkValidity && !input.checkValidity());
-            if (invalid) message = 'Lengkapi bagian yang ditandai sebelum melanjutkan.';
+            if (invalid) {
+                message = 'Lengkapi bagian yang ditandai sebelum melanjutkan.';
+                spotlightHint = invalid.type === 'file' ? 'Unggah dokumen wajib ini terlebih dahulu' : 'Lengkapi kolom ini dulu';
+            }
         }
         if (message) {
             if (invalid?.matches?.('.personnel-role-check')) {
@@ -2987,7 +3070,11 @@ export class RegistrationDraftUI {
                 }
             }
             this.setMessage('registration-wizard-errors', message);
-            invalid?.focus?.();
+            if (invalid && typeof this.spotlightElement === 'function') {
+                this.spotlightElement(invalid, spotlightHint || 'Lengkapi bagian ini dulu');
+            } else {
+                invalid?.focus?.();
+            }
             invalid?.reportValidity?.();
             return false;
         }
@@ -3140,15 +3227,27 @@ export class RegistrationDraftUI {
                 : 'Simpan identitas tim terlebih dahulu sebelum mengisi roster.';
         }
         this.updateActiveTeam();
+        let didSpotlightRoster = false;
         if (this.selectedStep === 'roster') {
             this.updateRosterPicker();
             const catId = this.currentCategory();
             if (catId && typeof this.window?.filterAthletesByCategory === 'function') {
                 this.window.filterAthletesByCategory(catId);
             }
+            const availableAthletes = [...(this.document.querySelectorAll('.athlete-check') || [])].filter(input => !input.disabled);
+            const draftKey = this.manager?.draftId || 'new';
+            this.spotlightedEmptyRosterDrafts ??= new Set();
+            if (availableAthletes.length === 0 && !this.spotlightedEmptyRosterDrafts.has(draftKey)) {
+                const inviteBtn = this.document.querySelector('[data-registration-athlete-invite-link]');
+                if (inviteBtn && !inviteBtn.disabled && !inviteBtn.hidden && typeof this.spotlightElement === 'function') {
+                    this.spotlightedEmptyRosterDrafts.add(draftKey);
+                    this.spotlightElement(inviteBtn, 'Belum ada atlet — klik di sini untuk buat Link Roster dan bagikan ke pemain');
+                    didSpotlightRoster = true;
+                }
+            }
         }
         if (this.selectedStep === 'review') this.updateReview();
-        if (typeof this.window?.scrollTo === 'function') {
+        if (!didSpotlightRoster && typeof this.window?.scrollTo === 'function') {
             this.window.scrollTo({ top: 0, behavior: 'smooth' });
         }
     }

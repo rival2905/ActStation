@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 use App\Modules\Community\Http\Controllers\CommunityLinkMediaController;
 use App\Modules\Community\Http\Controllers\CommunityLinkPublicController;
+use App\Modules\Community\Http\Controllers\Panel\ShortLinkController;
 use App\Modules\Community\Http\Controllers\Public\InvitationController;
+use App\Modules\Community\Models\ShortLink;
 use Illuminate\Support\Facades\Route;
+
+Route::get('s/{code}', [ShortLinkController::class, 'follow'])->where('code', ShortLink::CODE_PATTERN)->middleware('throttle:120,1,short-links-public:')->name('short-links.follow');
 
 Route::get('c/{handle}/avatar/{asset}', [CommunityLinkMediaController::class, 'avatar'])->where('handle', '[a-z0-9-]+')->whereUuid('asset')->middleware('throttle:120,1')->name('community-links.avatar');
 

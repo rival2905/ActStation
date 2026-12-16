@@ -11,6 +11,7 @@ use App\Modules\Community\Models\CommunityCoach;
 use App\Modules\Community\Models\CommunityOfficial;
 use App\Modules\Community\Models\SportsPersonnelRole;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class TeamPersonnelProviderService implements TeamPersonnelProvider
 {
@@ -63,5 +64,66 @@ class TeamPersonnelProviderService implements TeamPersonnelProvider
         }
 
         return $people->sortBy('name')->values()->all();
+    }
+
+    public function pendingRequests(int $communityId): array
+    {
+        $defaultCoachRole = SportsPersonnelRole::where('code', 'coach')->first(['id', 'name']);
+
+        return CommunityCoach::query()
+            ->where('community_id', $communityId)
+            ->where('status', 'pending')
+            ->whereNull('ended_at')
+            ->whereHas('user', fn ($q) => $q->where('is_active', true))
+            ->with(['user:id,name,email', 'personnelRole:id,name,code'])
+            ->latest('id')
+            ->get()
+            ->map(fn (CommunityCoach $coach) => [
+                'id' => (int) $coach->id,
+                'user_id' => (int) $coach->user_id,
+                'name' => (string) ($coach->user?->name ?? 'Pengguna'),
+                'email' => (string) ($coach->user?->email ?? ''),
+                'role_id' => (int) ($coach->sports_personnel_role_id ?? $defaultCoachRole?->id ?? 0),
+                'role_name' => (string) ($coach->personnelRole?->name ?? $defaultCoachRole?->name ?? 'Coach'),
+                'created_at' => $coach->created_at?->timezone('Asia/Jakarta')->format('d M Y H:i'),
+            ])
+            ->values()
+            ->all();
+    }
+
+    public function decideMembership(int $communityId, int $coachId, bool $approve): array
+    {
+        return DB::transaction(function () use ($communityId, $coachId, $approve): array {
+            Community::whereKey($communityId)->where('is_active', true)->lockForUpdate()->firstOrFail();
+            $coach = CommunityCoach::where('community_id', $communityId)->whereKey($coachId)->lockForUpdate()->firstOrFail();
+
+            if ($coach->status !== 'pending' || $coach->ended_at !== null) {
+                throw ValidationException::withMessages([
+                    'action' => 'Pengajuan sudah diproses sebelumnya. Muat ulang halaman.',
+                ]);
+            }
+
+            $defaultCoachRole = SportsPersonnelRole::where('code', 'coach')->where('is_active', true)->first();
+            $resolvedRoleId = (int) ($coach->sports_personnel_role_id ?? $defaultCoachRole?->id ?? 0);
+
+            if ($approve) {
+                abort_unless(
+                    $coach->user()->where('is_active', true)->exists()
+                    && ($coach->personnelRole()->where('is_active', true)->exists() || ($coach->sports_personnel_role_id === null && $defaultCoachRole !== null)),
+                    422,
+                    'Akun dan peran harus aktif.'
+                );
+            }
+
+            $status = $approve ? 'active' : 'rejected';
+            $coach->update(['status' => $status]);
+
+            return [
+                'id' => (int) $coach->id,
+                'user_id' => (int) $coach->user_id,
+                'role_id' => $resolvedRoleId,
+                'status' => $status,
+            ];
+        });
     }
 }

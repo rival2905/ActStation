@@ -7,6 +7,7 @@ namespace App\Modules\Event\Http\Controllers\Panel;
 use App\Contracts\CommunityLookup;
 use App\Contracts\ContextualAthleteInvitation;
 use App\Contracts\RosterProvider;
+use App\Contracts\TeamPersonnelProvider;
 use App\Http\Controllers\Controller;
 use App\Modules\Event\Http\Requests\Panel\DraftAthleteInvitationRequest;
 use App\Modules\Event\Http\Requests\Panel\RegistrationDraftRequest;
@@ -52,7 +53,33 @@ class RegistrationDraftController extends Controller
                 'meets_membership_requirements' => $candidate->meetsMembershipRequirements && $draftModel->category->acceptsAthleteGender($candidate->gender),
                 'reason' => $draftModel->category->acceptsAthleteGender($candidate->gender) ? $candidate->reason : 'Jenis kelamin atlet tidak sesuai dengan kategori.',
                 'documents' => $this->athleteWorkspace->getRequiredAthleteDocumentsForDraft($draftModel, $candidate->userId),
+                'approval_url' => $candidate->approvalUrl ?? (
+                    $candidate->membershipStatus === 'pending' && (int) Auth::id() !== $candidate->userId
+                        ? route('panel.registration-drafts.candidates.approve', [$event->slug, $draftModel->id, $candidate->userId])
+                        : null
+                ),
             ]))->values(),
+        ]);
+    }
+
+    public function approveCandidate(Request $request, string $slug, string $draft, int $userId): JsonResponse
+    {
+        $event = Event::query()->where('slug', $slug)->where('status', 'published')->firstOrFail();
+        $community = $this->communityLookup->findForUser((int) Auth::id());
+        $draftModel = $this->draftService->authorizeDraft($draft, Auth::user(), $community, $event);
+        abort_if($draftModel->isSubmitted(), 409, 'Draft telah diserahkan.');
+        abort_if((int) Auth::id() === $userId, 403, 'Tidak dapat menyetujui keanggotaan diri sendiri.');
+
+        $result = $this->rosterProvider->approveDraftCandidate(
+            (string) $draftModel->id,
+            (int) $draftModel->community_id,
+            $userId,
+            Auth::user(),
+        );
+
+        return response()->json([
+            'message' => 'Atlet disetujui masuk tim untuk mengikuti event. Dokumen pribadi mengikuti pemeriksaan terpisah.',
+            'membership_status' => $result['membership_status'],
         ]);
     }
 
@@ -64,6 +91,50 @@ class RegistrationDraftController extends Controller
         $url = app(DraftPersonnelInvitations::class)->create($draftModel, (int) $request->validated('revision'));
 
         return response()->json(['invite_url' => $url, 'draft_id' => $draftModel->id, 'event_category_id' => $draftModel->event_category_id], 201);
+    }
+
+    public function decidePersonnelRequest(Request $request, string $slug, string $draft, int $coach): JsonResponse
+    {
+        $validated = $request->validate([
+            'action' => ['required', 'string', 'in:approve,reject'],
+        ]);
+
+        $event = Event::query()->where('slug', $slug)->where('status', 'published')->firstOrFail();
+        $community = $this->communityLookup->findForUser((int) Auth::id());
+        $draftModel = $this->draftService->authorizeDraft($draft, Auth::user(), $community, $event);
+        abort_if($draftModel->isSubmitted(), 409, 'Draft telah diserahkan.');
+
+        $approve = $validated['action'] === 'approve';
+        $result = app(TeamPersonnelProvider::class)->decideMembership((int) $draftModel->community_id, $coach, $approve);
+
+        $autoEnrolled = false;
+        if ($approve && $result['role_id'] > 0) {
+            $rule = collect($event->personnel_requirements ?? [])->first(fn (array $r): bool => (int) ($r['role_id'] ?? 0) === $result['role_id']);
+            if ($rule) {
+                $payload = $draftModel->payload ?? [];
+                $personnel = collect($payload['personnel'] ?? []);
+                $alreadySelected = $personnel->contains(fn (array $row): bool => (int) ($row['user_id'] ?? 0) === $result['user_id'] && (int) ($row['role_id'] ?? 0) === $result['role_id']);
+                $currentCount = $personnel->where('role_id', $result['role_id'])->count();
+                if (! $alreadySelected && $currentCount < (int) ($rule['max'] ?? 0)) {
+                    $personnel->push(['user_id' => $result['user_id'], 'role_id' => $result['role_id']]);
+                    $payload['personnel'] = $personnel->values()->all();
+                    $draftModel->update([
+                        'payload' => $payload,
+                        'revision' => (int) $draftModel->revision + 1,
+                    ]);
+                    $autoEnrolled = true;
+                }
+            }
+        }
+
+        return response()->json([
+            'message' => $approve
+                ? ($autoEnrolled ? 'Pengajuan disetujui dan langsung ditambahkan ke roster tim.' : 'Pengajuan disetujui. Silakan centang pada peran yang sesuai.')
+                : 'Pengajuan ditolak.',
+            'status' => $result['status'],
+            'auto_enrolled' => $autoEnrolled,
+            'revision' => (int) $draftModel->fresh()->revision,
+        ]);
     }
 
     public function storeAthleteInvitation(

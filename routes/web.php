@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\UserProfileController;
 use App\Http\Middleware\ProtectPublicAuth;
+use App\Modules\Event\Http\Controllers\EventPhotoboothController;
 use App\Modules\Event\Http\Controllers\Public\CommitteeInvitationController;
 use App\Modules\Event\Http\Controllers\Public\MyEventController;
 use App\Modules\Event\Http\Controllers\Public\MyTicketController;
@@ -62,6 +63,7 @@ Route::prefix('events')->name('events.')->group(function (): void {
     Route::get('{slug}/tournament', [PublicTournamentController::class, 'index'])->name('tournament');
     Route::get('{slug}/schedule', [PublicScheduleController::class, 'index'])->name('schedule');
     Route::get('{slug}/results', [PublicResultController::class, 'index'])->name('results');
+    Route::get('{slug}/photobooth', [EventPhotoboothController::class, 'show'])->name('photobooth');
     Route::get('{slug}/documents/{document}/download', [PublicEventController::class, 'downloadDocument'])->name('documents.download');
 
     // Penjualan Tiket Masuk Penonton
@@ -81,6 +83,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('user/profile/documents/{document}', [UserProfileController::class, 'download'])->whereNumber('document')->name('user-profile.documents.download');
     Route::get('my-events', [MyEventController::class, 'index'])->name('my-events.index');
     Route::post('my-events/{kind}/{id}/documents/{code}', [MyEventController::class, 'upload'])->whereIn('kind', ['draft', 'participant'])->middleware('throttle:20,1')->name('my-events.documents.store');
+    Route::post('my-events/draft/{id}/personnel-license/{roleId}', [MyEventController::class, 'uploadPersonnelLicense'])->whereNumber('roleId')->middleware('throttle:20,1')->name('my-events.personnel-license.upload');
     Route::get('my-tickets', [MyTicketController::class, 'index'])->name('my-tickets.index');
 
     // Verifikasi Email (PRD §Komunikasi email n8n)

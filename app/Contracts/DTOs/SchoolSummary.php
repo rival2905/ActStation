@@ -18,5 +18,6 @@ final readonly class SchoolSummary
         public bool $is_registered = false,
         public ?float $latitude = null,
         public ?float $longitude = null,
+        public ?string $city_name = null,
     ) {}
 }

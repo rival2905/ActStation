@@ -25,6 +25,7 @@ class TeamPersonnelRoster
                 'license_allowed' => in_array($roles->get($rule['role_id'])['code'] ?? '', ['coach', 'assistant_coach'], true),
             ]))->values()->all(),
             'people' => $this->provider->eligiblePeople($communityId),
+            'pending' => $this->provider->pendingRequests($communityId),
         ];
     }
 

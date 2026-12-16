@@ -4,23 +4,59 @@
 
 @push('styles')
 <style>
-.registration-workspace { --registration-gap: 1.25rem; }
+.registration-workspace { --registration-gap: 1rem; }
 .registration-workspace .card { box-shadow: none; border: 1px solid var(--falcon-border-color); }
-.registration-workspace .card-header { padding: 1rem 1.25rem; }
-.registration-workspace .accordion-button { align-items: flex-start; }
+.registration-workspace .card-header { padding: .875rem 1.25rem; }
+.registration-workspace .accordion-button { align-items: flex-start; padding: .85rem 1.15rem; }
 .registration-workspace .accordion-button .badge { white-space: normal; text-align: left; }
 .registration-workspace .team-header-name { overflow-wrap: anywhere; }
-.registration-workspace .form-label { font-weight: 600; }
+.registration-workspace .form-label { font-weight: 600; font-size: .833rem; margin-bottom: .35rem; }
 .registration-workspace .nav-wizard .nav-link { padding-inline: .25rem; }
 .registration-workspace .nav-wizard .nav-link:focus-visible { outline: 2px solid var(--falcon-primary); outline-offset: 2px; }
-.registration-workspace .registration-actions { position: sticky; bottom: 0; z-index: 1010; background: var(--falcon-body-bg); box-shadow: 0 -3px 12px rgba(0,0,0,.06); }
+.registration-workspace .registration-actions { position: sticky; bottom: 0; z-index: 1010; background: var(--falcon-card-bg, var(--falcon-body-bg)); border-top: 2px solid var(--falcon-border-color); box-shadow: 0 -4px 16px rgba(0,0,0,.07); }
 .registration-workspace #team-form-body-content { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 0 var(--registration-gap); }
 .registration-workspace #team-form-body-content > * { grid-column: 1 / -1; min-width: 0; }
-.registration-workspace #team-form-body-content > .registration-contact { grid-column: auto; }
+.registration-workspace #team-form-body-content > .registration-contact,
+.registration-workspace #team-form-body-content > .registration-half { grid-column: auto; }
 .registration-workspace .table th { white-space: nowrap; }
 .registration-workspace summary { cursor: pointer; }
+.registration-workspace .registration-kpi-card { transition: border-color .15s ease; }
+.registration-workspace .registration-section-block { padding: 1.15rem 1.25rem; }
+.registration-workspace .registration-guide-toggle summary { list-style: none; }
+.registration-workspace .registration-guide-toggle summary::-webkit-details-marker { display: none; }
+.registration-workspace .registration-guide-toggle[open] .guide-chevron { transform: rotate(180deg); }
+.registration-workspace .registration-guide-toggle .guide-chevron { transition: transform .2s ease; }
+@keyframes registration-spotlight-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(44, 123, 229, 0.75); }
+    70% { box-shadow: 0 0 0 12px rgba(44, 123, 229, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(44, 123, 229, 0); }
+}
+.registration-spotlight {
+    outline: 3px solid var(--falcon-warning, #f5803e) !important;
+    outline-offset: 3px;
+    animation: registration-spotlight-pulse 1.1s ease-out 3;
+    position: relative;
+    z-index: 20;
+}
+.registration-spotlight-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    margin-bottom: .5rem;
+    padding: .35rem .65rem;
+    border-radius: .375rem;
+    background: var(--falcon-warning, #f5803e);
+    color: #fff;
+    font-size: .78rem;
+    font-weight: 600;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .14);
+}
+@media (prefers-reduced-motion: reduce) {
+    .registration-spotlight { animation: none; }
+}
 @media (max-width: 575.98px) {
     .registration-workspace .card-body, .registration-workspace .card-header { padding: .875rem; }
+    .registration-workspace .registration-section-block { padding: .875rem; }
     .registration-workspace #team-form-body-content { grid-template-columns: minmax(0,1fr); }
     .registration-workspace .registration-actions .card-body { padding: .625rem .75rem; gap: .5rem !important; flex-wrap: nowrap !important; }
     .registration-workspace .registration-actions .registration-save-note { display: none; }
@@ -41,14 +77,6 @@
 @php
     $hasInstitutionQuestions = \App\Modules\Event\Models\EventQuestion::where('event_id', $event->id)->where('target', 'institution')->exists();
     $canManageInstitutionQuestions = $hasInstitutionQuestions && app(\App\Contracts\CommunityLookup::class)->canManage((int) auth()->id(), (int) $community->id);
-@endphp
-<div class="d-flex gap-2 flex-wrap mb-3">
-    <a class="btn btn-sm btn-falcon-default" href="{{ route('events.activities.index',$event->slug) }}">Kegiatan Pendamping</a>
-    @if($canManageInstitutionQuestions)
-        <a class="btn btn-sm btn-falcon-default" href="{{ route('panel.event-questions.edit',[$event,'institution',$community->id]) }}">Pertanyaan Instansi (sekali per event)</a>
-    @endif
-</div>
-@php
     $activeRegistrations = $registrations->filter(fn ($r) => in_array($r->status, ['registered', 'revision_needed', 'verified', 'confirmed', 'waiting_list'], true)
         || ($r->status === 'pending_payment' && ($r->payment_deadline_at === null || $r->payment_deadline_at->isFuture())));
     $requestedDraftId = (string) old('draft_id', request('draft_id', ''));
@@ -73,15 +101,36 @@
     $activeTeamNumber = $activeDraftId ? $draftNumbers->get($activeDraftId, 1) : ($draftCount + 1);
 @endphp
 <div class="card mb-3 border-primary-subtle">
-    <div class="card-body">
-        <div class="d-flex align-items-start gap-2">
-            <a href="{{ route('panel.community-events.index') }}" class="btn btn-sm btn-falcon-default me-2" aria-label="Kembali ke daftar turnamen">
-                <span class="fas fa-arrow-left"></span>
-            </a>
-            <div>
-                <div class="text-primary fs-11 fw-semi-bold text-uppercase mb-1">Pendaftaran Tim</div>
-                <h1 class="fs-7 mb-2 text-break">{{ $event->title }}</h1>
-                <small class="text-muted">Mewakili: <strong>{{ $community->name }}</strong></small>
+    <div class="card-body py-3">
+        <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
+            <div class="d-flex align-items-start gap-2 min-w-0">
+                <a href="{{ route('panel.community-events.index') }}" class="btn btn-sm btn-falcon-default flex-shrink-0 mt-1" aria-label="Kembali ke daftar turnamen">
+                    <span class="fas fa-arrow-left"></span>
+                </a>
+                <div class="min-w-0">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <span class="text-primary fs-11 fw-semi-bold text-uppercase">Pendaftaran Tim</span>
+                        @if(auth()->check() && auth()->user()->hasVerifiedEmail())
+                            <span class="badge badge-subtle-success fs-11" title="Email terverifikasi ({{ auth()->user()->email }})">
+                                <span class="fas fa-check-circle me-1"></span>Email terverifikasi
+                            </span>
+                        @endif
+                    </div>
+                    <h1 class="fs-7 mb-1 text-break">{{ $event->title }}</h1>
+                    <div class="text-muted fs-10">
+                        Mewakili: <strong class="text-900">{{ $community->name }}</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+                <a class="btn btn-sm btn-falcon-default" href="{{ route('events.activities.index',$event->slug) }}">
+                    <span class="fas fa-calendar-plus me-1"></span>Kegiatan Pendamping
+                </a>
+                @if($canManageInstitutionQuestions)
+                    <a class="btn btn-sm btn-falcon-default" href="{{ route('panel.event-questions.edit',[$event,'institution',$community->id]) }}">
+                        <span class="fas fa-clipboard-list me-1"></span>Pertanyaan Instansi
+                    </a>
+                @endif
             </div>
         </div>
     </div>
@@ -115,46 +164,33 @@
 </div>
 @endif
 
-@if(auth()->check())
-    @if(auth()->user()->hasVerifiedEmail())
-        <div class="alert alert-subtle-success d-flex align-items-center justify-content-between mb-3 py-2 px-3" role="alert">
-            <div class="d-flex align-items-center">
-                <span class="fas fa-check-circle text-success me-2 fs-9"></span>
-                <div class="fs-10">
-                    <strong class="text-success me-1">Email terverifikasi</strong>
-                    <span class="text-600">({{ auth()->user()->email }})</span>
-                </div>
-            </div>
-            <span class="badge badge-subtle-success fs-11">Terverifikasi</span>
-        </div>
-    @else
-        <div class="card mb-3 border border-warning-subtle bg-body-tertiary">
-            <div class="card-body p-3">
-                <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
-                    <div class="d-flex align-items-start">
-                        <span class="fas fa-exclamation-triangle text-warning me-2 fs-9 mt-1"></span>
-                        <div>
-                            <div class="fw-semibold text-900 fs-10">Status Email Akun: Belum Terverifikasi ({{ auth()->user()->email }})</div>
-                            <div class="text-600 fs-11 mt-1">
-                                Verifikasi email disarankan untuk menerima update dan tiket turnamen. Akses pendaftaran tetap terbuka dan tidak memblokir pendaftaran tim ini.
-                            </div>
+@if(auth()->check() && ! auth()->user()->hasVerifiedEmail())
+    <div class="card mb-3 border border-warning-subtle bg-body-tertiary">
+        <div class="card-body py-2 px-3">
+            <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
+                <div class="d-flex align-items-start">
+                    <span class="fas fa-exclamation-triangle text-warning me-2 fs-9 mt-1"></span>
+                    <div>
+                        <div class="fw-semibold text-900 fs-10">Status Email Akun: Belum Terverifikasi ({{ auth()->user()->email }})</div>
+                        <div class="text-600 fs-11">
+                            Verifikasi email disarankan untuk menerima update dan tiket turnamen. Akses pendaftaran tetap terbuka dan tidak memblokir pendaftaran tim ini.
                         </div>
                     </div>
-                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                        <form method="POST" action="{{ route('verification.send') }}" class="m-0 d-inline">
-                            @csrf
-                            <button type="submit" class="btn btn-sm btn-outline-warning">
-                                <span class="fas fa-paper-plane me-1"></span> Kirim Ulang Verifikasi
-                            </button>
-                        </form>
-                        <a href="{{ route('verification.notice') }}" class="btn btn-sm btn-link text-decoration-none">
-                            <span class="fas fa-info-circle me-1"></span> Detail Verifikasi
-                        </a>
-                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                    <form method="POST" action="{{ route('verification.send') }}" class="m-0 d-inline">
+                        @csrf
+                        <button type="submit" class="btn btn-sm btn-outline-warning">
+                            <span class="fas fa-paper-plane me-1"></span> Kirim Ulang Verifikasi
+                        </button>
+                    </form>
+                    <a href="{{ route('verification.notice') }}" class="btn btn-sm btn-link text-decoration-none">
+                        <span class="fas fa-info-circle me-1"></span> Detail
+                    </a>
                 </div>
             </div>
         </div>
-    @endif
+    </div>
 @endif
 
 @if($errors->any())
@@ -190,9 +226,13 @@
     <input type="hidden" name="registration_source" value="{{ $community->subtype === 'club' ? 'club' : 'community' }}">
     <input type="hidden" name="community_subtype" value="{{ $community->subtype }}">
 
-    <div class="card mb-3">
-        <div class="card-header bg-body-tertiary d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <div><small class="text-muted">Sedang mengisi tim</small><h6 class="mb-0" data-registration-active-team>{{ $activeTeamName }}</h6><span class="badge badge-subtle-primary" data-registration-active-category>{{ $activeCategoryName }}</span></div>
+    <nav class="card mb-3" aria-label="Tahap pendaftaran tim">
+        <div class="card-header bg-body-tertiary py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
+            <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
+                <span class="text-muted fs-11 text-uppercase fw-semi-bold">Tim Aktif:</span>
+                <h6 class="mb-0 fs-10 fw-bold text-900" data-registration-active-team>{{ $activeTeamName }}</h6>
+                <span class="badge badge-subtle-primary fs-11" data-registration-active-category>{{ $activeCategoryName }}</span>
+            </div>
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <div id="draft-status-indicator" class="d-flex flex-wrap align-items-center gap-2 fs-11">
                     <span class="spinner-border spinner-border-sm text-primary d-none" id="draft-spinner" role="status"></span>
@@ -203,26 +243,26 @@
                         <span class="fas fa-sync-alt me-1"></span>Muat Ulang
                     </button>
                 </div>
-                <a class="btn btn-sm btn-outline-primary" data-registration-add-team data-registration-team-switch href="{{ route('panel.community-events.create', ['slug' => $event->slug, 'new_team' => 1]) }}">Tambah Tim Lain</a>
+                <a class="btn btn-xs btn-outline-primary" data-registration-add-team data-registration-team-switch href="{{ route('panel.community-events.create', ['slug' => $event->slug, 'new_team' => 1]) }}">
+                    <span class="fas fa-plus me-1"></span>Tambah Tim Lain
+                </a>
             </div>
         </div>
-        <div class="card-body py-2">
-            <p class="fs-10 mb-2" data-registration-team-capacity-note>Isi dan kirim satu tim setiap kali. Tim lain tetap draft; pembayaran tiap tim terpisah.</p>
-
-        </div>
-    </div>
-    <div id="registration-final-errors" class="alert alert-danger" role="alert" aria-live="assertive" hidden></div>
-    <div id="registration-wizard-errors" class="alert alert-danger" role="alert" aria-live="assertive" hidden></div>
-    <nav class="card mb-3" aria-label="Tahap pendaftaran tim">
-        <div class="card-header bg-body-tertiary pt-3 pb-2">
-            <ul class="nav nav-wizard justify-content-between">
+        <div class="card-body pt-3 pb-2">
+            <ul class="nav nav-wizard justify-content-between mb-2">
                 @foreach([['category', 'Kategori & Informasi Tim', 'users'], ['roster', 'Roster & Dokumen', 'file-alt'], ['additional', 'Informasi Tambahan', 'list-alt'], ['review', 'Tinjau, Kirim & Pemeriksaan', 'clipboard-check']] as [$step, $label, $icon])
                     <li class="nav-item flex-fill text-center" @if($step === 'additional') hidden @endif><button type="button" id="registration-tab-{{ $step }}" class="nav-link w-100 border-0 bg-transparent fw-semi-bold {{ $step === 'category' ? 'active' : '' }}" data-registration-step-target="{{ $step }}" aria-controls="registration-pane-{{ $step }}" aria-current="{{ $step === 'category' ? 'step' : 'false' }}"><span class="nav-item-circle-parent"><span class="nav-item-circle"><span class="fas fa-{{ $icon }}" aria-hidden="true"></span></span></span><span class="d-block mt-1 fs-11" @if($step === 'category') data-registration-identity-label @endif>{{ $loop->iteration }}. {{ $step === 'category' && $activeDraft ? 'Informasi Tim Tersimpan' : $label }}</span></button></li>
                 @endforeach
             </ul>
+            <div class="progress mb-1" style="height: 5px;"><div class="progress-bar" data-registration-progress role="progressbar" aria-label="Tahap pengisian, bukan hasil pemeriksaan" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1" style="width: 33.33%"></div></div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <small class="text-muted fs-11" data-registration-step-status aria-live="polite">Langkah 1 dari 3</small>
+                <small class="text-muted fs-11" data-registration-team-capacity-note>Isi dan kirim satu tim setiap kali. Tim lain tetap draft; pembayaran tiap tim terpisah.</small>
+            </div>
         </div>
-        <div class="card-body py-2"><div class="progress" style="height: 5px;"><div class="progress-bar" data-registration-progress role="progressbar" aria-label="Tahap pengisian, bukan hasil pemeriksaan" aria-valuemin="1" aria-valuemax="3" aria-valuenow="1" style="width: 33.33%"></div></div><small class="text-muted" data-registration-step-status aria-live="polite">Langkah 1 dari 3</small></div>
     </nav>
+    <div id="registration-final-errors" class="alert alert-danger" role="alert" aria-live="assertive" hidden></div>
+    <div id="registration-wizard-errors" class="alert alert-danger" role="alert" aria-live="assertive" hidden></div>
 
     <div class="row g-3">
         <!-- Kolom Kiri: Informasi Tim & Kategori -->
@@ -232,220 +272,6 @@
                     <div><h6 class="mb-1" data-registration-identity-label>1. {{ $activeDraft ? 'Informasi Tim Tersimpan' : 'Kategori & Informasi Tim' }}</h6><p class="fs-10 text-muted mb-0" data-registration-identity-hint>{{ $activeDraft ? 'Anda melengkapi tim yang sudah tersimpan, bukan membuat draf tim baru. Simpan hanya jika informasi tim diubah.' : 'Pilih kategori, isi identitas, lalu simpan sebelum menambah atlet.' }}</p></div>
                 </div>
                 <div class="card-body">
-                    <details class="mb-3" open>
-                        <summary class="fw-semi-bold mb-3">Ringkasan pendaftaran: {{ $registrationDrafts->count() }} draft, {{ $registrations->count() }} terkirim</summary>
-{{-- Top Summary: Kuota Kategori, Pendaftaran Diserahkan & Draft Pendaftaran Aktif --}}
-<div class="row g-3 mb-3">
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <div class="d-flex align-items-center">
-                    <div class="avatar avatar-xl me-3 bg-subtle-success rounded d-flex align-items-center justify-content-center">
-                        <span class="fas fa-clipboard-check text-success fs-8"></span>
-                    </div>
-                    <div>
-                        <h6 class="text-700 mb-0 fs-11">Tim Terkirim</h6>
-                        <h4 class="fw-bold mb-0 text-900">{{ $registrations->count() }}</h4>
-                        <small class="text-muted fs-11">Menunggu atau selesai diperiksa</small>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <div class="d-flex align-items-center">
-                    <div class="avatar avatar-xl me-3 bg-subtle-primary rounded d-flex align-items-center justify-content-center">
-                        <span class="fas fa-file-alt text-primary fs-8"></span>
-                    </div>
-                    <div>
-                        <h6 class="text-700 mb-0 fs-11">Draft Pendaftaran</h6>
-                        <h4 class="fw-bold mb-0 text-900">{{ $registrationDrafts->count() }}</h4>
-                        <small class="text-muted fs-11">Tersimpan dan dapat dilanjutkan</small>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card h-100">
-            <div class="card-body">
-                <div class="d-flex align-items-center">
-                    <div class="avatar avatar-xl me-3 bg-subtle-info rounded d-flex align-items-center justify-content-center">
-                        <span class="fas fa-layer-group text-info fs-8"></span>
-                    </div>
-                    <div>
-                        <h6 class="text-700 mb-0 fs-11">Batas Tim per Kategori</h6>
-                        <div class="d-flex flex-wrap gap-1 mt-1">
-                            @foreach($event->categories as $c)
-                                @php
-                                    $cRegCount = $activeRegistrations->where('event_category_id', $c->id)->count();
-                                    $cDraftCount = $registrationDrafts->where('event_category_id', $c->id)->whereNull('participant_id')->count();
-                                    $cTotalTaken = $cRegCount + $cDraftCount;
-                                    $cMax = (int) ($maxTeamsPerEntity[$c->id] ?? 1);
-                                    $isFull = $cTotalTaken >= $cMax;
-                                @endphp
-                                <span class="badge {{ $isFull ? 'badge-subtle-danger' : 'badge-subtle-secondary' }} fs-11" title="{{ $c->name }}">
-                                    {{ $c->name }}: {{ $cTotalTaken }}/{{ $cMax }}
-                                </span>
-                            @endforeach
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-@if($registrations->isNotEmpty())
-<div class="card mb-3">
-    <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center py-2">
-        <h6 class="mb-0 fs-10"><span class="fas fa-users me-1 text-success"></span>Pendaftaran Tim Komunitas yang Telah Diserahkan</h6>
-        <span class="badge badge-subtle-success fs-11">{{ $registrations->count() }} Tim Terdaftar</span>
-    </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-sm table-hover align-middle mb-0 fs-10">
-                <thead class="bg-200">
-                    <tr>
-                        <th>Nama Tim</th>
-                        <th>Kategori</th>
-                        <th>Status Pendaftaran</th>
-                        <th>Status Pembayaran</th>
-                        <th>Tagihan</th>
-                        <th class="text-end">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($registrations as $reg)
-                        @php
-                            $invoice = $reg->current_invoice;
-                            $invStatus = $invoice ? $invoice->status : 'unbilled';
-                        @endphp
-                        <tr>
-                            <td class="fw-semi-bold">{{ $reg->team_name }}</td>
-                            <td>{{ $reg->category?->name ?? '-' }}</td>
-                            <td>
-                                @php
-                                    $regBadgeClass = match($reg->status) {
-                                        'confirmed' => 'success',
-                                        'pending_payment' => 'warning',
-                                        'waiting_list' => 'info',
-                                        'revision_needed' => 'danger',
-                                        'cancelled' => 'secondary',
-                                        default => 'primary',
-                                    };
-                                @endphp
-                                @php
-                                    $regStatusLabel = match($reg->status) {
-                                        'registered' => 'Menunggu Pemeriksaan',
-                                        'verified' => 'Lolos Pemeriksaan',
-                                        'revision_needed' => 'Perlu Perbaikan',
-                                        'waiting_list' => 'Menunggu Slot Tersedia',
-                                        'pending_payment' => 'Menunggu Pembayaran',
-                                        'confirmed' => 'Peserta Dikonfirmasi',
-                                        default => ucfirst(str_replace('_', ' ', $reg->status ?? 'registered')),
-                                    };
-                                @endphp
-                                <span class="badge badge-subtle-{{ $regBadgeClass }}">{{ $regStatusLabel }}</span>
-                                @php
-                                    $regFlow = $reg->category?->registration_flow ?? 'screening_first';
-                                    $regProgress = match (true) {
-                                        $reg->status === 'waiting_list' => 'Menunggu Slot Tersedia',
-                                        in_array($regFlow, ['payment_first', 'by_invitation'], true) && $reg->status === 'pending_payment' => 'Pembayaran',
-                                        $reg->status === 'confirmed' => 'Peserta Dikonfirmasi',
-                                        $reg->status === 'verified' => 'Pemeriksaan selesai',
-                                        default => 'Pemeriksaan',
-                                    };
-                                @endphp
-                                <small class="d-block text-muted" data-registration-progress-flow="{{ $regFlow }}">Progres: {{ $regProgress }}</small>
-                            </td>
-                            <td>
-                                @php
-                                    $payBadgeClass = match($invStatus) {
-                                        'paid' => 'success',
-                                        'pending' => 'warning',
-                                        'expired' => 'danger',
-                                        'failed' => 'danger',
-                                        default => 'secondary',
-                                    };
-                                @endphp
-                                <span class="badge badge-subtle-{{ $payBadgeClass }}">
-                                    {{ ucfirst(str_replace('_', ' ', $invStatus)) }}
-                                </span>
-                            </td>
-                            <td>
-                                @if($invoice && (float)$invoice->amount > 0)
-                                    Rp {{ number_format((float) $invoice->amount, 0, ',', '.') }}
-                                @else
-                                    <span class="text-muted">-</span>
-                                @endif
-                            </td>
-                            <td class="text-end">
-                                <a href="{{ route('panel.community-events.roster', $reg->id) }}" class="btn btn-xs btn-outline-primary me-1">
-                                    <span class="fas fa-users me-1"></span>Roster
-                                </a>
-                                @if($invStatus !== 'paid' && $invoice)
-                                    <a href="{{ route('panel.community-events.checkout', $reg->id) }}" class="btn btn-xs btn-outline-success">
-                                        <span class="fas fa-credit-card me-1"></span>Bayar
-                                    </a>
-                                @endif
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
-@endif
-
-@if($registrationDrafts->isNotEmpty())
-<div class="card mb-3 border border-primary-subtle">
-    <div class="card-header bg-subtle-primary d-flex justify-content-between align-items-center py-2">
-        <h6 class="mb-0 fs-10 text-primary"><span class="fas fa-save me-1"></span>Draft Pendaftaran Tersimpan</h6>
-        <span class="badge badge-subtle-primary fs-11">{{ $registrationDrafts->count() }} Draft Aktif</span>
-    </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-sm table-hover align-middle mb-0 fs-10">
-                <thead class="bg-200">
-                    <tr>
-                        <th>Status</th>
-                        <th>Nama Tim</th>
-                        <th>Kategori</th>
-                        <th>Revisi</th>
-                        <th>Kadaluarsa</th>
-                        <th class="text-end">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($registrationDrafts as $draft)
-                        <tr>
-                            <td><span class="badge badge-subtle-secondary">Draft</span></td>
-                            <td class="fw-semi-bold">{{ $draft->payload['team_name'] ?? 'Tanpa Nama Tim' }}</td>
-                            <td>{{ $draft->category?->name ?? 'Belum Dipilih' }}</td>
-                            <td><span class="badge badge-subtle-secondary">Rev #{{ $draft->revision }}</span></td>
-                            <td><span class="text-muted">{{ $draft->expires_at?->diffForHumans() ?? '-' }}</span></td>
-                            <td class="text-end">
-                                <a href="{{ route('panel.community-events.create', ['slug' => $event->slug, 'draft_id' => $draft->id]) }}" class="btn btn-xs btn-primary me-1" data-registration-team-switch>
-                                    <span class="fas fa-edit me-1"></span>Lanjutkan
-                                </a>
-                                <button type="button" class="btn btn-xs btn-outline-danger" onclick="deleteDraft('{{ $draft->id }}')">
-                                    <span class="fas fa-trash-alt"></span>
-                                </button>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
-@endif
-
-                    </details>
                     @php
                         $commSubtype = $community->subtype;
                         $commInstType = $community->institution_type;
@@ -576,19 +402,19 @@
                                         <input type="tel" inputmode="tel" autocomplete="tel" class="form-control" id="contact_phone" name="contact_phone" maxlength="20" value="{{ old('contact_phone', $activeDraft ? ($activeDraft->payload['contact_phone'] ?? Auth::user()?->phone_number) : Auth::user()?->phone_number) }}" required placeholder="08xxxxxxxxxx">
                                     </div>
 
-                                    <div class="mb-3">
+                                    <div class="mb-3 registration-half">
                                         <label class="form-label" for="notes">Catatan Khusus (Opsional)</label>
                                         <textarea class="form-control" id="notes" name="notes" rows="2" placeholder="Catatan untuk panitia...">{{ old('notes', $activeDraft ? ($activeDraft->payload['notes'] ?? '') : '') }}</textarea>
                                     </div>
 
-                                    <details class="border rounded p-3 bg-100">
+                                    <details class="border rounded p-3 bg-100 mb-3 registration-half align-self-start">
                                         <summary class="fs-10 fw-bold">Biaya & ketentuan kategori</summary>
-                                        <div class="d-flex flex-column gap-1">
+                                        <div class="d-flex flex-column gap-1 mt-2">
                                             @foreach($event->categories as $category)
                                                 <div class="mb-1">
-                                                    <div class="d-flex justify-content-between">
-                                                        <span class="text-muted">{{ $category->name }}</span>
-                                                        <span class="fw-bolder text-primary">{{ $category->registrationPriceLabel() }}</span>
+                                                    <div class="d-flex justify-content-between gap-2">
+                                                        <span class="text-muted fs-10">{{ $category->name }}</span>
+                                                        <span class="fw-bolder text-primary fs-10 text-nowrap">{{ $category->registrationPriceLabel() }}</span>
                                                     </div>
                                                     @if($category->document_instructions)
                                                         <small class="text-muted d-block fs-11"><span class="fas fa-clipboard-check text-info me-1"></span>Pemeriksaan: {{ $category->document_instructions }}</small>
@@ -598,17 +424,19 @@
                                         </div>
                                     </details>
 
-                                    <div class="mt-3 pt-3 border-top">
+                                    <div class="mt-2 pt-3 border-top">
                                         <div id="save-team-feedback" class="mb-2" style="display: none;"></div>
-                                        <div class="d-flex flex-wrap align-items-center gap-2">
-                                            <button type="button" class="btn btn-primary" data-registration-save-team @if($activeDraft && ! $errors->any()) hidden @endif>
-                                                <span class="fas fa-save me-1"></span>{{ $activeDraft ? 'Simpan Perubahan Tim' : 'Simpan & Daftarkan Tim' }}
-                                            </button>
+                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                                <button type="button" class="btn btn-primary" data-registration-save-team @if($activeDraft && ! $errors->any()) hidden @endif>
+                                                    <span class="fas fa-save me-1"></span>{{ $activeDraft ? 'Simpan Perubahan Tim' : 'Simpan & Daftarkan Tim' }}
+                                                </button>
+                                                <small class="text-muted fs-11" data-registration-save-helper>{{ $activeDraft ? 'Tim ini sudah tersimpan. Tombol simpan muncul jika informasi tim diubah; tidak membuat tim tambahan.' : 'Menyimpan draft pendaftaran tim, bukan pendaftaran final peserta.' }}</small>
+                                            </div>
                                             <button type="button" class="btn btn-sm btn-outline-danger" id="btn-delete-active-team" onclick="deleteDraft(window.registrationDraftManager?.draftId)" style="display: {{ $activeDraft ? 'inline-block' : 'none' }};">
                                                 <span class="fas fa-trash-alt me-1"></span>Hapus Tim
                                             </button>
                                         </div>
-                                        <small class="text-muted fs-11 mt-1 d-block" data-registration-save-helper>{{ $activeDraft ? 'Tim ini sudah tersimpan. Tombol simpan muncul jika informasi tim diubah; tidak membuat tim tambahan.' : 'Menyimpan draft pendaftaran tim, bukan pendaftaran final peserta.' }}</small>
                                     </div>
                                     </div>
                                 </div>
@@ -645,6 +473,216 @@
                             </div>
                         @endforeach
                     </div>
+
+                    <details class="mb-3" open>
+                        <summary class="fw-semi-bold fs-10 text-700 mb-3 pt-2 border-top">Ringkasan pendaftaran: {{ $registrationDrafts->count() }} draft, {{ $registrations->count() }} terkirim</summary>
+                        {{-- Ringkasan Kuota Kategori, Pendaftaran Diserahkan & Draft Pendaftaran Aktif --}}
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-4">
+                                <div class="card h-100 registration-kpi-card">
+                                    <div class="card-body py-2 px-3">
+                                        <div class="d-flex align-items-center">
+                                            <div class="avatar avatar-l me-2 bg-subtle-success rounded d-flex align-items-center justify-content-center flex-shrink-0">
+                                                <span class="fas fa-clipboard-check text-success fs-9"></span>
+                                            </div>
+                                            <div>
+                                                <div class="text-700 fs-11 fw-semi-bold">Tim Terkirim</div>
+                                                <div class="d-flex align-items-baseline gap-2">
+                                                    <span class="fs-7 fw-bold text-900">{{ $registrations->count() }}</span>
+                                                    <small class="text-muted fs-11">Menunggu / selesai diperiksa</small>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="card h-100 registration-kpi-card">
+                                    <div class="card-body py-2 px-3">
+                                        <div class="d-flex align-items-center">
+                                            <div class="avatar avatar-l me-2 bg-subtle-primary rounded d-flex align-items-center justify-content-center flex-shrink-0">
+                                                <span class="fas fa-file-alt text-primary fs-9"></span>
+                                            </div>
+                                            <div>
+                                                <div class="text-700 fs-11 fw-semi-bold">Draft Pendaftaran</div>
+                                                <div class="d-flex align-items-baseline gap-2">
+                                                    <span class="fs-7 fw-bold text-900">{{ $registrationDrafts->count() }}</span>
+                                                    <small class="text-muted fs-11">Tersimpan &amp; dapat dilanjutkan</small>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="card h-100 registration-kpi-card">
+                                    <div class="card-body py-2 px-3">
+                                        <div class="d-flex align-items-start">
+                                            <div class="avatar avatar-l me-2 bg-subtle-info rounded d-flex align-items-center justify-content-center flex-shrink-0">
+                                                <span class="fas fa-layer-group text-info fs-9"></span>
+                                            </div>
+                                            <div class="min-w-0">
+                                                <div class="text-700 fs-11 fw-semi-bold">Batas Tim per Kategori</div>
+                                                <div class="d-flex flex-wrap gap-1 mt-1">
+                                                    @foreach($event->categories as $c)
+                                                        @php
+                                                            $cRegCount = $activeRegistrations->where('event_category_id', $c->id)->count();
+                                                            $cDraftCount = $registrationDrafts->where('event_category_id', $c->id)->whereNull('participant_id')->count();
+                                                            $cTotalTaken = $cRegCount + $cDraftCount;
+                                                            $cMax = (int) ($maxTeamsPerEntity[$c->id] ?? 1);
+                                                            $isFull = $cTotalTaken >= $cMax;
+                                                        @endphp
+                                                        <span class="badge {{ $isFull ? 'badge-subtle-danger' : 'badge-subtle-secondary' }} fs-11" title="{{ $c->name }}">
+                                                            {{ $c->name }}: {{ $cTotalTaken }}/{{ $cMax }}
+                                                        </span>
+                                                    @endforeach
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        @if($registrations->isNotEmpty())
+                        <div class="card mb-3">
+                            <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center py-2">
+                                <h6 class="mb-0 fs-10"><span class="fas fa-users me-1 text-success"></span>Pendaftaran Tim Komunitas yang Telah Diserahkan</h6>
+                                <span class="badge badge-subtle-success fs-11">{{ $registrations->count() }} Tim Terdaftar</span>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-hover align-middle mb-0 fs-10">
+                                        <thead class="bg-200">
+                                            <tr>
+                                                <th>Nama Tim</th>
+                                                <th>Kategori</th>
+                                                <th>Status Pendaftaran</th>
+                                                <th>Status Pembayaran</th>
+                                                <th>Tagihan</th>
+                                                <th class="text-end">Aksi</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach($registrations as $reg)
+                                                @php
+                                                    $invoice = $reg->current_invoice;
+                                                    $invStatus = $invoice ? $invoice->status : 'unbilled';
+                                                    $regBadgeClass = match($reg->status) {
+                                                        'confirmed' => 'success',
+                                                        'pending_payment' => 'warning',
+                                                        'waiting_list' => 'info',
+                                                        'revision_needed' => 'danger',
+                                                        'cancelled' => 'secondary',
+                                                        default => 'primary',
+                                                    };
+                                                    $regStatusLabel = match($reg->status) {
+                                                        'registered' => 'Menunggu Pemeriksaan',
+                                                        'verified' => 'Lolos Pemeriksaan',
+                                                        'revision_needed' => 'Perlu Perbaikan',
+                                                        'waiting_list' => 'Menunggu Slot Tersedia',
+                                                        'pending_payment' => 'Menunggu Pembayaran',
+                                                        'confirmed' => 'Peserta Dikonfirmasi',
+                                                        default => ucfirst(str_replace('_', ' ', $reg->status ?? 'registered')),
+                                                    };
+                                                    $regFlow = $reg->category?->registration_flow ?? 'screening_first';
+                                                    $regProgress = match (true) {
+                                                        $reg->status === 'waiting_list' => 'Menunggu Slot Tersedia',
+                                                        in_array($regFlow, ['payment_first', 'by_invitation'], true) && $reg->status === 'pending_payment' => 'Pembayaran',
+                                                        $reg->status === 'confirmed' => 'Peserta Dikonfirmasi',
+                                                        $reg->status === 'verified' => 'Pemeriksaan selesai',
+                                                        default => 'Pemeriksaan',
+                                                    };
+                                                    $payBadgeClass = match($invStatus) {
+                                                        'paid' => 'success',
+                                                        'pending' => 'warning',
+                                                        'expired' => 'danger',
+                                                        'failed' => 'danger',
+                                                        default => 'secondary',
+                                                    };
+                                                @endphp
+                                                <tr>
+                                                    <td class="fw-semi-bold">{{ $reg->team_name }}</td>
+                                                    <td>{{ $reg->category?->name ?? '-' }}</td>
+                                                    <td>
+                                                        <span class="badge badge-subtle-{{ $regBadgeClass }}">{{ $regStatusLabel }}</span>
+                                                        <small class="d-block text-muted" data-registration-progress-flow="{{ $regFlow }}">Progres: {{ $regProgress }}</small>
+                                                    </td>
+                                                    <td>
+                                                        <span class="badge badge-subtle-{{ $payBadgeClass }}">
+                                                            {{ ucfirst(str_replace('_', ' ', $invStatus)) }}
+                                                        </span>
+                                                    </td>
+                                                    <td>
+                                                        @if($invoice && (float)$invoice->amount > 0)
+                                                            Rp {{ number_format((float) $invoice->amount, 0, ',', '.') }}
+                                                        @else
+                                                            <span class="text-muted">-</span>
+                                                        @endif
+                                                    </td>
+                                                    <td class="text-end">
+                                                        <a href="{{ route('panel.community-events.roster', $reg->id) }}" class="btn btn-xs btn-outline-primary me-1">
+                                                            <span class="fas fa-users me-1"></span>Roster
+                                                        </a>
+                                                        @if($invStatus !== 'paid' && $invoice)
+                                                            <a href="{{ route('panel.community-events.checkout', $reg->id) }}" class="btn btn-xs btn-outline-success">
+                                                                <span class="fas fa-credit-card me-1"></span>Bayar
+                                                            </a>
+                                                        @endif
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                        @endif
+
+                        @if($registrationDrafts->isNotEmpty())
+                        <div class="card mb-0 border border-primary-subtle">
+                            <div class="card-header bg-subtle-primary d-flex justify-content-between align-items-center py-2">
+                                <h6 class="mb-0 fs-10 text-primary"><span class="fas fa-save me-1"></span>Draft Pendaftaran Tersimpan</h6>
+                                <span class="badge badge-subtle-primary fs-11">{{ $registrationDrafts->count() }} Draft Aktif</span>
+                            </div>
+                            <div class="card-body p-0">
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-hover align-middle mb-0 fs-10">
+                                        <thead class="bg-200">
+                                            <tr>
+                                                <th>Status</th>
+                                                <th>Nama Tim</th>
+                                                <th>Kategori</th>
+                                                <th>Revisi</th>
+                                                <th>Kadaluarsa</th>
+                                                <th class="text-end">Aksi</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach($registrationDrafts as $draft)
+                                                <tr>
+                                                    <td><span class="badge badge-subtle-secondary">Draft</span></td>
+                                                    <td class="fw-semi-bold">{{ $draft->payload['team_name'] ?? 'Tanpa Nama Tim' }}</td>
+                                                    <td>{{ $draft->category?->name ?? 'Belum Dipilih' }}</td>
+                                                    <td><span class="badge badge-subtle-secondary">Rev #{{ $draft->revision }}</span></td>
+                                                    <td><span class="text-muted">{{ $draft->expires_at?->diffForHumans() ?? '-' }}</span></td>
+                                                    <td class="text-end">
+                                                        <a href="{{ route('panel.community-events.create', ['slug' => $event->slug, 'draft_id' => $draft->id]) }}" class="btn btn-xs btn-primary me-1" data-registration-team-switch>
+                                                            <span class="fas fa-edit me-1"></span>Lanjutkan
+                                                        </a>
+                                                        <button type="button" class="btn btn-xs btn-outline-danger" onclick="deleteDraft('{{ $draft->id }}')">
+                                                            <span class="fas fa-trash-alt"></span>
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                        @endif
+                    </details>
                 </div>
             </div>
         </div>
@@ -680,54 +718,101 @@
                             <div id="collapse-roster-active-team" class="accordion-collapse collapse show" data-bs-parent="#registration-roster-teams-accordion" aria-labelledby="heading-roster-active-team">
                                 <div class="accordion-body p-0" id="roster-draft-body-active">
                                     <div id="roster-form-body-content">
-                    <div class="p-3 border-bottom">
-                    <h6 class="mb-2">Dokumen Tim & Legalitas</h6><p class="text-muted fs-10 mb-3">Unggah berkas tim di sini. Dokumen pribadi tetap pada masing-masing atlet.</p>
-                    {{-- Dokumen Tim (Unified team_documents[code] UI) --}}
-                    <div id="team_documents_wrapper" class="mb-3" style="display: none;">
-                        <h6 class="fs-10 fw-bold mb-2 text-primary">
-                            <span class="fas fa-file-upload me-1"></span>Dokumen Wajib Tim:
-                        </h6>
-                        @foreach($documentTypes->where('scope', 'team') as $tDoc)
-                            @continue(! $tDoc->appliesToEntity($actualSubtype))
-                            <div class="mb-2 team-doc-group" id="team_doc_group_{{ $tDoc->code }}" style="display: none;">
-                                <label class="form-label fs-10 fw-bold" for="team_doc_{{ $tDoc->code }}">
-                                    {{ $tDoc->name }} <span class="text-danger">*</span>
-                                </label>
-                                <input class="form-control form-control-sm team-doc-input" type="file" id="team_doc_{{ $tDoc->code }}" name="team_documents[{{ $tDoc->code }}]" accept="image/*,.pdf" required disabled>
-                                <small class="text-muted fs-11 d-block">{{ $tDoc->description ?? 'Dokumen tim yang wajib diunggah PIC untuk mewakili seluruh roster.' }}</small>
+                    <div class="registration-section-block border-bottom bg-body">
+                        <div class="d-flex align-items-start gap-2 mb-3">
+                            <span class="avatar avatar-m bg-subtle-primary rounded d-flex align-items-center justify-content-center flex-shrink-0">
+                                <span class="fas fa-folder-open text-primary fs-10"></span>
+                            </span>
+                            <div>
+                                <h6 class="mb-0">Dokumen Tim & Legalitas</h6>
+                                <p class="text-muted fs-11 mb-0">Unggah berkas tim di sini. Dokumen pribadi tetap pada masing-masing atlet.</p>
                             </div>
-                        @endforeach
+                        </div>
+                        <div class="row g-3">
+                            {{-- Dokumen Tim (Unified team_documents[code] UI) --}}
+                            <div id="team_documents_wrapper" class="col-12 col-lg-7" style="display: none;">
+                                <div class="border rounded p-3 bg-body-tertiary h-100">
+                                    <div class="fs-10 fw-bold mb-2 text-primary">
+                                        <span class="fas fa-file-upload me-1"></span>Dokumen Wajib Tim
+                                    </div>
+                                    <div class="d-flex flex-column gap-2">
+                                        @foreach($documentTypes->where('scope', 'team') as $tDoc)
+                                            @continue(! $tDoc->appliesToEntity($actualSubtype))
+                                            <div class="team-doc-group bg-body border rounded p-2" id="team_doc_group_{{ $tDoc->code }}" style="display: none;">
+                                                <label class="form-label fs-10 fw-bold mb-1" for="team_doc_{{ $tDoc->code }}">
+                                                    {{ $tDoc->name }} <span class="text-danger">*</span>
+                                                </label>
+                                                <input class="form-control form-control-sm team-doc-input" type="file" id="team_doc_{{ $tDoc->code }}" name="team_documents[{{ $tDoc->code }}]" accept="image/*,.pdf" required disabled>
+                                                <small class="text-muted fs-11 d-block mt-1">{{ $tDoc->description ?? 'Dokumen tim yang wajib diunggah PIC untuk mewakili seluruh roster.' }}</small>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- Checklist Dokumen Legalitas Entitas (Entity Requirements) --}}
+                            <div id="entity_documents_container" class="col-12 col-lg-5" style="display: none;">
+                                <div class="border rounded p-3 bg-body-tertiary h-100">
+                                    <div class="fs-10 fw-bold mb-2 text-primary">
+                                        <span class="fas fa-file-signature me-1"></span>Verifikasi Legalitas Entitas Komunitas
+                                    </div>
+                                    <div class="border rounded p-2 bg-body fs-11 mb-2" id="entity_documents_checklist">
+                                        @php
+                                            $userLegalDocs = $legalDocuments ?? [];
+                                            $allLegalLabels = \App\Contracts\EntityRequirements::DOCUMENT_LABELS;
+                                        @endphp
+                                        @foreach($allLegalLabels as $docCode => $docName)
+                                            @php
+                                                $isVerified = isset($userLegalDocs[$docCode]);
+                                            @endphp
+                                            <div class="d-flex justify-content-between align-items-center py-1 border-bottom border-200 entity-doc-row" id="entity_doc_row_{{ $docCode }}" style="display: none;">
+                                                <span>{{ $docName }}</span>
+                                                @if($isVerified)
+                                                    <span class="badge badge-subtle-success"><span class="fas fa-check-circle me-1"></span>Terverifikasi</span>
+                                                @else
+                                                    <span class="badge badge-subtle-danger"><span class="fas fa-times-circle me-1"></span>Belum Lengkap</span>
+                                                @endif
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                    <small class="text-muted fs-11 d-block">Dokumen legalitas divalidasi langsung dari profil legalitas komunitas Anda.</small>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    {{-- Checklist Dokumen Legalitas Entitas (Entity Requirements) --}}
-                    <div id="entity_documents_container" class="mb-3" style="display: none;">
-                        <h6 class="fs-10 fw-bold mb-1 text-primary">
-                            <span class="fas fa-file-signature me-1"></span>Verifikasi Legalitas Entitas Komunitas:
-                        </h6>
-                        <div class="border rounded p-2 bg-light fs-11" id="entity_documents_checklist">
-                            @php
-                                $userLegalDocs = $legalDocuments ?? [];
-                                $allLegalLabels = \App\Contracts\EntityRequirements::DOCUMENT_LABELS;
-                            @endphp
-                            @foreach($allLegalLabels as $docCode => $docName)
-                                @php
-                                    $isVerified = isset($userLegalDocs[$docCode]);
-                                @endphp
-                                <div class="d-flex justify-content-between align-items-center mb-1 entity-doc-row" id="entity_doc_row_{{ $docCode }}" style="display: none;">
-                                    <span>{{ $docName }}</span>
-                                    @if($isVerified)
-                                        <span class="badge badge-subtle-success"><span class="fas fa-check-circle me-1"></span>Terverifikasi</span>
-                                    @else
-                                        <span class="badge badge-subtle-danger"><span class="fas fa-times-circle me-1"></span>Belum Lengkap</span>
-                                    @endif
+                    <div class="registration-section-block bg-body-tertiary border-bottom">
+                        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+                            <div class="d-flex align-items-start gap-2">
+                                <span class="avatar avatar-m bg-subtle-info rounded d-flex align-items-center justify-content-center flex-shrink-0">
+                                    <span class="fas fa-users text-info fs-10"></span>
+                                </span>
+                                <div>
+                                    <h6 class="mb-0">Roster Atlet</h6>
+                                    <p class="text-muted fs-11 mb-0">Pilih anggota aktif atau bagikan link agar atlet melengkapi data sendiri.</p>
                                 </div>
-                            @endforeach
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+                                <button type="button" class="btn btn-sm btn-primary" data-registration-add-athlete aria-expanded="false">
+                                    <span class="fas fa-user-plus me-1"></span>Tambah Atlet dari Anggota Aktif
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-primary" data-registration-athlete-invite-link>
+                                    <span class="fas fa-link me-1"></span>Link Roster Atlet
+                                </button>
+                            </div>
                         </div>
-                        <small class="text-muted fs-11">Dokumen legalitas divalidasi langsung dari profil legalitas komunitas Anda.</small>
-                    </div>
-                    </div>
-                    <div class="p-3 bg-light border-bottom">
-                        <h6 class="mb-1">Roster Atlet</h6><p class="text-muted fs-10 mb-3">Pilih anggota aktif atau bagikan link agar atlet melengkapi data sendiri.</p>
+
+                        @php
+                            $initialAthleteInviteUrl = $activeDraftId ? ($draftInviteUrls[$activeDraftId]['athlete'] ?? null) : null;
+                        @endphp
+                        <div class="input-group input-group-sm mb-2">
+                            <input id="registration-team-invitation-url" class="form-control bg-body" type="url" aria-label="Link roster tim" aria-describedby="registration-athlete-invitation-guide" value="{{ $initialAthleteInviteUrl ?? '' }}" readonly @if(! $initialAthleteInviteUrl) hidden @endif>
+                            <button type="button" class="btn btn-outline-primary" data-registration-copy-invitation @if(! $initialAthleteInviteUrl) hidden @endif>
+                                <span class="fas fa-copy me-1"></span>Salin Link
+                            </button>
+                        </div>
+                        <div id="registration-invitation-message" class="fs-11 mb-2" role="status" aria-live="polite"></div>
+
                         <div class="alert alert-info fs-10 mb-3" data-registration-empty-roster role="status" hidden>
                             <h6 class="alert-heading mb-2">Belum ada atlet di roster tim ini</h6>
                             <p class="mb-2">Mulai dengan mengundang atlet. Link khusus tim ini dapat dipakai beberapa atlet yang dituju, bukan link keanggotaan global.</p>
@@ -740,168 +825,177 @@
                             <button type="button" class="btn btn-sm btn-primary" data-registration-athlete-invite-link>Undang Atlet ke Tim Ini</button>
                             <p class="fs-11 mt-2 mb-0">Link tidak dikirim otomatis. Jangan bagikan di grup publik atau gunakan untuk tim lain. Masuk roster draft belum berarti peserta resmi.</p>
                         </div>
-                        <div class="d-flex flex-wrap gap-2 mb-2">
-                            <button type="button" class="btn btn-sm btn-primary" data-registration-add-athlete aria-expanded="false">Tambah Atlet dari Anggota Aktif</button>
-                            <button type="button" class="btn btn-sm btn-outline-primary" data-registration-athlete-invite-link>Link Roster Atlet</button>
-                        </div>
-                        <div class="input-group input-group-sm mb-2">
-                            <input id="registration-team-invitation-url" class="form-control" type="url" aria-label="Link roster tim" aria-describedby="registration-athlete-invitation-guide" readonly hidden>
-                            <button type="button" class="btn btn-outline-primary" data-registration-copy-invitation hidden>Salin Link</button>
-                        </div>
-                        <div id="registration-invitation-message" class="fs-11 mb-2" role="status" aria-live="polite"></div>
-                        <div id="registration-athlete-invitation-guide" class="border rounded bg-white p-3 mb-3 fs-10">
-                            <h6 class="mb-2">Sudah dapat link? Lakukan ini</h6>
-                            <ol class="ps-3 mb-2">
-                                <li class="mb-2"><strong>Salin dan kirim.</strong> Klik <strong>Link Roster Atlet</strong>, lalu <strong>Salin Link</strong>. Tempel di WhatsApp pribadi atlet yang ingin diajak. Membuat link saja belum mengirim undangan kepada siapa pun.</li>
-                                <li class="mb-2"><strong>Minta atlet mengisi sendiri.</strong> Atlet membuka link, login atau daftar akun, melengkapi data yang diminta, lalu menyetujui dan mengirim formulir. Membuka link saja belum memasukkan atlet ke roster.</li>
-                                <li class="mb-2"><strong>Cek hasilnya di sini.</strong> Setelah formulir berhasil dikirim, atlet masuk roster draft tim tujuan pada link. Kembali ke halaman ini untuk memuat pembaruan. Jika muncul <strong>Setujui Keanggotaan</strong>, periksa atlet lalu klik tombol tersebut; atlet tidak perlu menyetujui undangan yang sama lagi.</li>
-                                <li><strong>Lengkapi sebelum kirim tim.</strong> Minta atlet membuka <strong>Turnamen Saya</strong> untuk melengkapi berkas pribadinya. Pengurus memeriksa nomor punggung, posisi, kapten dan berkas tim, lalu melanjutkan ke <strong>Tinjau &amp; Kirim</strong>. Masuk roster draft belum menjadi peserta resmi.</li>
-                            </ol>
-                            <p class="text-muted mb-2">Contoh pesan: “Silakan buka link ini untuk bergabung ke roster tim kami. Login/daftar dengan akunmu sendiri, lengkapi formulir sampai berhasil, lalu kabari saya. Setelah itu, cek berkas di Turnamen Saya.” Tempel link yang sudah disalin setelah pesan ini.</p>
-                            <p class="text-muted mb-0">Link khusus tim dan kategori ini dapat dikirim ke beberapa atlet yang dituju; jangan bagikan di grup publik. Gunakan link berbeda untuk tim lain. Klik kembali memakai link yang sama, bukan membuat link baru.</p>
-                        </div>
-                        <div data-registration-athlete-picker hidden class="fs-11 mb-2">Pilih anggota aktif tersedia pada tabel. Hapus centang untuk mengeluarkan atlet dari roster tim.</div>
-                        <p class="fs-10 text-muted mb-0">
-                            Pilih atlet aktif dari komunitas Anda. Berkas pribadi atlet yang tersimpan di <strong>Digital Vault</strong> dapat digunakan ulang, tetapi tetap mengikuti verifikasi dan persyaratan kategori. Berkas ditolak atau tidak tersedia perlu diperbaiki.
-                        </p>
 
+                        <details class="registration-guide-toggle border rounded bg-body px-3 py-2 mb-3">
+                            <summary class="d-flex align-items-center justify-content-between gap-2 fs-10 fw-semi-bold text-primary">
+                                <span><span class="fas fa-question-circle me-1"></span>Sudah dapat link? Lihat panduan undang atlet (4 langkah)</span>
+                                <span class="fas fa-chevron-down fs-11 guide-chevron text-muted"></span>
+                            </summary>
+                            <div id="registration-athlete-invitation-guide" class="pt-3 mt-2 border-top fs-10">
+                                <h6 class="mb-2 fs-10">Sudah dapat link? Lakukan ini</h6>
+                                <ol class="ps-3 mb-2">
+                                    <li class="mb-2"><strong>Salin dan kirim.</strong> Klik <strong>Link Roster Atlet</strong>, lalu <strong>Salin Link</strong>. Tempel di WhatsApp pribadi atlet yang ingin diajak. Membuat link saja belum mengirim undangan kepada siapa pun.</li>
+                                    <li class="mb-2"><strong>Minta atlet mengisi sendiri.</strong> Atlet membuka link, login atau daftar akun, melengkapi data yang diminta, lalu menyetujui dan mengirim formulir. Membuka link saja belum memasukkan atlet ke roster.</li>
+                                    <li class="mb-2"><strong>Cek hasilnya di sini.</strong> Setelah formulir berhasil dikirim, atlet masuk roster draft tim tujuan pada link. Kembali ke halaman ini untuk memuat pembaruan. Jika muncul <strong>Setujui Keanggotaan</strong>, periksa atlet lalu klik tombol tersebut; atlet tidak perlu menyetujui undangan yang sama lagi.</li>
+                                    <li><strong>Lengkapi sebelum kirim tim.</strong> Minta atlet membuka <strong>Turnamen Saya</strong> untuk melengkapi berkas pribadinya. Pengurus memeriksa nomor punggung, posisi, kapten dan berkas tim, lalu melanjutkan ke <strong>Tinjau &amp; Kirim</strong>. Masuk roster draft belum menjadi peserta resmi.</li>
+                                </ol>
+                                <p class="text-muted mb-2">Contoh pesan: “Silakan buka link ini untuk bergabung ke roster tim kami. Login/daftar dengan akunmu sendiri, lengkapi formulir sampai berhasil, lalu kabari saya. Setelah itu, cek berkas di Turnamen Saya.” Tempel link yang sudah disalin setelah pesan ini.</p>
+                                <p class="text-muted mb-0">Link khusus tim dan kategori ini dapat dikirim ke beberapa atlet yang dituju; jangan bagikan di grup publik. Gunakan link berbeda untuk tim lain. Klik kembali memakai link yang sama, bukan membuat link baru.</p>
+                            </div>
+                        </details>
+
+                        <div data-registration-athlete-picker hidden class="alert alert-subtle-primary py-2 px-3 fs-11 mb-2">
+                            <span class="fas fa-check-square me-1"></span>Pilih anggota aktif tersedia pada tabel. Hapus centang untuk mengeluarkan atlet dari roster tim.
+                        </div>
+                        <p class="fs-11 text-muted mb-0">
+                            <span class="fas fa-shield-alt text-info me-1"></span>Berkas pribadi atlet yang tersimpan di <strong>Digital Vault</strong> dapat digunakan ulang, tetapi tetap mengikuti verifikasi dan persyaratan kategori. Berkas ditolak atau tidak tersedia perlu diperbaiki.
+                        </p>
                     </div>
 
                     @foreach($event->categories as $category)
-                    <div class="category-roster-section" id="roster-cat-{{ $category->id }}" style="display: {{ $selectedCategoryId == $category->id ? 'block' : 'none' }};">
+                    <div class="category-roster-section registration-section-block bg-body" id="roster-cat-{{ $category->id }}" style="display: {{ $selectedCategoryId == $category->id ? 'block' : 'none' }};">
                         @php
                             $athletes = $eligibleRosterByCategory[$category->id] ?? collect();
                         @endphp
 
-                            <div class="table-responsive">
-                                <table class="table table-sm table-hover align-middle mb-0 fs-10">
-                                    <thead class="bg-200">
-                                        <tr>
-                                            <th style="width: 40px;" class="text-center">Pilih</th>
-                                            <th>Nama Atlet</th>
-                                            <th>Gender / Usia saat event <small class="d-block text-muted">{{ $event->starts_at?->format('d/m/Y') ?? '-' }}</small></th>
-                                            <th style="width: 80px;">No. Punggung</th>
-                                            <th style="width: 70px;" class="text-center">Kapten</th>
-                                            <th style="width: 100px;">Posisi</th>
-                                            <th>Status Digital Vault Dokumen</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach($athletes as $index => $athlete)
-                                        @php
-                                            $userVault = $vaultDocuments->get($athlete->userId) ?? collect();
-                                            $reqDocs = $category->required_documents ?? [];
-                                        @endphp
-                                        <tr data-meets-requirements="{{ $category->acceptsAthleteGender($athlete->gender) ? '1' : '0' }}" data-reason="{{ $category->acceptsAthleteGender($athlete->gender) ? '' : 'Jenis kelamin atlet tidak sesuai dengan kategori. Keluarkan dari roster.' }}">
-                                            <td class="text-center">
-                                                <input type="checkbox" class="form-check-input athlete-check" name="members[{{ $index }}][user_id]" value="{{ $athlete->userId }}" onchange="toggleAthleteRow(this, {{ $index }})">
-                                            </td>
-                                            <td>
-                                                <div class="fw-semi-bold">{{ $athlete->name }}</div>
-                                                @unless($category->acceptsAthleteGender($athlete->gender))
-                                                    <div class="text-danger fs-11">Jenis kelamin atlet tidak sesuai kategori. Keluarkan dari roster.</div>
-                                                @endunless
-                                                @if($athlete->studentIdentifierType && $athlete->studentIdentifierValue)
-                                                <div class="small text-muted">{{ strtoupper($athlete->studentIdentifierType) }}: {{ $athlete->studentIdentifierValue }}</div>
-                                                @endif
-                                                <button type="button" class="btn btn-xs btn-outline-danger mt-1" data-registration-remove-athlete hidden>Keluarkan dari Tim</button>
-                                            </td>
-                                            <td>
-                                                <span class="badge badge-subtle-secondary">{{ ucfirst($athlete->gender ?? '-') }}</span>
-                                                <small class="text-muted ms-1">{{ $athlete->birthDate && $event->starts_at && \Carbon\Carbon::parse($athlete->birthDate)->startOfDay()->lessThanOrEqualTo($event->starts_at) ? (int) \Carbon\Carbon::parse($athlete->birthDate)->startOfDay()->diffInYears($event->starts_at->copy()->startOfDay()) . ' thn' : '-' }}</small>
-                                            </td>
-                                            <td>
-                                                <input type="number" class="form-control form-control-sm jersey-input" name="members[{{ $index }}][jersey_number]" min="0" max="99" placeholder="0-99" required disabled>
-                                            </td>
-                                            <td class="text-center">
-                                                <input type="radio" class="form-check-input captain-radio" name="captain_selector" value="{{ $index }}" onchange="setCaptain(this)" disabled>
-                                                <input type="hidden" name="members[{{ $index }}][is_captain]" class="captain-hidden" value="0" disabled>
-                                            </td>
-                                            <td>
-                                                @if($event->sportCategory?->slug === 'basketball')
-                                                    <select class="form-select form-select-sm position-select" name="members[{{ $index }}][position]" disabled>
-                                                        <option value="">Pilih posisi</option>
-                                                        @foreach(['Point Guard', 'Shooting Guard', 'Small Forward', 'Power Forward', 'Center'] as $position)
-                                                            <option value="{{ $position }}">{{ $position }}</option>
-                                                        @endforeach
-                                                    </select>
-                                                @else
-                                                    <input type="text" class="form-control form-control-sm position-select position-input" name="members[{{ $index }}][position]" maxlength="50" placeholder="Posisi" disabled>
-                                                @endif
-                                                <input type="hidden" name="members[{{ $index }}][team_role]" class="role-hidden" value="player" disabled>
-                                            </td>
-                                            <td>
-                                                @php
-                                                    $filteredAthleteReqDocs = collect($category->required_documents ?? [])->filter(function ($docCode) use ($documentTypes, $actualSubtype) {
-                                                        $docMeta = $documentTypes->get($docCode);
-                                                        return $docMeta?->scope === 'athlete' && (! $docMeta || $docMeta->appliesToEntity($actualSubtype));
-                                                    })->values()->all();
-                                                @endphp
+                            <div class="border rounded overflow-hidden">
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-hover align-middle mb-0 fs-10">
+                                        <thead class="bg-200">
+                                            <tr>
+                                                <th style="width: 44px;" class="text-center">Pilih</th>
+                                                <th style="min-width: 170px;">Nama Atlet</th>
+                                                <th style="min-width: 125px;">Gender / Usia saat event <small class="d-block text-muted fw-normal">{{ $event->starts_at?->format('d/m/Y') ?? '-' }}</small></th>
+                                                <th style="width: 92px;">No. Punggung</th>
+                                                <th style="width: 68px;" class="text-center">Kapten</th>
+                                                <th style="min-width: 135px;">Posisi</th>
+                                                <th style="min-width: 260px;">Status Digital Vault Dokumen</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach($athletes as $index => $athlete)
+                                            @php
+                                                $userVault = $vaultDocuments->get($athlete->userId) ?? collect();
+                                                $reqDocs = $category->required_documents ?? [];
+                                            @endphp
+                                            <tr data-meets-requirements="{{ $category->acceptsAthleteGender($athlete->gender) ? '1' : '0' }}" data-reason="{{ $category->acceptsAthleteGender($athlete->gender) ? '' : 'Jenis kelamin atlet tidak sesuai dengan kategori. Keluarkan dari roster.' }}">
+                                                <td class="text-center">
+                                                    <input type="checkbox" class="form-check-input athlete-check" name="members[{{ $index }}][user_id]" value="{{ $athlete->userId }}" onchange="toggleAthleteRow(this, {{ $index }})">
+                                                </td>
+                                                <td>
+                                                    <div class="fw-semi-bold text-900">{{ $athlete->name }}</div>
+                                                    @unless($category->acceptsAthleteGender($athlete->gender))
+                                                        <div class="text-danger fs-11">Jenis kelamin atlet tidak sesuai kategori. Keluarkan dari roster.</div>
+                                                    @endunless
+                                                    @if($athlete->studentIdentifierType && $athlete->studentIdentifierValue)
+                                                    <div class="fs-11 text-muted">{{ strtoupper($athlete->studentIdentifierType) }}: {{ $athlete->studentIdentifierValue }}</div>
+                                                    @endif
+                                                    <button type="button" class="btn btn-xs btn-outline-danger mt-1" data-registration-remove-athlete hidden>Keluarkan dari Tim</button>
+                                                </td>
+                                                <td>
+                                                    <span class="badge badge-subtle-secondary">{{ ucfirst($athlete->gender ?? '-') }}</span>
+                                                    <small class="text-muted ms-1">{{ $athlete->birthDate && $event->starts_at && \Carbon\Carbon::parse($athlete->birthDate)->startOfDay()->lessThanOrEqualTo($event->starts_at) ? (int) \Carbon\Carbon::parse($athlete->birthDate)->startOfDay()->diffInYears($event->starts_at->copy()->startOfDay()) . ' thn' : '-' }}</small>
+                                                </td>
+                                                <td>
+                                                    <input type="number" class="form-control form-control-sm jersey-input" name="members[{{ $index }}][jersey_number]" min="0" max="99" placeholder="0-99" required disabled>
+                                                </td>
+                                                <td class="text-center">
+                                                    <input type="radio" class="form-check-input captain-radio" name="captain_selector" value="{{ $index }}" onchange="setCaptain(this)" disabled>
+                                                    <input type="hidden" name="members[{{ $index }}][is_captain]" class="captain-hidden" value="0" disabled>
+                                                </td>
+                                                <td>
+                                                    @if($event->sportCategory?->slug === 'basketball')
+                                                        <select class="form-select form-select-sm position-select" name="members[{{ $index }}][position]" disabled>
+                                                            <option value="">Pilih posisi</option>
+                                                            @foreach(['Point Guard', 'Shooting Guard', 'Small Forward', 'Power Forward', 'Center'] as $position)
+                                                                <option value="{{ $position }}">{{ $position }}</option>
+                                                            @endforeach
+                                                        </select>
+                                                    @else
+                                                        <input type="text" class="form-control form-control-sm position-select position-input" name="members[{{ $index }}][position]" maxlength="50" placeholder="Posisi" disabled>
+                                                    @endif
+                                                    <input type="hidden" name="members[{{ $index }}][team_role]" class="role-hidden" value="player" disabled>
+                                                </td>
+                                                <td>
+                                                    @php
+                                                        $filteredAthleteReqDocs = collect($category->required_documents ?? [])->filter(function ($docCode) use ($documentTypes, $actualSubtype) {
+                                                            $docMeta = $documentTypes->get($docCode);
+                                                            return $docMeta?->scope === 'athlete' && (! $docMeta || $docMeta->appliesToEntity($actualSubtype));
+                                                        })->values()->all();
+                                                    @endphp
 
-                                                @if(empty($filteredAthleteReqDocs))
-                                                    <span class="text-muted fs-11">Tidak ada syarat khusus</span>
-                                                @else
-                                                    <div class="d-flex flex-column gap-1">
-                                                        @foreach($filteredAthleteReqDocs as $docCode)
-                                                            @php
-                                                                $docMeta = $documentTypes->get($docCode);
-                                                                $docTitle = $docMeta?->name ?? ucfirst(str_replace('_', ' ', $docCode));
+                                                    @if(empty($filteredAthleteReqDocs))
+                                                        <span class="text-muted fs-11">Tidak ada syarat khusus</span>
+                                                    @else
+                                                        <div class="d-flex flex-column gap-1 py-1">
+                                                            @foreach($filteredAthleteReqDocs as $docCode)
+                                                                @php
+                                                                    $docMeta = $documentTypes->get($docCode);
+                                                                    $docTitle = $docMeta?->name ?? ucfirst(str_replace('_', ' ', $docCode));
 
-                                                                // Digital Vault: find document for this user & category
-                                                                $athleteDoc = $userVault->first(fn ($d) => $d->category === $docCode);
-                                                                $fileExists = $athleteDoc && ! empty($athleteDoc->file_path) && (
-                                                                    \Illuminate\Support\Facades\Storage::disk('local')->exists($athleteDoc->file_path) ||
-                                                                    \Illuminate\Support\Facades\Storage::disk('public')->exists($athleteDoc->file_path)
-                                                                );
-                                                                $isRejected = $athleteDoc && $athleteDoc->status === 'rejected';
-                                                                $isVaultValid = $athleteDoc && ! $isRejected && $fileExists;
-                                                            @endphp
-                                                            <div class="d-flex align-items-center justify-content-between p-1 border rounded bg-white fs-11">
-                                                                <span>{{ $docTitle }}:</span>
-                                                                <div class="d-flex flex-column align-items-end gap-1">
-                                                                @if($isVaultValid)
-                                                                    @if($athleteDoc->status === 'verified')
-                                                                        <span class="badge bg-success-subtle text-success">
-                                                                            <span class="fas fa-check-circle me-1"></span>Terverifikasi
-                                                                        </span>
-                                                                    @else
-                                                                        <span class="badge bg-info-subtle text-info">
-                                                                            <span class="fas fa-check-circle me-1"></span>Sudah diunggah · Menunggu Pemeriksaan
-                                                                        </span>
-                                                                    @endif
-                                                                @elseif($isRejected)
-                                                                        <span class="badge bg-danger-subtle text-danger">
-                                                                            <span class="fas fa-times-circle me-1"></span>Ditolak (Unggah Ulang)
-                                                                        </span>
-                                                                @endif
-                                                                    <label class="fs-11 mb-0" for="athlete-doc-{{ $category->id }}-{{ $athlete->userId }}-{{ $docCode }}">{{ $isVaultValid ? 'Ganti berkas (opsional)' : 'Unggah berkas' }}</label>
-                                                                    <input type="file" id="athlete-doc-{{ $category->id }}-{{ $athlete->userId }}-{{ $docCode }}" class="form-control form-control-xs py-0 px-1 doc-upload-input" name="athlete_documents[{{ $athlete->userId }}][{{ $docCode }}]" data-user-id="{{ $athlete->userId }}" data-doc-code="{{ $docCode }}" data-vault-available="{{ $isVaultValid ? '1' : '0' }}" aria-label="{{ $docTitle }} — {{ $athlete->name }}" style="width: 140px; font-size: 10px;" accept="image/*,.pdf" @required(! $isVaultValid) disabled>
+                                                                    // Digital Vault: find document for this user & category
+                                                                    $athleteDoc = $userVault->first(fn ($d) => $d->category === $docCode);
+                                                                    $fileExists = $athleteDoc && ! empty($athleteDoc->file_path) && (
+                                                                        \Illuminate\Support\Facades\Storage::disk('local')->exists($athleteDoc->file_path) ||
+                                                                        \Illuminate\Support\Facades\Storage::disk('public')->exists($athleteDoc->file_path)
+                                                                    );
+                                                                    $isRejected = $athleteDoc && $athleteDoc->status === 'rejected';
+                                                                    $isVaultValid = $athleteDoc && ! $isRejected && $fileExists;
+                                                                @endphp
+                                                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-2 py-1 border rounded bg-body-tertiary fs-11">
+                                                                    <div class="min-w-0">
+                                                                        <div class="fw-semi-bold text-800">{{ $docTitle }}</div>
+                                                                        @if($isVaultValid)
+                                                                            @if($athleteDoc->status === 'verified')
+                                                                                <span class="badge bg-success-subtle text-success">
+                                                                                    <span class="fas fa-check-circle me-1"></span>Terverifikasi
+                                                                                </span>
+                                                                            @else
+                                                                                <span class="badge bg-info-subtle text-info">
+                                                                                    <span class="fas fa-check-circle me-1"></span>Sudah diunggah · Menunggu Pemeriksaan
+                                                                                </span>
+                                                                            @endif
+                                                                        @elseif($isRejected)
+                                                                            <span class="badge bg-danger-subtle text-danger">
+                                                                                <span class="fas fa-times-circle me-1"></span>Ditolak (Unggah Ulang)
+                                                                            </span>
+                                                                        @endif
+                                                                    </div>
+                                                                    <div class="d-flex flex-column align-items-end gap-1">
+                                                                        <label class="fs-11 text-muted mb-0" for="athlete-doc-{{ $category->id }}-{{ $athlete->userId }}-{{ $docCode }}">{{ $isVaultValid ? 'Ganti berkas (opsional)' : 'Unggah berkas' }}</label>
+                                                                        <input type="file" id="athlete-doc-{{ $category->id }}-{{ $athlete->userId }}-{{ $docCode }}" class="form-control form-control-xs py-0 px-1 doc-upload-input" name="athlete_documents[{{ $athlete->userId }}][{{ $docCode }}]" data-user-id="{{ $athlete->userId }}" data-doc-code="{{ $docCode }}" data-vault-available="{{ $isVaultValid ? '1' : '0' }}" aria-label="{{ $docTitle }} — {{ $athlete->name }}" style="width: 155px; font-size: 10px;" accept="image/*,.pdf" @required(! $isVaultValid) disabled>
+                                                                    </div>
                                                                 </div>
-                                                            </div>
-                                                        @endforeach
-                                                    </div>
-                                                @endif
-                                            </td>
-                                        </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
+                                                            @endforeach
+                                                        </div>
+                                                    @endif
+                                                </td>
+                                            </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
-                        <div class="p-3 border-top bg-body-tertiary" data-candidate-summary hidden>
-                            <h6 class="fs-10 mb-2">Undangan atlet & kelengkapan</h6>
+                        <div class="mt-3 p-3 border rounded bg-body-tertiary" data-candidate-summary hidden>
+                            <h6 class="fs-10 fw-bold mb-2"><span class="fas fa-user-clock text-warning me-1"></span>Undangan atlet &amp; kelengkapan</h6>
                             <div id="candidate-list-{{ $category->id }}" class="fs-11"></div>
                             <div id="candidate-rows-{{ $category->id }}" class="d-none"></div>
                         </div>
                     </div>
                     @endforeach
 
-                    @include('panel.events._personnel', ['personnelEditableDraft' => true, 'personnelSelected' => $activeDraft?->payload['personnel'] ?? []])
+                    <div class="registration-section-block border-top bg-body-tertiary">
+                        @include('panel.events._personnel', ['personnelEditableDraft' => true, 'personnelSelected' => $activeDraft?->payload['personnel'] ?? []])
+                    </div>
 
                     <div id="no-category-selected-message" class="p-4 text-center text-muted" style="display: {{ $selectedCategoryId ? 'none' : 'block' }};">
                         <span class="fas fa-hand-point-left fa-2x mb-2 text-primary"></span>
                         <p class="mb-0 fs-10">Silakan pilih kategori kompetisi terlebih dahulu pada langkah 1.</p>
                     </div>
-                    <div class="p-3 border-top fs-11 text-muted" role="status">Perubahan roster dan dokumen disimpan otomatis.</div>
+                    <div class="px-3 py-2 border-top bg-body fs-11 text-muted d-flex align-items-center gap-2" role="status">
+                        <span class="fas fa-cloud-upload-alt text-success"></span>
+                        <span>Perubahan roster dan dokumen disimpan otomatis.</span>
+                    </div>
                                     </div>
                                 </div>
                             </div>

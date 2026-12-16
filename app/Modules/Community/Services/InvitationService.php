@@ -72,6 +72,30 @@ class InvitationService implements ContextualAthleteInvitation
         });
     }
 
+    public function existingUrlForDraft(int $communityId, string $draftId, int $eventCategoryId): ?string
+    {
+        $existing = CommunityInvitation::query()
+            ->where('community_id', $communityId)
+            ->where('registration_draft_id', $draftId)
+            ->where('event_category_id', $eventCategoryId)
+            ->where('invite_type', 'athlete')
+            ->where('is_global', true)
+            ->whereIn('status', ['pending', 'registered'])
+            ->whereNotNull('encrypted_token')
+            ->orderBy('id')
+            ->first();
+
+        if (! $existing) {
+            return null;
+        }
+
+        try {
+            return route('invitations.public.show', Crypt::decryptString($existing->encrypted_token));
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     public function invalidateForDraft(string $draftId): void
     {
         CommunityInvitation::query()

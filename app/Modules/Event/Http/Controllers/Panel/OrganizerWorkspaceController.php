@@ -6,6 +6,8 @@ namespace App\Modules\Event\Http\Controllers\Panel;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Event\Models\Event;
+use App\Modules\Event\Models\EventOwnershipTransfer;
+use App\Modules\Event\Services\EventOwnershipTransferService;
 use App\Modules\Event\Services\EventPayoutService;
 use App\Modules\Ticketing\Models\TicketCategory;
 use Illuminate\Support\Facades\Auth;
@@ -15,6 +17,7 @@ class OrganizerWorkspaceController extends Controller
 {
     public function __construct(
         private readonly EventPayoutService $payoutService,
+        private readonly EventOwnershipTransferService $ownershipTransfers,
     ) {}
 
     public function overview(Event $event): View
@@ -38,6 +41,11 @@ class OrganizerWorkspaceController extends Controller
             ->where('event_id', $event->id)
             ->sum('sold_count');
 
+        $ownershipTransfers = $this->ownershipTransfers->historyForEvent($event);
+        $pendingOwnershipTransfer = $ownershipTransfers->first(
+            fn (EventOwnershipTransfer $transfer) => $transfer->isPending()
+        );
+
         return view('panel.organizer.workspace.overview', compact(
             'event',
             'totalTeams',
@@ -48,7 +56,9 @@ class OrganizerWorkspaceController extends Controller
             'totalGames',
             'finishedGames',
             'ticketCount',
-            'workspace'
+            'workspace',
+            'ownershipTransfers',
+            'pendingOwnershipTransfer'
         ));
     }
 

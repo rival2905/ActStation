@@ -124,6 +124,9 @@
                         <a href="{{ route('events.show', $event->slug) }}" class="btn btn-outline-secondary btn-sm flex-fill flex-lg-grow-0">
                             <span class="fas fa-arrow-left me-1"></span>Kembali ke Detail Event
                         </a>
+                        <button type="button" class="btn btn-outline-primary btn-sm flex-fill flex-lg-grow-0" data-bs-toggle="modal" data-bs-target="#eventRegistrationGuideModal">
+                            <span class="fas fa-book-open me-1" aria-hidden="true"></span>Panduan Daftar
+                        </button>
                     @else
                         @if(in_array((int) $event->id, $athleteSummary['event_ids'], true))
                             <a href="{{ route('my-events.index') }}" class="btn btn-primary btn-sm flex-fill flex-lg-grow-0">
@@ -135,6 +138,9 @@
                                 <span class="fas fa-clipboard-check me-1"></span>Daftar Sekarang
                             </a>
                         @endif
+                        <button type="button" class="btn btn-outline-primary btn-sm flex-fill flex-lg-grow-0" data-bs-toggle="modal" data-bs-target="#eventRegistrationGuideModal">
+                            <span class="fas fa-book-open me-1" aria-hidden="true"></span>Panduan Daftar
+                        </button>
                         @if($event->ticketSalesAreOpen() && $activeTab !== 'tickets')
                             <a href="{{ route('events.tickets', $event->slug) }}" class="btn btn-outline-success btn-sm flex-fill flex-lg-grow-0">
                                 <span class="fas fa-ticket-alt me-1"></span>Beli Tiket
@@ -167,6 +173,13 @@
 </nav>
 
 @once
+@php
+    $guideIpKey = 'event_guide_seen_ip:' . hash('sha256', (string) request()->ip());
+    $autoOpenGuide = request()->isMethod('get')
+        && ! request()->expectsJson()
+        && \Illuminate\Support\Facades\Cache::add($guideIpKey, true, now()->addDays(30));
+@endphp
+@include('public.events._registration-guide', ['event' => $event, 'registrationStillOpen' => $registrationStillOpen, 'autoOpenGuide' => $autoOpenGuide])
 @push('scripts')
 <script>
 (function () {

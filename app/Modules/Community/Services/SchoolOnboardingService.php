@@ -288,6 +288,66 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
         });
     }
 
+    public function updatePendingEmail(int $registrationId, User $requester, string $newEmail): SchoolRegistration
+    {
+        $normalized = Str::lower(trim($newEmail));
+
+        return DB::transaction(function () use ($registrationId, $requester, $normalized): SchoolRegistration {
+            $freshRequester = User::whereKey($requester->id)->lockForUpdate()->firstOrFail();
+            abort_unless((bool) $freshRequester->is_active, 403);
+
+            $registration = SchoolRegistration::where('user_id', $freshRequester->id)
+                ->whereKey($registrationId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            abort_unless(in_array($registration->status, ['pending', 'rejected'], true), 409, 'Gunakan menu Profil Komunitas untuk mengubah email sekolah yang sudah disetujui.');
+
+            $school = Community::whereKey($registration->community_id)->lockForUpdate()->firstOrFail();
+            abort_unless((bool) $school->is_active && $school->subtype === 'school' && $school->npsn === $registration->npsn, 409);
+
+            if (strcasecmp((string) $registration->contact_email, $normalized) === 0) {
+                throw ValidationException::withMessages([
+                    'contact_email' => 'Alamat email resmi baru harus berbeda dari email saat ini.',
+                ]);
+            }
+
+            $token = Str::random(64);
+            $expiresAt = now()->addHour();
+
+            $school->update([
+                'contact_email' => $normalized,
+            ]);
+
+            $registration->update([
+                'contact_email' => $normalized,
+                'email_hash' => hash('sha256', $normalized),
+                'email_verified_at' => null,
+                'email_token_hash' => hash('sha256', $token),
+                'expires_at' => $expiresAt,
+            ]);
+
+            $url = URL::temporarySignedRoute('panel.school-registrations.verify', $expiresAt, ['registration' => $registration->id, 'token' => $token]);
+
+            DB::afterCommit(static function () use ($normalized, $url, $registrationId): void {
+                try {
+                    app(EmailDelivery::class)->send([
+                        'recipient_email' => $normalized,
+                        'subject' => 'Verifikasi Email Sekolah — ActStation',
+                        'body' => 'Konfirmasikan email resmi sekolah yang baru. Verifikasi email tidak menggantikan pemeriksaan kewenangan oleh admin.',
+                        'action_url' => $url,
+                        'action_label' => 'Konfirmasi Email Sekolah',
+                        'type' => 'information',
+                    ]);
+                } catch (\Throwable) {
+                    Log::warning('School verification delivery failed after email update.', ['school_registration_id' => $registrationId]);
+                }
+            });
+
+            return $registration->fresh();
+        });
+    }
+
     public function consumeEmailVerification(int $registrationId, string $token, User $actor): bool
     {
         return DB::transaction(function () use ($registrationId, $token, $actor): bool {

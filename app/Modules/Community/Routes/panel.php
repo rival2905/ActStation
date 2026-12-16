@@ -16,7 +16,9 @@ use App\Modules\Community\Http\Controllers\Panel\MyCommunityController;
 use App\Modules\Community\Http\Controllers\Panel\MyRequestController;
 use App\Modules\Community\Http\Controllers\Panel\OfficialController;
 use App\Modules\Community\Http\Controllers\Panel\ProfileController;
+use App\Modules\Community\Http\Controllers\Panel\ShortLinkController;
 use App\Modules\Community\Http\Middleware\EnsureValidCommunityContext;
+use App\Modules\Community\Models\ShortLink;
 use Illuminate\Support\Facades\Route;
 
 // Guest auth routes
@@ -31,6 +33,13 @@ Route::middleware('guest')->group(function (): void {
 Route::post('logout', [PanelAuthController::class, 'logout'])
     ->middleware('auth')
     ->name('logout');
+
+// Personal tool: no active community required.
+Route::prefix('short-links')->name('short-links.')->middleware(['auth', 'EnsurePanelAccess', 'role:organizer|superadmin'])->group(function (): void {
+    Route::get('/', [ShortLinkController::class, 'index'])->name('index');
+    Route::post('/', [ShortLinkController::class, 'store'])->middleware('throttle:10,1,short-links-create:')->name('store');
+    Route::delete('{code}', [ShortLinkController::class, 'destroy'])->where('code', ShortLink::CODE_PATTERN)->name('destroy');
+});
 
 // Panel access protected routes
 Route::middleware(['auth', 'EnsurePanelAccess', EnsureValidCommunityContext::class])->group(function (): void {

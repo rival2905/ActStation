@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use App\Modules\Event\Http\Controllers\Admin\ScheduleSettingController;
 use App\Modules\Event\Http\Controllers\Admin\TournamentSchedulerController;
+use App\Modules\Event\Http\Controllers\EventPhotoboothController;
 use App\Modules\Event\Http\Controllers\Panel\AthleteEventInterestController;
 use App\Modules\Event\Http\Controllers\Panel\CommunityCheckoutController;
 use App\Modules\Event\Http\Controllers\Panel\CommunityEventRegistrationController;
 use App\Modules\Event\Http\Controllers\Panel\CommunityRosterController;
 use App\Modules\Event\Http\Controllers\Panel\EventCommitteeController;
 use App\Modules\Event\Http\Controllers\Panel\EventInvitationController;
+use App\Modules\Event\Http\Controllers\Panel\EventOwnershipTransferController;
 use App\Modules\Event\Http\Controllers\Panel\EventPersonnelSettingsController;
 use App\Modules\Event\Http\Controllers\Panel\EventVenueController;
 use App\Modules\Event\Http\Controllers\Panel\OrganizerCategoryController;
@@ -44,12 +46,26 @@ Route::middleware(['auth', 'EnsurePanelAccess'])->group(function (): void {
 
     // Registration Drafts
     Route::post('events/{slug}/registration-drafts/{draft}/personnel-invitations', [RegistrationDraftController::class, 'storePersonnelInvitation'])->name('registration-drafts.personnel-invitations.store');
+    Route::post('events/{slug}/registration-drafts/{draft}/personnel-requests/{coach}/decision', [RegistrationDraftController::class, 'decidePersonnelRequest'])->whereNumber('coach')->middleware('throttle:30,1')->name('registration-drafts.personnel-requests.decide');
     Route::post('events/{slug}/registration-drafts', [RegistrationDraftController::class, 'store'])->name('registration-drafts.store');
     Route::get('events/{slug}/registration-drafts/{draft}', [RegistrationDraftController::class, 'show'])->name('registration-drafts.show');
     Route::put('events/{slug}/registration-drafts/{draft}', [RegistrationDraftController::class, 'update'])->name('registration-drafts.update');
     Route::delete('events/{slug}/registration-drafts/{draft}', [RegistrationDraftController::class, 'destroy'])->name('registration-drafts.destroy');
     Route::post('events/{slug}/registration-drafts/{draft}/athlete-invitations', [RegistrationDraftController::class, 'storeAthleteInvitation'])->name('registration-drafts.athlete-invitations.store');
     Route::get('events/{slug}/registration-drafts/{draft}/candidates', [RegistrationDraftController::class, 'candidates'])->name('registration-drafts.candidates.index');
+    Route::post('events/{slug}/registration-drafts/{draft}/candidates/{userId}/approve', [RegistrationDraftController::class, 'approveCandidate'])->whereNumber('userId')->middleware('throttle:30,1')->name('registration-drafts.candidates.approve');
+
+    // Event Ownership Transfer (Recipient review & decision — accessible to any active panel user)
+    Route::get('event-ownership-transfers/{token}', [EventOwnershipTransferController::class, 'show'])->name('event-ownership-transfers.show');
+    Route::post('event-ownership-transfers/{token}/accept', [EventOwnershipTransferController::class, 'accept'])->middleware('throttle:10,1')->name('event-ownership-transfers.accept');
+    Route::post('event-ownership-transfers/{token}/reject', [EventOwnershipTransferController::class, 'reject'])->middleware('throttle:10,1')->name('event-ownership-transfers.reject');
+
+    Route::prefix('photobooth')->name('photobooth.')->middleware('role:organizer|superadmin')->group(function (): void {
+        Route::get('/', [EventPhotoboothController::class, 'index'])->name('index');
+        Route::get('demo', [EventPhotoboothController::class, 'demo'])->name('demo');
+        Route::put('{event}', [EventPhotoboothController::class, 'enable'])->whereNumber('event')->name('enable');
+        Route::delete('{event}', [EventPhotoboothController::class, 'disable'])->whereNumber('event')->name('disable');
+    });
 
     // 2. Panel Organizer (PRD_EXTERNAL §6.2)
     Route::prefix('organizer')->name('organizer.')->group(function (): void {
@@ -119,6 +135,8 @@ Route::middleware(['auth', 'EnsurePanelAccess'])->group(function (): void {
 
         // Workspace
         Route::get('events/{event}/manage', [OrganizerWorkspaceController::class, 'overview'])->name('events.manage');
+        Route::post('events/{event}/ownership-transfer', [EventOwnershipTransferController::class, 'store'])->middleware('throttle:10,1')->name('events.ownership-transfer.store');
+        Route::delete('events/{event}/ownership-transfer/{transfer}', [EventOwnershipTransferController::class, 'cancel'])->name('events.ownership-transfer.cancel');
 
         // Kategori
         Route::get('events/{event}/categories', [OrganizerCategoryController::class, 'index'])->name('categories.index');

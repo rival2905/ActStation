@@ -76,6 +76,17 @@
 
 <div class="row g-3 g-lg-4">
     <div class="col-lg-8">
+        @if($event->photobooth_enabled)
+            <div class="card mb-4">
+                <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div>
+                        <h2 class="h6 mb-1">Foto Kenangan Event</h2>
+                        <p class="small text-body-secondary mb-0">Ambil foto dengan frame event. Gratis, tanpa login.</p>
+                    </div>
+                    <a class="btn btn-outline-primary" href="{{ route('events.photobooth', $event->slug) }}"><span class="fas fa-camera me-2" aria-hidden="true"></span>Buat Foto Kenangan</a>
+                </div>
+            </div>
+        @endif
         <div class="card mb-4">
             <div class="card-header bg-body-tertiary">
                 <h6 class="mb-0">Tentang Turnamen</h6>
@@ -162,7 +173,6 @@
             </div>
         </div>
         @endif
-
 
         <div class="card mb-4">
             <div class="card-header bg-body-tertiary">

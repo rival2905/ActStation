@@ -110,6 +110,7 @@ class SchoolController extends Controller
             'school_status' => $s->school_status,
             'province_id' => $s->province_id,
             'city_id' => $s->city_id,
+            'city_name' => $s->city_name,
             'address' => $s->address,
             'is_registered' => $s->is_registered,
         ], $results));

@@ -40,8 +40,24 @@
                 Kewenangan sekolah telah disetujui.
             </div>
         @else
-            <div class="alert alert-info mb-3" role="alert">
-                Sekolah sudah tersimpan. Konfirmasi email resmi sekolah bukan berarti admin sudah menyetujui — pemeriksaan admin terpisah.
+            <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="status">
+                <div class="fs-10">
+                    <strong>Sekolah tersimpan — Anda sudah bisa mulai menyiapkan tim!</strong><br>
+                    Buat draft tim dan bagikan <strong>Link Roster Atlet</strong> sekarang sambil menunggu pemeriksaan kewenangan oleh admin.
+                </div>
+                <a href="{{ $resumeUrl ?: route('panel.community-events.index') }}" class="btn btn-primary btn-sm flex-shrink-0">
+                    <span class="fas fa-arrow-right me-1" aria-hidden="true"></span>{{ $resumeUrl ? 'Lanjut Daftar Event' : 'Lanjut Siapkan Tim & Turnamen' }}
+                </a>
+            </div>
+        @endif
+
+        @if(! $registration->email_verified_at)
+            <div class="alert alert-warning d-flex align-items-start gap-2 mb-3" role="alert">
+                <span class="fas fa-exclamation-triangle mt-1 flex-shrink-0" aria-hidden="true"></span>
+                <div class="fs-10">
+                    <strong>Email resmi sekolah belum diverifikasi</strong> ({{ $registration->contact_email }}).
+                    Silakan klik tautan verifikasi di inbox email tersebut, atau klik <strong>Ubah Email</strong> di bawah jika alamat email keliru.
+                </div>
             </div>
         @endif
 
@@ -92,10 +108,33 @@
                     </div>
 
                     <div class="text-muted small mt-3">Email Resmi Sekolah</div>
-                    <div class="fw-semibold mt-1">
-                        {{ $registration->contact_email }}
-                        <a href="{{ route('panel.profile.show') }}#school-official-email" class="small ms-2">Ubah di Profil</a>
+                    <div class="fw-semibold mt-1 d-flex flex-wrap align-items-center gap-2">
+                        <span class="text-break">{{ $registration->contact_email }}</span>
+                        @if($registration->status === 'approved')
+                            <a href="{{ route('panel.profile.show') }}#school-official-email" class="small">Ubah di Profil</a>
+                        @else
+                            <button type="button" class="btn btn-link btn-sm p-0 small" data-bs-toggle="collapse" data-bs-target="#edit-pending-school-email" aria-expanded="{{ $errors->has('contact_email') ? 'true' : 'false' }}">
+                                Ubah Email
+                            </button>
+                        @endif
                     </div>
+                    @if(in_array($registration->status, ['pending', 'rejected'], true))
+                        <div id="edit-pending-school-email" class="collapse mt-2 {{ $errors->has('contact_email') ? 'show' : '' }}">
+                            <form method="POST" action="{{ route('panel.school-registrations.update-email', $registration->id) }}" class="border rounded p-2 bg-body">
+                                @csrf
+                                @method('PUT')
+                                <label for="pending_contact_email" class="form-label fs-11 fw-bold mb-1">Email Resmi Sekolah Baru <span class="text-danger">*</span></label>
+                                <div class="input-group input-group-sm">
+                                    <input id="pending_contact_email" type="email" name="contact_email" class="form-control @error('contact_email') is-invalid @enderror" required value="{{ old('contact_email', $registration->contact_email) }}" placeholder="email@sekolah.sch.id">
+                                    <button type="submit" class="btn btn-primary">Simpan</button>
+                                </div>
+                                @error('contact_email')
+                                    <div class="text-danger fs-11 mt-1">{{ $message }}</div>
+                                @enderror
+                                <div class="form-text fs-11">Menyimpan email baru akan langsung mengirim ulang tautan verifikasi.</div>
+                            </form>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -156,20 +195,24 @@
 
         @if($canTransfer)
             <hr class="my-4">
-            <h6 class="fw-bold">Serahkan Tanggung Jawab</h6>
-            <p class="small text-muted">Penanggung jawab lama tetap aktif sampai penerima menerima secara sah, dan email resmi sekolah tidak berubah.</p>
-            <form method="POST" action="{{ route('panel.school-registrations.authority', $registration->id) }}">
-                @csrf
-                <div class="mb-3">
-                    <label for="authority-target-email" class="form-label">Email Penanggung Jawab Baru <span class="text-danger">*</span></label>
-                    <input id="authority-target-email" type="email" name="target_email" required class="form-control" placeholder="nama@sekolah.sch.id" value="{{ old('target_email') }}">
+            <details @if($errors->has('target_email') || $errors->has('current_password')) open @endif>
+                <summary class="fw-bold fs-10 text-700" style="cursor: pointer;">Pengaturan Lanjutan: Serahkan Tanggung Jawab Sekolah</summary>
+                <div class="mt-3">
+                    <p class="small text-muted">Penanggung jawab lama tetap aktif sampai penerima menerima secara sah, dan email resmi sekolah tidak berubah.</p>
+                    <form method="POST" action="{{ route('panel.school-registrations.authority', $registration->id) }}">
+                        @csrf
+                        <div class="mb-3">
+                            <label for="authority-target-email" class="form-label">Email Penanggung Jawab Baru <span class="text-danger">*</span></label>
+                            <input id="authority-target-email" type="email" name="target_email" required class="form-control" placeholder="nama@sekolah.sch.id" value="{{ old('target_email') }}">
+                        </div>
+                        <div class="mb-3">
+                            <label for="current_password" class="form-label">Kata Sandi Akun Anda <span class="text-danger">*</span></label>
+                            <input id="current_password" name="current_password" type="password" autocomplete="current-password" class="form-control" required placeholder="Masukkan kata sandi untuk konfirmasi">
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm">Serahkan Tanggung Jawab</button>
+                    </form>
                 </div>
-                <div class="mb-3">
-                    <label for="current_password" class="form-label">Kata Sandi Akun Anda <span class="text-danger">*</span></label>
-                    <input id="current_password" name="current_password" type="password" autocomplete="current-password" class="form-control" required placeholder="Masukkan kata sandi untuk konfirmasi">
-                </div>
-                <button type="submit" class="btn btn-primary">Serahkan Tanggung Jawab</button>
-            </form>
+            </details>
         @endif
 
         <p class="mt-4 mb-0 small text-muted">Aktivasi pengurus tidak menggantikan pemeriksaan legalitas komunitas atau persyaratan event.</p>

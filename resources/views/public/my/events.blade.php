@@ -16,7 +16,7 @@
             <span class="fas fa-trophy text-primary me-2"></span>Turnamen &amp; Event Saya
         </h2>
         <p class="text-600 fs-10 mb-0">
-            Kelola keikutsertaan turnamen, pantau status pendaftaran tim, dan lengkapi berkas atlet Anda.
+            Kelola keikutsertaan turnamen sebagai atlet, pelatih, maupun pengurus tim, pantau status pendaftaran, dan lengkapi berkas Anda.
         </p>
     </div>
     <div class="col-12 col-md-auto d-flex gap-2">
@@ -102,7 +102,7 @@
             </h5>
             <span class="badge rounded-pill badge-subtle-info ms-2">{{ $totalDrafts }} Turnamen</span>
         </div>
-        <p class="fs-11 text-600 mb-3">Pendaftaran tim ini sedang diproses oleh pengurus. Lengkapi berkas atlet Anda sebelum batas waktu pendaftaran.</p>
+        <p class="fs-11 text-600 mb-3">Pendaftaran tim ini sedang diproses oleh pengurus. Lengkapi data atau berkas sesuai peran Anda sebelum batas waktu pendaftaran.</p>
 
         @foreach($drafts as $draft)
             @include('public.my._draft-card', ['draft' => $draft])

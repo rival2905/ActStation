@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Event\Http\Controllers\Panel;
 
 use App\Contracts\CommunityLookup;
+use App\Contracts\ContextualAthleteInvitation;
 use App\Contracts\RosterProvider;
 use App\Http\Controllers\Controller;
 use App\Models\User;
@@ -18,6 +19,7 @@ use App\Modules\Event\Models\EventParticipantMember;
 use App\Modules\Event\Models\RegistrationDraft;
 use App\Modules\Event\Services\AthleteEventInterestService;
 use App\Modules\Event\Services\AthleteEventWorkspace;
+use App\Modules\Event\Services\DraftPersonnelInvitations;
 use App\Modules\Event\Services\EventInvitationService;
 use App\Modules\Event\Services\RegistrationAdditionalInformationService;
 use App\Modules\Event\Services\RegistrationDraftService;
@@ -201,6 +203,19 @@ class CommunityEventRegistrationController extends Controller
 
         $personnelOptions = app(TeamPersonnelRoster::class)->options($event, (int) $community->id);
 
+        $athleteInvitationLookup = app(ContextualAthleteInvitation::class);
+        $personnelInvitationLookup = app(DraftPersonnelInvitations::class);
+        $draftInviteUrls = $registrationDrafts->mapWithKeys(function (RegistrationDraft $draft) use ($community, $athleteInvitationLookup, $personnelInvitationLookup): array {
+            return [
+                (string) $draft->id => [
+                    'athlete' => $draft->event_category_id
+                        ? $athleteInvitationLookup->existingUrlForDraft((int) $community->id, (string) $draft->id, (int) $draft->event_category_id)
+                        : null,
+                    'personnel' => $personnelInvitationLookup->existingUrl($draft),
+                ],
+            ];
+        })->all();
+
         return view('panel.events.register', compact(
             'personnelOptions',
             'event',
@@ -212,6 +227,7 @@ class CommunityEventRegistrationController extends Controller
             'registrations',
             'registrationDrafts',
             'maxTeamsPerEntity',
+            'draftInviteUrls',
         ));
     }
 

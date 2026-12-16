@@ -39,6 +39,22 @@ class DraftPersonnelInvitations
         });
     }
 
+    public function existingUrl(RegistrationDraft $draft): ?string
+    {
+        if (! $draft->event_category_id) {
+            return null;
+        }
+
+        $invite = DraftPersonnelInvitation::query()
+            ->where('registration_draft_id', $draft->id)
+            ->where('event_category_id', $draft->event_category_id)
+            ->whereNull('revoked_at')
+            ->oldest('id')
+            ->first();
+
+        return $invite ? route('personnel-invitations.show', $invite->token) : null;
+    }
+
     public function find(string $token): DraftPersonnelInvitation
     {
         abort_unless(preg_match('/^[A-Za-z0-9]{64}$/D', $token), 404);

@@ -66,6 +66,42 @@
                     @include('layouts.partials.panel-header')
                 @endauth
                 <x-flash-alert />
+                @auth
+                    @if(! request()->routeIs('panel.school-registrations.show'))
+                        @php
+                            $unverifiedSchoolReg = \App\Modules\Community\Models\SchoolRegistration::query()
+                                ->where('user_id', auth()->id())
+                                ->whereNull('email_verified_at')
+                                ->whereIn('status', ['pending', 'approved'])
+                                ->latest('id')
+                                ->first();
+                        @endphp
+                        @if($unverifiedSchoolReg)
+                            <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="alert">
+                                <div class="fs-10">
+                                    <span class="fas fa-exclamation-triangle me-1" aria-hidden="true"></span>
+                                    <strong>Email resmi sekolah belum diverifikasi</strong> ({{ $unverifiedSchoolReg->contact_email }}).
+                                    Anda tetap dapat menyiapkan draft tim sambil memverifikasi atau mengganti email sekolah.
+                                </div>
+                                <a href="{{ route('panel.school-registrations.show', $unverifiedSchoolReg->id) }}" class="btn btn-sm btn-outline-dark flex-shrink-0">Verifikasi / Ubah Email</a>
+                            </div>
+                        @endif
+                    @endif
+                    @php
+                        $incomingEventTransfers = app(\App\Modules\Event\Services\EventOwnershipTransferService::class)->pendingIncomingForUser(auth()->user());
+                    @endphp
+                    @foreach($incomingEventTransfers as $incomingTransfer)
+                        <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="status">
+                            <div class="fs-10">
+                                <span class="fas fa-exchange-alt me-1" aria-hidden="true"></span>
+                                <strong>Permintaan Transfer Kepemilikan Event:</strong>
+                                {{ $incomingTransfer->fromUser?->name ?? 'Pemilik Event' }} ingin menyerahkan kepemilikan event
+                                <strong>{{ $incomingTransfer->event?->title }}</strong> kepada Anda.
+                            </div>
+                            <a href="{{ route('panel.event-ownership-transfers.show', $incomingTransfer->token) }}" class="btn btn-sm btn-primary flex-shrink-0">Tinjau &amp; Konfirmasi</a>
+                        </div>
+                    @endforeach
+                @endauth
                 @yield('content')
                 @include('layouts.partials.panel-footer')
             </div>

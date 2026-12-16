@@ -61,7 +61,9 @@ class ProfileController extends PanelBaseController
             ->orderBy('name')
             ->get(['id', 'name']);
 
-        return view('panel.community.create', compact('sportCategories'));
+        $defaultSubtype = app(EventRegistrationReturn::class)->suggestedCommunitySubtype($request) ?? 'club';
+
+        return view('panel.community.create', compact('sportCategories', 'defaultSubtype'));
     }
 
     public function store(StoreCommunityRequest $request, SchoolLookup $schoolLookup): RedirectResponse

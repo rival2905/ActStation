@@ -57,6 +57,22 @@ class SchoolRegistrationController extends Controller
         return back()->with('success', 'Permintaan pengiriman verifikasi dicatat. Periksa status pengiriman email bila belum diterima.');
     }
 
+    public function updateEmail(Request $request, int $registration, SchoolOnboardingService $service): RedirectResponse
+    {
+        abort_unless((bool) $request->user()?->is_active, 403);
+
+        $validated = $request->validate([
+            'contact_email' => ['required', 'string', 'email:rfc', 'max:255'],
+        ], [
+            'contact_email.required' => 'Alamat email resmi sekolah wajib diisi.',
+            'contact_email.email' => 'Format alamat email resmi sekolah tidak valid.',
+        ]);
+
+        $service->updatePendingEmail($registration, $request->user(), $validated['contact_email']);
+
+        return back()->with('success', 'Email resmi sekolah diperbarui dan tautan verifikasi baru telah dikirim.');
+    }
+
     public function evidence(SchoolRegistrationRequest $request, int $registration, SchoolOnboardingService $service): RedirectResponse
     {
         $service->storeEvidence($registration, $request->user(), $request->file('evidence'));

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Contracts\EntityRequirements;
 use App\Modules\Event\Models\Event;
 use Illuminate\Http\Request;
 
@@ -105,5 +106,60 @@ class EventRegistrationReturn
     public function clear(Request $request): void
     {
         $request->session()->forget(self::SESSION_KEY);
+    }
+
+    public function suggestedCommunitySubtype(Request $request): ?string
+    {
+        $data = $request->session()->get(self::SESSION_KEY);
+        if (! is_array($data) || ! isset($data['event_id']) || ! is_numeric($data['event_id'])) {
+            return null;
+        }
+
+        $event = Event::query()
+            ->where('id', (int) $data['event_id'])
+            ->where('status', 'published')
+            ->first();
+
+        if (! $event) {
+            return null;
+        }
+
+        $categoryId = isset($data['category_id']) && is_numeric($data['category_id'])
+            ? (int) $data['category_id']
+            : null;
+
+        $categories = $categoryId !== null
+            ? $event->categories()->where('id', $categoryId)->get()
+            : $event->categories()->get();
+
+        if ($categories->isEmpty()) {
+            $categories = $event->categories()->get();
+        }
+
+        $validSubtypes = array_keys(EntityRequirements::COMMUNITY_FORM_SUBTYPES);
+
+        foreach ($categories as $category) {
+            $allowed = is_array($category->allowed_community_subtypes)
+                ? array_values(array_filter($category->allowed_community_subtypes))
+                : [];
+
+            if ($allowed !== []) {
+                foreach ($allowed as $candidate) {
+                    if (in_array($candidate, $validSubtypes, true)) {
+                        return $candidate;
+                    }
+                }
+            }
+
+            if (is_string($category->community_subtype) && in_array($category->community_subtype, $validSubtypes, true)) {
+                return $category->community_subtype;
+            }
+
+            if ($category->allow_club && ! $category->allow_community) {
+                return 'club';
+            }
+        }
+
+        return null;
     }
 }

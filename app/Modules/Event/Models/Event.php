@@ -22,6 +22,8 @@ class Event extends Model
 {
     use Auditable, HasFactory, SoftDeletes;
 
+    public const PHOTOBOOTH_PUBLIC_STATUSES = ['published', 'ongoing', 'completed'];
+
     /**
      * @var list<string>
      */
@@ -60,6 +62,7 @@ class Event extends Model
         return [
             'personnel_requirements' => 'array',
             'registration_open' => 'boolean',
+            'photobooth_enabled' => 'boolean',
             'allow_manual_payment' => 'boolean',
             'max_participants' => 'integer',
             'starts_at' => 'datetime',

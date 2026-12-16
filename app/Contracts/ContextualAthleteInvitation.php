@@ -19,5 +19,7 @@ interface ContextualAthleteInvitation
         User $creator,
     ): array;
 
+    public function existingUrlForDraft(int $communityId, string $draftId, int $eventCategoryId): ?string;
+
     public function invalidateForDraft(string $draftId): void;
 }
