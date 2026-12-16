@@ -33,7 +33,13 @@
         <div class="bg-holder rounded-3 rounded-bottom-0" style="background-image:url({{ asset('assets/img/generic/4.jpg') }});"></div>
         <div class="avatar avatar-5xl avatar-profile shadow-sm img-thumbnail rounded-circle">
             <div class="h-100 w-100 rounded-circle overflow-hidden position-relative">
-                <img src="{{ $community->logo ? asset('storage/' . $community->logo) : asset('assets/img/team/avatar.png') }}" width="200" alt="{{ $community->name }}" data-dz-thumbnail="data-dz-thumbnail">
+                @php
+                    $hasValidLogo = $community->logo
+                        && ! str_contains($community->logo, ':')
+                        && ! str_contains($community->logo, '..')
+                        && \Illuminate\Support\Facades\Storage::disk('public')->exists($community->logo);
+                @endphp
+                <img src="{{ $hasValidLogo ? asset('storage/' . $community->logo) : asset('assets/img/team/avatar.png') }}" width="200" alt="{{ $community->name }}" data-dz-thumbnail="data-dz-thumbnail">
             </div>
         </div>
     </div>

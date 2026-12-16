@@ -60,7 +60,7 @@ class SchoolRegistrationController extends Controller
         $usePanelLayout = $this->usesPanelLayout($user);
 
         if ($user && (int) $user->id === (int) $record->user_id && $usePanelLayout) {
-            return redirect()->route('panel.school-registrations.show', $registration)->with('success', 'Email sekolah terkonfirmasi. Menunggu pemeriksaan kewenangan admin.');
+            return redirect()->route('panel.school-registrations.show', $registration)->with('success', 'Email sekolah terkonfirmasi! Fitur panel komunitas kini terbuka. Harap tetap lengkapi berkas bukti kewenangan untuk pemeriksaan admin.');
         }
 
         return view('panel.school_registrations.verify', [

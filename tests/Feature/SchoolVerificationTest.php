@@ -177,8 +177,8 @@ class SchoolVerificationTest extends TestCase
         $this->assertNull($fresh->expires_at);
         $this->assertSame('pending', $fresh->status);
 
-        $this->assertSame('pending', $this->official->fresh()->status);
-        $this->assertFalse($this->user->fresh()->hasRole('community_manager'));
+        $this->assertSame('active', $this->official->fresh()->status);
+        $this->assertTrue($this->user->fresh()->hasRole('community_manager'));
         $this->assertSame('draft', $this->school->fresh()->status);
     }
 
@@ -236,8 +236,8 @@ class SchoolVerificationTest extends TestCase
         $this->assertNull($fresh->email_token_hash);
         $this->assertNull($fresh->expires_at);
         $this->assertSame('pending', $fresh->status);
-        $this->assertSame('pending', $this->official->fresh()->status);
-        $this->assertFalse($this->user->fresh()->hasRole('community_manager'));
+        $this->assertSame('active', $this->official->fresh()->status);
+        $this->assertTrue($this->user->fresh()->hasRole('community_manager'));
     }
 
     public function test_different_logged_in_user_can_verify_school_email_without_404_and_without_access_to_registration_workspace(): void
@@ -268,7 +268,7 @@ class SchoolVerificationTest extends TestCase
 
         $this->assertNotNull($this->registration->fresh()->email_verified_at);
         $this->assertFalse($otherUser->fresh()->hasRole('community_manager'));
-        $this->assertFalse($this->user->fresh()->hasRole('community_manager'));
+        $this->assertTrue($this->user->fresh()->hasRole('community_manager'));
 
         // Management workspace routes must remain strictly scoped to the registration owner.
         $this->actingAs($otherUser)->get(route('panel.school-registrations.show', $this->registration->id))->assertNotFound();

@@ -54,7 +54,7 @@
 
                 <!-- Daftar Turnamen -->
                 <li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('panel.community-events.*', 'panel.event-interests.*') ? 'active' : '' }}" href="{{ Route::has('panel.community-events.index') ? route('panel.community-events.index') : '#' }}" role="button">
+                    <a class="nav-link {{ request()->routeIs('panel.community-events.*', 'panel.event-interests.*') ? 'active' : '' }}" href="{{ Route::has('panel.community-events.index') ? route('panel.community-events.index') : '#' }}">
                         <div class="d-flex align-items-center">
                             <span class="nav-link-icon"><span class="fas fa-trophy"></span></span>
                             <span class="nav-link-text ps-1">Turnamen</span>
@@ -103,7 +103,7 @@
                 @if($activeCommunity)
                 <!-- Profil Komunitas -->
                 <li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('panel.profile.*') ? 'active' : '' }}" href="{{ Route::has('panel.profile.show') ? route('panel.profile.show') : '#' }}" role="button">
+                    <a class="nav-link {{ request()->routeIs('panel.profile.*') ? 'active' : '' }}" href="{{ Route::has('panel.profile.show') ? route('panel.profile.show') : '#' }}">
                         <div class="d-flex align-items-center">
                             <span class="nav-link-icon"><span class="fas fa-building"></span></span>
                             <span class="nav-link-text ps-1">Profil Komunitas</span>
@@ -113,7 +113,7 @@
 
                 <!-- Pengurus -->
                 <li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('panel.officials.*') ? 'active' : '' }}" href="{{ Route::has('panel.officials.index') ? route('panel.officials.index') : '#' }}" role="button">
+                    <a class="nav-link {{ request()->routeIs('panel.officials.*') ? 'active' : '' }}" href="{{ Route::has('panel.officials.index') ? route('panel.officials.index') : '#' }}">
                         <div class="d-flex align-items-center">
                             <span class="nav-link-icon"><span class="fas fa-user-tie"></span></span>
                             <span class="nav-link-text ps-1">Pengurus</span>
@@ -124,7 +124,7 @@
                 @if($showCommunitySportsMenus)
                 <!-- Pelatih -->
                 <li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('panel.coaches.*') ? 'active' : '' }}" href="{{ Route::has('panel.coaches.index') ? route('panel.coaches.index') : '#' }}" role="button">
+                    <a class="nav-link {{ request()->routeIs('panel.coaches.*') ? 'active' : '' }}" href="{{ Route::has('panel.coaches.index') ? route('panel.coaches.index') : '#' }}">
                         <div class="d-flex align-items-center">
                             <span class="nav-link-icon"><span class="fas fa-chalkboard-teacher"></span></span>
                             <span class="nav-link-text ps-1">Pelatih & Tenaga Pendukung</span>
@@ -134,7 +134,7 @@
 
                 <!-- Roster Atlet -->
                 <li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('panel.athletes.*') ? 'active' : '' }}" href="{{ Route::has('panel.athletes.index') ? route('panel.athletes.index') : '#' }}" role="button">
+                    <a class="nav-link {{ request()->routeIs('panel.athletes.*') ? 'active' : '' }}" href="{{ Route::has('panel.athletes.index') ? route('panel.athletes.index') : '#' }}">
                         <div class="d-flex align-items-center">
                             <span class="nav-link-icon"><span class="fas fa-running"></span></span>
                             <span class="nav-link-text ps-1">Roster Atlet</span>
@@ -144,7 +144,7 @@
 
                 <!-- Dokumen Legalitas -->
                 <li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('panel.documents.*') ? 'active' : '' }}" href="{{ Route::has('panel.documents.index') ? route('panel.documents.index') : '#' }}" role="button">
+                    <a class="nav-link {{ request()->routeIs('panel.documents.*') ? 'active' : '' }}" href="{{ Route::has('panel.documents.index') ? route('panel.documents.index') : '#' }}">
                         <div class="d-flex align-items-center">
                             <span class="nav-link-icon"><span class="fas fa-file-contract"></span></span>
                             <span class="nav-link-text ps-1">Dokumen Legalitas</span>
@@ -156,7 +156,7 @@
 
                 <!-- Undangan -->
                 <li class="nav-item">
-                    <a class="nav-link" href="{{ Route::has('panel.athletes.index') ? route('panel.athletes.index') . '#invitations' : '#' }}" role="button">
+                    <a class="nav-link" href="{{ Route::has('panel.athletes.index') ? route('panel.athletes.index') . '#invitations' : '#' }}">
                         <div class="d-flex align-items-center">
                             <span class="nav-link-icon"><span class="fas fa-envelope-open-text"></span></span>
                             <span class="nav-link-text ps-1">Undangan</span>
@@ -178,8 +178,8 @@
                 </li>
                 @endif
                 @endif
-                @php($canUseShortLinks = auth()->user()?->is_active && auth()->user()->hasAnyRole(['organizer', 'superadmin']) && Route::has('panel.short-links.index'))
-                @php($canUsePhotobooth = auth()->user()?->is_active && auth()->user()->hasAnyRole(['organizer', 'superadmin']) && Route::has('panel.photobooth.index'))
+                @php($canUseShortLinks = auth()->user()?->is_active && auth()->user()->hasAnyRole(['community_manager', 'organizer', 'superadmin']) && Route::has('panel.short-links.index'))
+                @php($canUsePhotobooth = auth()->user()?->is_active && auth()->user()->hasAnyRole(['community_manager', 'organizer', 'superadmin']) && Route::has('panel.photobooth.index'))
                 @if(($canManageCommunityLinks && Route::has('panel.community-links.index')) || $canUseScoreboard || $canUseShortLinks || $canUsePhotobooth)
                 <li class="nav-item">
                     <div class="row navbar-vertical-label-wrapper mt-3 mb-2">
@@ -228,7 +228,7 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link {{ request()->routeIs('panel.my-requests.*') ? 'active' : '' }}" href="{{ Route::has('panel.my-requests.index') ? route('panel.my-requests.index') : '#' }}" role="button">
+                    <a class="nav-link {{ request()->routeIs('panel.my-requests.*') ? 'active' : '' }}" href="{{ Route::has('panel.my-requests.index') ? route('panel.my-requests.index') : '#' }}">
                         <div class="d-flex align-items-center">
                             <span class="nav-link-icon"><span class="fas fa-inbox"></span></span>
                             <span class="nav-link-text ps-1">Permintaan Saya</span>

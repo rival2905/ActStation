@@ -69,21 +69,35 @@
                 @auth
                     @if(! request()->routeIs('panel.school-registrations.show', 'panel.school-registrations.verify', 'panel.school-registrations.consume'))
                         @php
-                            $unverifiedSchoolReg = \App\Modules\Community\Models\SchoolRegistration::query()
+                            $activeSchoolReg = \App\Modules\Community\Models\SchoolRegistration::query()
                                 ->where('user_id', auth()->id())
-                                ->whereNull('email_verified_at')
                                 ->whereIn('status', ['pending', 'approved'])
                                 ->latest('id')
                                 ->first();
                         @endphp
-                        @if($unverifiedSchoolReg)
+                        @if($activeSchoolReg && ! $activeSchoolReg->email_verified_at)
                             <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="alert">
                                 <div class="fs-10">
                                     <span class="fas fa-exclamation-triangle me-1" aria-hidden="true"></span>
-                                    <strong>Email resmi sekolah belum diverifikasi</strong> ({{ $unverifiedSchoolReg->contact_email }}).
-                                    Anda tetap dapat menyiapkan draft tim sambil memverifikasi atau mengganti email sekolah.
+                                    <strong>Email resmi sekolah belum diverifikasi</strong> ({{ $activeSchoolReg->contact_email }}).
+                                    Verifikasi email sekolah untuk membuka seluruh fitur panel komunitas.
                                 </div>
-                                <a href="{{ route('panel.school-registrations.show', $unverifiedSchoolReg->id) }}" class="btn btn-sm btn-outline-dark flex-shrink-0">Verifikasi / Ubah Email</a>
+                                <a href="{{ route('panel.school-registrations.show', $activeSchoolReg->id) }}" class="btn btn-sm btn-outline-dark flex-shrink-0">Verifikasi / Ubah Email</a>
+                            </div>
+                        @elseif($activeSchoolReg && $activeSchoolReg->email_verified_at && $activeSchoolReg->status !== 'approved')
+                            <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="alert">
+                                <div class="fs-10">
+                                    <span class="fas fa-file-exclamation fas fa-exclamation-triangle me-1" aria-hidden="true"></span>
+                                    <strong>Berkas kewenangan sekolah belum diverifikasi admin.</strong>
+                                    @if($activeSchoolReg->evidence_path)
+                                        Berkas bukti kewenangan sudah diunggah dan sedang menunggu pemeriksaan admin.
+                                    @else
+                                        Fitur panel komunitas sudah terbuka setelah verifikasi email, namun harap segera unggah bukti kewenangan sekolah (SK / surat tugas).
+                                    @endif
+                                </div>
+                                <a href="{{ route('panel.school-registrations.show', $activeSchoolReg->id) }}" class="btn btn-sm btn-outline-dark flex-shrink-0">
+                                    {{ $activeSchoolReg->evidence_path ? 'Lihat Status Berkas' : 'Unggah Berkas' }}
+                                </a>
                             </div>
                         @endif
                     @endif

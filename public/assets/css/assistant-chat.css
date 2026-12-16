@@ -1,12 +1,17 @@
+main.main .content {
+    padding-bottom: 5rem;
+}
+
 .assistant-chat-launcher {
     position: fixed;
-    right: 1.25rem;
-    bottom: calc(1.25rem + env(safe-area-inset-bottom));
+    right: 1rem;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
     z-index: 1035;
-    max-width: calc(100vw - 2.5rem);
-    min-height: 44px;
+    max-width: calc(100vw - 2rem);
+    min-height: 40px;
     border-radius: 2rem;
-    padding: 0.55rem 1.25rem;
+    padding: 0.45rem 1rem;
+    font-size: 0.85rem;
     font-weight: 600;
 }
 

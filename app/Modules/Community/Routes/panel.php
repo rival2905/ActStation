@@ -46,7 +46,7 @@ Route::post('logout', [PanelAuthController::class, 'logout'])
     ->name('logout');
 
 // Personal tool: no active community required.
-Route::prefix('short-links')->name('short-links.')->middleware(['auth', 'EnsurePanelAccess', 'role:organizer|superadmin'])->group(function (): void {
+Route::prefix('short-links')->name('short-links.')->middleware(['auth', 'EnsurePanelAccess', 'role:community_manager|organizer|superadmin'])->group(function (): void {
     Route::get('/', [ShortLinkController::class, 'index'])->name('index');
     Route::post('/', [ShortLinkController::class, 'store'])->middleware('throttle:10,1,short-links-create:')->name('store');
     Route::delete('{code}', [ShortLinkController::class, 'destroy'])->where('code', ShortLink::CODE_PATTERN)->name('destroy');

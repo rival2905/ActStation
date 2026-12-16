@@ -743,6 +743,25 @@
         document.body.removeChild(temp);
     }
 
+    function activateAthleteTabFromHash() {
+        var hash = window.location.hash;
+        var map = {
+            '#invitations': 'invitations-tab',
+            '#pending': 'pending-tab',
+            '#roster': 'roster-tab'
+        };
+        var tabId = map[hash];
+        if (!tabId) return;
+        var tabEl = document.getElementById(tabId);
+        if (tabEl && window.bootstrap && window.bootstrap.Tab) {
+            window.bootstrap.Tab.getOrCreateInstance(tabEl).show();
+            tabEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', activateAthleteTabFromHash);
+    window.addEventListener('hashchange', activateAthleteTabFromHash);
+
     // Aliases to guarantee no call sites break
     window.copyInvitationLink = copyInvitationLink;
     window.copyLink = copyInvitationLink;

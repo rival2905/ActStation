@@ -39,11 +39,33 @@
             <div class="alert alert-success mb-3" role="alert">
                 Kewenangan sekolah telah disetujui.
             </div>
+        @elseif($registration->email_verified_at)
+            <div class="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="status">
+                <div class="fs-10">
+                    <span class="fas fa-unlock-alt me-1" aria-hidden="true"></span>
+                    <strong>Sekolah tersimpan — email terverifikasi, seluruh fitur panel komunitas kini terbuka!</strong><br>
+                    Anda sudah dapat mengelola profil sekolah, pengurus, pelatih, roster atlet, dan pendaftaran turnamen secara penuh.
+                </div>
+                <a href="{{ $resumeUrl ?: route('panel.community-events.index') }}" class="btn btn-primary btn-sm flex-shrink-0">
+                    <span class="fas fa-arrow-right me-1" aria-hidden="true"></span>{{ $resumeUrl ? 'Lanjut Daftar Event' : 'Lanjut Kelola & Turnamen' }}
+                </a>
+            </div>
+            <div class="alert alert-warning d-flex align-items-start gap-2 mb-3" role="alert">
+                <span class="fas fa-exclamation-triangle mt-1 flex-shrink-0" aria-hidden="true"></span>
+                <div class="fs-10">
+                    <strong>Berkas kewenangan sekolah belum diverifikasi admin.</strong>
+                    @if($registration->evidence_path)
+                        Bukti kewenangan (SK / surat tugas) sudah diunggah dan sedang menunggu pemeriksaan admin.
+                    @else
+                        Harap unggah bukti kewenangan sekolah (SK atau surat tugas) di bawah ini agar status kewenangan dapat diverifikasi admin.
+                    @endif
+                </div>
+            </div>
         @else
             <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="status">
                 <div class="fs-10">
-                    <strong>Sekolah tersimpan — Anda sudah bisa mulai menyiapkan tim!</strong><br>
-                    Buat draft tim dan bagikan <strong>Link Roster Atlet</strong> sekarang sambil menunggu pemeriksaan kewenangan oleh admin.
+                    <strong>Sekolah tersimpan — verifikasi email sekolah untuk membuka seluruh fitur panel!</strong><br>
+                    Anda tetap dapat menyiapkan draft tim sekarang sambil memverifikasi email resmi sekolah.
                 </div>
                 <a href="{{ $resumeUrl ?: route('panel.community-events.index') }}" class="btn btn-primary btn-sm flex-shrink-0">
                     <span class="fas fa-arrow-right me-1" aria-hidden="true"></span>{{ $resumeUrl ? 'Lanjut Daftar Event' : 'Lanjut Siapkan Tim & Turnamen' }}
@@ -88,7 +110,7 @@
                     <div class="mt-1">
                         <span class="badge {{ $currentCommStatus['class'] }}">{{ $currentCommStatus['label'] }}</span>
                     </div>
-                    @if($canTransfer && in_array($communityStatusKey, ['draft', 'rejected'], true))
+                    @if(($canRequestLegalityVerification ?? $canTransfer) && in_array($communityStatusKey, ['draft', 'rejected'], true))
                         <form method="POST" action="{{ route('panel.school-registrations.request-verification', $registration->id) }}" class="mt-3">
                             @csrf
                             <button type="submit" class="btn btn-primary btn-sm">{{ $communityStatusKey === 'rejected' ? 'Ajukan Ulang Verifikasi Legalitas' : 'Ajukan Verifikasi Legalitas' }}</button>

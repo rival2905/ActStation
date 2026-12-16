@@ -97,16 +97,24 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
 
     public function authorityWorkspace(SchoolRegistration $registration, User $actor): array
     {
+        $isActiveOfficial = CommunityOfficial::where('community_id', $registration->community_id)
+            ->where('user_id', $actor->id)
+            ->where('status', 'active')
+            ->whereNull('ended_at')
+            ->exists();
+
+        $canManageWithVerifiedEmail = $actor->is_active
+            && (int) $registration->user_id === (int) $actor->id
+            && $registration->email_verified_at !== null
+            && (bool) $registration->community?->is_active
+            && $isActiveOfficial;
+
         return [
             'pendingChange' => SchoolAuthorityChange::where('school_registration_id', $registration->id)
                 ->where('status', 'pending')->where('expires_at', '>', now())->latest('id')->first(),
-            'canTransfer' => $actor->is_active
-                && (int) $registration->user_id === (int) $actor->id
-                && $registration->status === 'approved'
-                && $registration->email_verified_at !== null
-                && (bool) $registration->community?->is_active
-                && CommunityOfficial::where('community_id', $registration->community_id)->where('user_id', $actor->id)
-                    ->where('status', 'active')->whereNull('ended_at')->exists(),
+            'canRequestLegalityVerification' => $canManageWithVerifiedEmail,
+            'canTransfer' => $canManageWithVerifiedEmail
+                && $registration->status === 'approved',
         ];
     }
 
@@ -116,7 +124,7 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
             $record = SchoolRegistration::where('user_id', $actor->id)->whereKey($registrationId)->lockForUpdate()->firstOrFail();
             $owner = User::whereKey($actor->id)->where('is_active', true)->firstOrFail();
             $school = Community::whereKey($record->community_id)->where('subtype', 'school')->where('is_active', true)->lockForUpdate()->firstOrFail();
-            abort_unless($record->status === 'approved' && $record->email_verified_at, 403);
+            abort_unless($record->email_verified_at !== null && in_array($record->status, ['pending', 'approved'], true), 403);
             CommunityOfficial::where('community_id', $school->id)->where('user_id', $owner->id)->where('status', 'active')->whereNull('ended_at')->lockForUpdate()->firstOrFail();
             try {
                 app(CommunityLifecycle::class)->submit($school);
@@ -417,6 +425,20 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
                 'expires_at' => null,
             ]);
 
+            // Unlock community panel features immediately once official school email is verified,
+            // while keeping admin evidence review status as pending.
+            $official = CommunityOfficial::where('community_id', $school->id)
+                ->where('user_id', $requester->id)
+                ->whereIn('status', ['pending', 'active'])
+                ->whereNull('ended_at')
+                ->lockForUpdate()
+                ->first();
+
+            if ($official && $official->status !== 'active') {
+                $official->update(['status' => 'active']);
+            }
+            $requester->assignRole(Role::firstOrCreate(['name' => 'community_manager', 'guard_name' => 'web'], ['panel_access' => 'external']));
+
             $this->audit('updated', $registration, ['email_verified_at' => null], [
                 'email_verified_at' => $verifiedAt,
                 'verified_via' => $freshActor && (int) $freshActor->id === (int) $registration->user_id ? 'owner_session' : 'mailbox_token',
@@ -455,12 +477,14 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
             if ($approved) {
                 $official = CommunityOfficial::where('community_id', $school->id)
                     ->where('user_id', $requester->id)
-                    ->where('status', 'pending')
+                    ->whereIn('status', ['pending', 'active'])
                     ->whereNull('ended_at')
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                $official->update(['status' => 'active']);
+                if ($official->status !== 'active') {
+                    $official->update(['status' => 'active']);
+                }
                 $requester->assignRole(Role::firstOrCreate(['name' => 'community_manager', 'guard_name' => 'web'], ['panel_access' => 'external']));
             }
 
