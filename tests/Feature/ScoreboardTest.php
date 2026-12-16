@@ -34,6 +34,63 @@ beforeEach(function (): void {
     ], $extra));
 });
 
+test('panel keeps active pagination separate from private results and preserves filters', function (): void {
+    for ($i = 1; $i <= 9; $i++) {
+        ($this->createQuick)(['home_name' => 'Tim '.$i])->assertCreated();
+    }
+    $url = '/panel/scoreboard?q=Tim&sport_category_id='.$this->sport->id;
+    $this->get($url)->assertOk()->assertSee('active_page=2', false)
+        ->assertViewHas('activeSessions', fn ($active) => $active->count() === 8 && $active->total() === 9
+            && str_contains($active->nextPageUrl(), 'q=Tim') && str_ends_with($active->nextPageUrl(), '#sesi-aktif'));
+    $this->get($url.'&active_page=2')->assertOk()
+        ->assertViewHas('activeSessions', fn ($active) => $active->count() === 1)
+        ->assertViewHas('history', fn ($history) => $history->currentPage() === 1);
+});
+
+test('panel accepts whole regulation minutes and starts with stopped clocks', function (): void {
+    ($this->createQuick)()->assertCreated()->assertJsonPath('data.state.game_clock.remaining_ms', 600000);
+    ($this->createQuick)(['period_minutes' => '8'])->assertCreated()
+        ->assertJsonPath('data.state.ruleset.period_ms', 480000)
+        ->assertJsonPath('data.state.game_clock.remaining_ms', 480000)
+        ->assertJsonPath('data.state.game_clock.running', false)
+        ->assertJsonPath('data.state.shot_clock.running', false)
+        ->assertJsonPath('data.state.ruleset.overtime_ms', 300000)
+        ->assertJsonPath('data.state.revision', 0);
+    foreach ([0, 100, 2.5, 'bad', null] as $minutes) {
+        ($this->createQuick)(['period_minutes' => $minutes])->assertUnprocessable()->assertJsonValidationErrors('period_minutes');
+    }
+    ($this->createQuick)(['mode' => 'recorded'])->assertJsonValidationErrors(['home_name', 'away_name']);
+    expect(ScoreboardSession::where('community_id', $this->community->id)->count())->toBe(2);
+});
+
+test('panel lists projected clocks without committing a revision or exposing control state', function (): void {
+    $this->freezeTime();
+    $s = ($this->createQuick)(['period_minutes' => 1])->assertCreated()->json('data');
+    $started = $this->postJson('/api/v1/scoreboard/sessions/'.$s['id'].'/commands', scoreboardCommand($s, 'game_clock.start'))
+        ->assertOk()->json('data.snapshot');
+    $this->travel(2)->seconds();
+    $this->get('/panel/scoreboard')->assertOk()->assertSee('Berjalan · 00:58')
+        ->assertSee('?focus=1')->assertSee('/display/main')->assertDontSee('deadline_ms')->assertDontSee('shot_access');
+    $this->travel(60)->seconds();
+    $this->get('/panel/scoreboard')->assertOk()->assertSee('Waktu habis · 00:00');
+    $persisted = ScoreboardSession::findOrFail($s['id'])->state;
+    expect($persisted['revision'])->toBe($started['state']['revision'])
+        ->and($persisted['game_clock']['running'])->toBeTrue();
+});
+
+test('panel searches literal team and venue terms inside the active community only', function (): void {
+    ($this->createQuick)(['home_name' => 'Tim 50%', 'away_name' => 'Utara', 'location' => 'GOR_A'])->assertCreated();
+    ($this->createQuick)(['home_name' => 'Tim 500', 'away_name' => 'Selatan', 'location' => 'GORXA'])->assertCreated();
+    $other = ($this->createQuick)(['home_name' => 'Rahasia', 'away_name' => 'Utara', 'location' => 'GOR_A'])->assertCreated()->json('data.id');
+    ScoreboardSession::whereKey($other)->update(['community_id' => Community::factory()->create()->id]);
+    foreach (['Utara', 'GOR_A', '50%'] as $term) {
+        $this->get('/panel/scoreboard?q='.rawurlencode($term))->assertOk()->assertSee('Tim 50%')->assertDontSee('Tim 500')
+            ->assertDontSee('Rahasia')->assertViewHas('activeSessions', fn ($sessions) => $sessions->total() === 1);
+    }
+    $this->get('/panel/scoreboard?q[]=X')->assertUnprocessable();
+    $this->get('/panel/scoreboard?q='.str_repeat('x', 151))->assertUnprocessable();
+});
+
 test('shot sharing grants expire rotate revoke and only permit scoped commands', function (): void {
     $this->freezeTime();
     $s = ($this->createQuick)()->assertCreated()->json('data');
@@ -280,6 +337,12 @@ test('quick optional recording finalizes same state once with private nonofficia
     expect(ScoreboardSession::where('community_id', $this->community->id)->count())->toBe(1);
     $this->get('/panel/scoreboard')->assertOk()->assertViewHas('history', fn ($history) => $history->total() === (int) $record)
         ->assertViewHas('activeSessions', fn ($sessions) => $sessions->isEmpty());
+    $panel = $this->get('/panel/scoreboard?q=Latihan')->assertOk();
+    if ($record) {
+        $panel->assertSee('Skor per periode')->assertSee('data-home="Latihan A"', false)->assertSee('Main lagi');
+    } else {
+        $panel->assertDontSee('Main lagi')->assertDontSee('Latihan A');
+    }
     $finish['command_id'] = (string) Str::uuid();
     $finish['record_result'] = true;
     $finish['expected_revision']++;

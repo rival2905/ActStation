@@ -12,6 +12,7 @@ Route::middleware(['auth', 'EnsurePanelAccess'])->prefix('school-registrations')
     Route::post('{registration}/authority', [SchoolAuthorityController::class, 'store'])->middleware('throttle:3,1')->name('authority');
     Route::get('{registration}', [SchoolRegistrationController::class, 'show'])->name('show');
     Route::put('{registration}/email', [SchoolRegistrationController::class, 'updateEmail'])->middleware('throttle:5,1')->name('update-email');
+    Route::post('{registration}/logo', [SchoolRegistrationController::class, 'logo'])->middleware('throttle:10,1')->name('logo');
     Route::post('{registration}/resend', [SchoolRegistrationController::class, 'resend'])->middleware('throttle:3,1')->name('resend');
     Route::post('{registration}/evidence', [SchoolRegistrationController::class, 'evidence'])->middleware('throttle:5,1')->name('evidence');
 });

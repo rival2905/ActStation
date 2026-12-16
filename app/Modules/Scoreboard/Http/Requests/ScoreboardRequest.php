@@ -30,6 +30,7 @@ class ScoreboardRequest extends FormRequest
                 'sport_category_id' => ['required', 'integer', 'min:1'],
                 'mode' => ['required', 'in:quick,recorded'],
                 'kind' => ['required', 'in:practice,friendly'],
+                'period_minutes' => ['sometimes', 'integer', 'between:1,99'],
                 'home_name' => [$this->input('mode') === 'recorded' ? 'required' : 'nullable', 'string', 'max:40'],
                 'away_name' => [$this->input('mode') === 'recorded' ? 'required' : 'nullable', 'string', 'max:40'],
                 'location' => ['nullable', 'string', 'max:150'],

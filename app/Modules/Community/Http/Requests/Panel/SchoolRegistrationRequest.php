@@ -49,6 +49,12 @@ class SchoolRegistrationRequest extends FormRequest
             ];
         }
 
+        if ($this->routeIs('panel.school-registrations.logo')) {
+            return [
+                'logo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            ];
+        }
+
         return [
             'action' => ['required', 'string', 'in:approve,reject'],
             'reason' => ['required_if:action,reject', 'nullable', 'string', 'max:2000'],

@@ -7,6 +7,7 @@ namespace App\Modules\MasterData\Services;
 use App\Contracts\DTOs\SchoolSummary;
 use App\Contracts\SchoolLookup;
 use App\Modules\MasterData\Models\School;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class SchoolLookupService implements SchoolLookup
@@ -23,7 +24,10 @@ class SchoolLookupService implements SchoolLookup
             return null;
         }
 
-        $isRegistered = DB::table('communities')->where('npsn', $school->npsn)->exists();
+        $isRegistered = DB::table('communities')
+            ->whereNull('deleted_at')
+            ->where('npsn', $school->npsn)
+            ->exists();
 
         return new SchoolSummary(
             id: (int) $school->id,
@@ -83,31 +87,7 @@ class SchoolLookupService implements SchoolLookup
         );
         $tokens = array_values(array_filter(explode(' ', $normalizedForTokens), fn ($t) => strlen($t) >= 1));
 
-        $schoolsQuery = School::query()
-            ->with('city')
-            ->where(function ($sub) use ($terms, $tokens, $q): void {
-                foreach ($terms as $index => $term) {
-                    if ($index === 0) {
-                        $sub->where('name', 'like', "%{$term}%");
-                    } else {
-                        $sub->orWhere('name', 'like', "%{$term}%");
-                    }
-                }
-                $sub->orWhere('npsn', 'like', "%{$q}%");
-
-                if (count($tokens) >= 2) {
-                    $sub->orWhere(function ($tokenQuery) use ($tokens): void {
-                        foreach ($tokens as $token) {
-                            $tokenQuery->where(function ($part) use ($token): void {
-                                $part->where('name', 'like', "%{$token}%")
-                                    ->orWhere('address', 'like', "%{$token}%")
-                                    ->orWhereHas('city', fn ($c) => $c->where('nama', 'like', "%{$token}%"));
-                            });
-                        }
-                    });
-                }
-            });
-
+        $levels = null;
         if ($level) {
             $levels = match ($level) {
                 'school_sd', 'sd' => ['sd'],
@@ -116,20 +96,93 @@ class SchoolLookupService implements SchoolLookup
                 'smk' => ['smk'],
                 default => [$level],
             };
-            $schoolsQuery->whereIn('school_level', $levels);
         }
 
-        if ($cityId) {
-            $schoolsQuery->where('city_id', $cityId);
-        }
+        $baseQuery = function () use ($levels, $cityId) {
+            $queryBuilder = School::query()->with('city');
+            if ($levels !== null) {
+                $queryBuilder->whereIn('school_level', $levels);
+            }
+            if ($cityId) {
+                $queryBuilder->where('city_id', $cityId);
+            }
 
-        $schools = $schoolsQuery->orderBy('name')->limit($limit)->get();
+            return $queryBuilder;
+        };
+
+        // Fast path 1: Numeric NPSN prefix search (uses schools_npsn_unique index).
+        if (ctype_digit($q)) {
+            $schools = $baseQuery()
+                ->where('npsn', 'like', "{$q}%")
+                ->orderBy('npsn')
+                ->limit($limit)
+                ->get();
+        } else {
+            // Fast path 2: Direct school name match (no correlated wilayah subquery).
+            $schools = $baseQuery()
+                ->where(function ($sub) use ($terms): void {
+                    foreach ($terms as $index => $term) {
+                        if ($index === 0) {
+                            $sub->where('name', 'like', "%{$term}%");
+                        } else {
+                            $sub->orWhere('name', 'like', "%{$term}%");
+                        }
+                    }
+                })
+                ->orderBy('name')
+                ->limit($limit)
+                ->get();
+
+            // Fallback: Multi-token match across name, address, and cached city list (~514 Indonesian cities).
+            if ($schools->count() < $limit && count($tokens) >= 2) {
+                $allCities = Cache::remember('master_data:wilayah_cities:v1', 86400, static function (): array {
+                    return DB::table('wilayah')
+                        ->whereRaw('CHAR_LENGTH(kode) = 5')
+                        ->pluck('nama', 'kode')
+                        ->all();
+                });
+
+                $cityIdsByToken = [];
+                foreach ($tokens as $token) {
+                    if (strlen($token) >= 3) {
+                        $matched = [];
+                        foreach ($allCities as $kode => $nama) {
+                            if (stripos((string) $nama, $token) !== false) {
+                                $matched[] = (string) $kode;
+                            }
+                        }
+                        $cityIdsByToken[$token] = $matched;
+                    }
+                }
+
+                $existingIds = $schools->pluck('id')->all();
+                $extra = $baseQuery()
+                    ->when($existingIds !== [], fn ($qb) => $qb->whereNotIn('id', $existingIds))
+                    ->where(function ($tokenQuery) use ($tokens, $cityIdsByToken): void {
+                        foreach ($tokens as $token) {
+                            $tokenQuery->where(function ($part) use ($token, $cityIdsByToken): void {
+                                $part->where('name', 'like', "%{$token}%")
+                                    ->orWhere('address', 'like', "%{$token}%");
+                                if (! empty($cityIdsByToken[$token])) {
+                                    $part->orWhereIn('city_id', $cityIdsByToken[$token]);
+                                }
+                            });
+                        }
+                    })
+                    ->orderBy('name')
+                    ->limit($limit - $schools->count())
+                    ->get();
+
+                $schools = $schools->concat($extra);
+            }
+        }
 
         if ($schools->isEmpty()) {
             return [];
         }
 
         $registeredNpsns = DB::table('communities')
+            ->whereNull('deleted_at')
             ->whereIn('npsn', $schools->pluck('npsn'))
             ->pluck('npsn')
             ->flip();

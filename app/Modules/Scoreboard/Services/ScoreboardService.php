@@ -128,12 +128,30 @@ class ScoreboardService
         $community = $this->community($request);
         $filter = $request->query('sport_category_id');
         abort_if($filter !== null && (! is_string($filter) || ! ctype_digit($filter)), 422);
+        $search = $request->query('q') ?? '';
+        abort_if(! is_string($search) || mb_strlen($search) > 150, 422);
         $query = ScoreboardSession::where('community_id', $community->id)->when($filter !== null, fn ($q) => $q->where('sport_category_id', (int) $filter));
+        if ($search !== '') {
+            $pattern = '%'.strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+            $query->where(fn ($q) => $q->whereRaw("home_name LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("away_name LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("location LIKE ? ESCAPE '!'", [$pattern]));
+        }
+
+        $asOf = now();
+        $active = (clone $query)->where('status', 'active')->latest('updated_at')->orderByDesc('id')
+            ->paginate(8, ['*'], 'active_page')->withQueryString()->fragment('sesi-aktif');
+        // Project all clocks at the same instant without persisting expirations on a list request.
+        foreach ($active as $session) {
+            $session->state = $this->engine->materialize($session->state, (int) $asOf->getTimestampMs());
+        }
 
         return [
             'community' => $community, 'sports' => $this->sports->all(),
-            'activeSessions' => (clone $query)->where('status', 'active')->latest()->get(),
-            'history' => (clone $query)->where('status', 'finished')->whereNotNull('result')->latest('finished_at')->paginate(20)->withQueryString(),
+            'defaultPeriodMinutes' => BasketballEngine::DEFAULT_PERIOD_MINUTES,
+            'activeSessions' => $active, 'asOf' => $asOf, 'search' => $search,
+            'history' => (clone $query)->where('status', 'finished')->whereNotNull('result')
+                ->latest('finished_at')->orderByDesc('id')->paginate(10)->withQueryString()->fragment('hasil'),
         ];
     }
 
@@ -153,7 +171,8 @@ class ScoreboardService
                 'id' => $id, 'community_id' => $community->id, 'sport_category_id' => $input['sport_category_id'],
                 'created_by' => $request->user()->id, 'mode' => $input['mode'], 'kind' => $input['kind'],
                 'home_name' => $home, 'away_name' => $away, 'location' => $input['location'] ?? null,
-                'state' => $this->engine->initial($id, $home, $away, $this->nowMs()), 'started_at' => now(),
+                'state' => $this->engine->initial($id, $home, $away, $this->nowMs(), (int) ($input['period_minutes'] ?? BasketballEngine::DEFAULT_PERIOD_MINUTES)),
+                'started_at' => now(),
                 'status' => 'active',
             ]);
         });

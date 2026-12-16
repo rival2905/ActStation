@@ -27,8 +27,10 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
 {
     public function registerSchool(User $requester, array $data, ?UploadedFile $evidence = null): SchoolRegistration
     {
+        $storedLogoPath = null;
+
         try {
-            return DB::transaction(function () use ($requester, $data, $evidence): SchoolRegistration {
+            return DB::transaction(function () use ($requester, $data, $evidence, &$storedLogoPath): SchoolRegistration {
                 $freshRequester = User::whereKey($requester->id)->lockForUpdate()->firstOrFail();
                 abort_unless((bool) $freshRequester->is_active, 403);
 
@@ -39,6 +41,11 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
                     throw ValidationException::withMessages([
                         'npsn' => 'Sekolah sudah terdaftar. Hubungi pengurus atau admin untuk pemulihan akses.',
                     ]);
+                }
+
+                if (($data['logo'] ?? null) instanceof UploadedFile) {
+                    $storedLogoPath = $data['logo']->store('community_logos', 'public');
+                    $data['logo'] = $storedLogoPath;
                 }
 
                 $school = Community::create(array_merge($data, [
@@ -81,9 +88,19 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
                 return $registration;
             });
         } catch (UniqueConstraintViolationException) {
+            if ($storedLogoPath !== null && Storage::disk('public')->exists($storedLogoPath)) {
+                Storage::disk('public')->delete($storedLogoPath);
+            }
+
             throw ValidationException::withMessages([
                 'npsn' => 'Sekolah sudah terdaftar. Hubungi pengurus atau admin untuk pemulihan akses.',
             ]);
+        } catch (\Throwable $e) {
+            if ($storedLogoPath !== null && Storage::disk('public')->exists($storedLogoPath)) {
+                Storage::disk('public')->delete($storedLogoPath);
+            }
+
+            throw $e;
         }
     }
 
@@ -93,6 +110,54 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
         abort_unless((bool) $freshActor->is_active, 403);
 
         return SchoolRegistration::with(['community', 'user'])->where('user_id', $freshActor->id)->findOrFail($id);
+    }
+
+    public function updateLogo(int $registrationId, User $actor, UploadedFile $logo): SchoolRegistration
+    {
+        $freshActor = User::whereKey($actor->id)->firstOrFail();
+        abort_unless((bool) $freshActor->is_active, 403);
+
+        $newPath = null;
+
+        try {
+            return DB::transaction(function () use ($registrationId, $freshActor, $logo, &$newPath): SchoolRegistration {
+                $record = SchoolRegistration::where('user_id', $freshActor->id)
+                    ->whereKey($registrationId)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $school = Community::whereKey($record->community_id)
+                    ->where('subtype', 'school')
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $oldLogo = $school->logo;
+                $newPath = $logo->store('community_logos', 'public');
+                $school->update(['logo' => $newPath]);
+
+                DB::afterCommit(function () use ($oldLogo, $newPath): void {
+                    if (
+                        is_string($oldLogo)
+                        && $oldLogo !== ''
+                        && $oldLogo !== $newPath
+                        && ! str_contains($oldLogo, ':')
+                        && ! str_ends_with(strtolower($oldLogo), '.tmp')
+                        && Storage::disk('public')->exists($oldLogo)
+                    ) {
+                        Storage::disk('public')->delete($oldLogo);
+                    }
+                });
+
+                return $record->fresh(['community', 'user']);
+            });
+        } catch (\Throwable $e) {
+            if ($newPath !== null && Storage::disk('public')->exists($newPath)) {
+                Storage::disk('public')->delete($newPath);
+            }
+
+            throw $e;
+        }
     }
 
     public function authorityWorkspace(SchoolRegistration $registration, User $actor): array

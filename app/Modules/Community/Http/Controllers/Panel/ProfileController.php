@@ -102,44 +102,59 @@ class ProfileController extends PanelBaseController
         }
 
         if ($data['subtype'] === 'school') {
+            if ($request->hasFile('logo')) {
+                $data['logo'] = $request->file('logo');
+            }
+
             $registration = app(SchoolOnboardingService::class)->registerSchool($user, $data);
 
             return redirect()->route('panel.school-registrations.show', $registration->id)->with('success', 'Sekolah tersimpan. Konfirmasi email resmi dan unggah bukti kewenangan untuk mengaktifkan pengelolaan.');
         }
 
-        DB::transaction(function () use ($data, $user, $request): Community {
-            if ($request->hasFile('logo')) {
-                $data['logo'] = $request->file('logo')->store('community_logos', 'public');
+        $storedLogoPath = null;
+
+        try {
+            DB::transaction(function () use ($data, $user, $request, &$storedLogoPath): Community {
+                if ($request->hasFile('logo')) {
+                    $storedLogoPath = $request->file('logo')->store('community_logos', 'public');
+                    $data['logo'] = $storedLogoPath;
+                }
+
+                $slug = Str::slug($data['name']);
+                $originalSlug = $slug;
+                $count = 1;
+                while (Community::where('slug', $slug)->exists()) {
+                    $slug = "{$originalSlug}-{$count}";
+                    $count++;
+                }
+                $data['slug'] = $slug;
+                $data['status'] = 'draft';
+                $data['is_active'] = true;
+
+                $community = Community::create($data);
+
+                CommunityOfficial::create([
+                    'community_id' => $community->id,
+                    'user_id' => $user->id,
+                    'position' => 'manager',
+                    'status' => 'active',
+                    'started_at' => now()->toDateString(),
+                    'ended_at' => null,
+                ]);
+
+                if (! $user->hasRole('community_manager')) {
+                    $user->assignRole('community_manager');
+                }
+
+                return $community;
+            });
+        } catch (\Throwable $e) {
+            if ($storedLogoPath !== null && Storage::disk('public')->exists($storedLogoPath)) {
+                Storage::disk('public')->delete($storedLogoPath);
             }
 
-            $slug = Str::slug($data['name']);
-            $originalSlug = $slug;
-            $count = 1;
-            while (Community::where('slug', $slug)->exists()) {
-                $slug = "{$originalSlug}-{$count}";
-                $count++;
-            }
-            $data['slug'] = $slug;
-            $data['status'] = 'draft';
-            $data['is_active'] = true;
-
-            $community = Community::create($data);
-
-            CommunityOfficial::create([
-                'community_id' => $community->id,
-                'user_id' => $user->id,
-                'position' => 'manager',
-                'status' => 'active',
-                'started_at' => now()->toDateString(),
-                'ended_at' => null,
-            ]);
-
-            if (! $user->hasRole('community_manager')) {
-                $user->assignRole('community_manager');
-            }
-
-            return $community;
-        });
+            throw $e;
+        }
 
         return redirect()
             ->to(app(EventRegistrationReturn::class)->destination($request) ?? route('panel.profile.show'))

@@ -11,6 +11,7 @@ use App\Modules\Community\Models\SchoolRegistration;
 use App\Modules\Community\Services\SchoolOnboardingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class SchoolRegistrationController extends Controller
@@ -19,9 +20,16 @@ class SchoolRegistrationController extends Controller
     {
         abort_unless((bool) $request->user()?->is_active, 403);
         $record = $service->owned($registration, $request->user());
+        $logoPath = $record->community?->logo;
+        $hasValidLogo = is_string($logoPath)
+            && $logoPath !== ''
+            && ! str_contains($logoPath, ':')
+            && ! str_ends_with(strtolower($logoPath), '.tmp')
+            && Storage::disk('public')->exists($logoPath);
 
         return view('panel.school_registrations.show', [
             'registration' => $record,
+            'hasValidLogo' => $hasValidLogo,
             'resumeUrl' => $service->resolveEventResumptionUrl($registration),
             ...$service->authorityWorkspace($record, $request->user()),
         ]);
@@ -99,6 +107,13 @@ class SchoolRegistrationController extends Controller
         $service->storeEvidence($registration, $request->user(), $request->file('evidence'));
 
         return back()->with('success', 'Bukti kewenangan tersimpan untuk pemeriksaan admin.');
+    }
+
+    public function logo(SchoolRegistrationRequest $request, int $registration, SchoolOnboardingService $service): RedirectResponse
+    {
+        $service->updateLogo($registration, $request->user(), $request->file('logo'));
+
+        return back()->with('success', 'Logo sekolah berhasil diperbarui.');
     }
 
     public function index(Request $request): View

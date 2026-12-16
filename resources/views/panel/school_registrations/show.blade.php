@@ -8,7 +8,103 @@
     </div>
     <div class="card-body">
         @if($registration->community)
-            <h6 class="fw-bold mb-3">{{ $registration->community->name }}</h6>
+            <div class="d-flex flex-wrap align-items-start gap-3 mb-3 pb-3 border-bottom">
+                <div class="flex-shrink-0">
+                    @if(! empty($hasValidLogo))
+                        <img
+                            id="schoolLogoPreviewImg"
+                            src="{{ Storage::url($registration->community->logo) }}"
+                            alt="Logo {{ $registration->community->name }}"
+                            class="rounded border bg-white p-1"
+                            style="width: 72px; height: 72px; object-fit: contain;"
+                        >
+                    @else
+                        <div
+                            id="schoolLogoPlaceholder"
+                            class="rounded border bg-body-tertiary d-flex flex-column align-items-center justify-content-center text-muted"
+                            style="width: 72px; height: 72px; border-style: dashed !important;"
+                            title="Logo sekolah belum tersedia"
+                        >
+                            <span class="fas fa-school fs-7 opacity-50" aria-hidden="true"></span>
+                            <span class="fs-11 mt-1">No Logo</span>
+                        </div>
+                        <img
+                            id="schoolLogoPreviewImg"
+                            src=""
+                            alt="Preview Logo {{ $registration->community->name }}"
+                            class="rounded border bg-white p-1 d-none"
+                            style="width: 72px; height: 72px; object-fit: contain;"
+                        >
+                    @endif
+                </div>
+
+                <div class="flex-grow-1 min-w-0">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div>
+                            <h6 class="fw-bold mb-0">{{ $registration->community->name }}</h6>
+                            @if($registration->npsn)
+                                <div class="text-muted fs-11 mt-1">NPSN: {{ $registration->npsn }}</div>
+                            @endif
+                        </div>
+
+                        @if(! empty($hasValidLogo))
+                            <button
+                                type="button"
+                                class="btn btn-outline-secondary btn-sm"
+                                data-bs-toggle="collapse"
+                                data-bs-target="#schoolLogoUploadBox"
+                                aria-expanded="{{ $errors->has('logo') ? 'true' : 'false' }}"
+                            >
+                                <span class="fas fa-image me-1" aria-hidden="true"></span>Ganti Logo
+                            </button>
+                        @endif
+                    </div>
+
+                    @if(empty($hasValidLogo))
+                        <div class="mt-2">
+                            <span class="badge badge-subtle-warning fs-11">
+                                <span class="fas fa-exclamation-circle me-1" aria-hidden="true"></span>Logo sekolah belum diunggah atau tidak ditemukan. Silakan unggah ulang di bawah ini.
+                            </span>
+                        </div>
+                    @endif
+
+                    <div
+                        id="schoolLogoUploadBox"
+                        class="collapse mt-2 {{ empty($hasValidLogo) || $errors->has('logo') ? 'show' : '' }}"
+                    >
+                        <form
+                            method="POST"
+                            action="{{ route('panel.school-registrations.logo', $registration->id) }}"
+                            enctype="multipart/form-data"
+                            class="border rounded p-2 bg-body-tertiary"
+                        >
+                            @csrf
+                            <label for="school_logo_input" class="form-label fs-11 fw-bold mb-1">
+                                {{ empty($hasValidLogo) ? 'Unggah Logo Sekolah' : 'Unggah Logo Baru' }} <span class="text-danger">*</span>
+                            </label>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <input
+                                    id="school_logo_input"
+                                    type="file"
+                                    name="logo"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    class="form-control form-control-sm @error('logo') is-invalid @enderror"
+                                    style="max-width: 320px;"
+                                    required
+                                    onchange="previewSchoolRegistrationLogo(this)"
+                                >
+                                <button type="submit" class="btn btn-primary btn-sm">
+                                    <span class="fas fa-upload me-1" aria-hidden="true"></span>Simpan Logo
+                                </button>
+                            </div>
+                            @error('logo')
+                                <div class="text-danger fs-11 mt-1">{{ $message }}</div>
+                            @enderror
+                            <div class="form-text fs-11 mb-0">Format: JPG, PNG, WEBP (maksimal 2 MB).</div>
+                        </form>
+                    </div>
+                </div>
+            </div>
         @endif
 
         @php
@@ -241,3 +337,24 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+function previewSchoolRegistrationLogo(input) {
+    var img = document.getElementById('schoolLogoPreviewImg');
+    var placeholder = document.getElementById('schoolLogoPlaceholder');
+    if (!img || !input.files || !input.files[0]) {
+        return;
+    }
+    var reader = new FileReader();
+    reader.onload = function (e) {
+        img.src = e.target.result;
+        img.classList.remove('d-none');
+        if (placeholder) {
+            placeholder.classList.add('d-none');
+        }
+    };
+    reader.readAsDataURL(input.files[0]);
+}
+</script>
+@endpush

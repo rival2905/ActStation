@@ -973,24 +973,137 @@ function showAlert(msg) {
   }
 }
 
-export function initScoreboardPage() {
-  const create = document.getElementById('scoreboard-create');
-  if (create) create.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const button = create.querySelector('button[type="submit"]');
-    const error = document.getElementById('scoreboard-create-error');
+function initPanelSetup(form) {
+  const fields = form.elements;
+  const home = fields.home_name;
+  const away = fields.away_name;
+  const minutes = fields.period_minutes;
+  const sport = fields.sport_category_id;
+  const sync = () => {
+    const recorded = fields.mode.value === 'recorded';
+    for (const input of [home, away]) {
+      input.required = recorded;
+      input.setCustomValidity(recorded && !input.value.trim() ? 'Isi nama tim untuk pertandingan tercatat.' : '');
+    }
+    form.querySelectorAll('[data-required]').forEach(el => { el.hidden = !recorded; });
+    document.getElementById('mode-help').textContent = recorded
+      ? 'Kedua nama tim wajib diisi. Hasil disimpan saat sesi selesai.'
+      : 'Pilih simpan atau lewati saat sesi selesai.';
+    document.getElementById('preview-sport').textContent = sport.selectedOptions[0]?.textContent || '';
+    document.getElementById('preview-home').textContent = home.value.trim() || 'Home';
+    document.getElementById('preview-away').textContent = away.value.trim() || 'Away';
+    document.getElementById('preview-time').textContent = minutes.validity.valid
+      ? formatGameClock(minutes.valueAsNumber * 60000) : '--:--';
+  };
+  form.addEventListener('input', sync);
+  form.addEventListener('change', sync);
+  document.getElementById('swap-teams').addEventListener('click', () => {
+    [home.value, away.value] = [away.value, home.value];
+    sync();
+  });
+  const panel = form.closest('.scoreboard-panel');
+  // Keep the floating assistant clear of match controls on smaller screens.
+  const assistant = document.querySelector('.assistant-chat-launcher');
+  if (assistant) {
+    assistant.setAttribute('aria-label', assistant.textContent.trim());
+    assistant.textContent = 'Asisten';
+    panel.querySelector('.sbp-shortcuts').append(assistant);
+  }
+  panel.addEventListener('click', event => {
+    const button = event.target.closest('[data-rematch]');
+    if (!button || form.hasAttribute('aria-busy')) return;
+    const match = button.dataset;
+    sport.value = match.sport;
+    home.value = match.home;
+    away.value = match.away;
+    fields.kind.value = match.kind;
+    fields.location.value = match.location;
+    fields.mode.value = 'recorded';
+    minutes.value = match.minutes;
+    document.getElementById('scoreboard-create-error').textContent = '';
+    sync();
+    home.focus({ preventScroll: true });
+    form.scrollIntoView({ block: 'start' });
+  });
+
+  // Update both lists together, keeping unsent setup fields intact.
+  const refresh = async () => {
+    const button = panel.querySelector('#refresh-sessions');
+    if (button.disabled) return;
     button.disabled = true;
+    const status = panel.querySelector('#refresh-status');
+    status.textContent = 'Memperbarui…';
+    try {
+      const response = await fetch(location.href, { cache: 'no-store' });
+      if (!response.ok || response.redirected) throw new Error();
+      const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+      if (next.querySelector('#scoreboard-create [name="panel_community_id"]')?.value !== fields.panel_community_id.value) {
+        throw new Error();
+      }
+      for (const selector of ['.sbp-shortcuts a[href="#sesi-aktif"]', '.sbp-shortcuts a[href="#hasil"]', '#sesi-aktif', '#hasil']) {
+        panel.querySelector(selector).replaceWith(next.querySelector(selector));
+      }
+    } catch {
+      status.textContent = 'Gagal memperbarui. Muat ulang halaman dan periksa komunitas aktif.';
+      button.disabled = false;
+    }
+  };
+  panel.addEventListener('click', event => {
+    if (event.target.closest('#refresh-sessions')) refresh();
+  });
+  window.addEventListener('pageshow', event => {
+    sync();
+    if (event.persisted) refresh();
+  });
+  sync();
+}
+
+function initSessionForm(form) {
+  if (form.elements.period_minutes) initPanelSetup(form);
+  const button = form.querySelector('button[type="submit"]');
+  const error = document.getElementById('scoreboard-create-error');
+  const label = form.querySelector('[data-submit-label]');
+  const initiallyDisabled = button.disabled;
+  const ready = () => {
+    form.removeAttribute('aria-busy');
+    button.disabled = initiallyDisabled;
+    if (label) label.textContent = 'Mulai Scoreboard';
+  };
+  window.addEventListener('pageshow', event => { if (event.persisted) ready(); });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    const focus = document.getElementById('open-focus')?.checked;
+    form.setAttribute('aria-busy', 'true');
+    button.disabled = true;
+    if (label) label.textContent = 'Membuat sesi…';
     error.textContent = '';
     try {
-      const response = await fetch(create.dataset.createUrl, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
-        body: JSON.stringify(Object.fromEntries(new FormData(create)))
+      const response = await fetch(form.dataset.createUrl, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || form.elements._token?.value || '' },
+        body: JSON.stringify(Object.fromEntries(new FormData(form)))
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(Object.values(body.errors || {}).flat().join(' ') || body.message);
-      location.assign(`${create.dataset.showBase}/${body.data.id}`);
-    } catch (err) { error.textContent = err.message || 'Tidak dapat membuat sesi.'; button.disabled = false; }
+      if ([401, 419].includes(response.status)) throw new Error('Sesi masuk berakhir. Muat ulang halaman untuk melanjutkan.');
+      if (response.status === 403) throw new Error('Akses ditolak. Periksa akun dan komunitas aktif.');
+      const body = await response.json().catch(() => null);
+      if (response.status === 422) {
+        const firstField = Object.keys(body?.errors || {})[0];
+        form.elements.namedItem(firstField)?.focus();
+        throw new Error(Object.values(body?.errors || {}).flat().join(' ') || body?.message);
+      }
+      if (!response.ok || !body?.data?.id) throw new Error(body?.message && response.status < 500 ? body.message : '');
+      location.assign(form.dataset.showBase + '/' + body.data.id + (focus ? '?focus=1' : ''));
+    } catch (err) {
+      error.textContent = err instanceof TypeError || !err.message
+        ? 'Sesi belum dapat dikonfirmasi. Periksa koneksi dan daftar sesi sebelum mencoba lagi.' : err.message;
+      ready();
+    }
   });
+}
+
+export function initScoreboardPage() {
+  const create = document.getElementById('scoreboard-create');
+  if (create) initSessionForm(create);
   const root = document.getElementById('scoreboard-page');
   if (!root) return null;
   const readonly = root.dataset.readonly === 'true';
@@ -1013,6 +1126,7 @@ export function initScoreboardPage() {
     }
   });
   client.on('update', () => { if (client.isFinished()) report(readonly ? 'Sesi selesai.' : (client.session.result ? 'Sesi selesai. Hasil privat tercatat.' : 'Sesi selesai tanpa pencatatan histori.')); });
+  let controlTimer;
   if (!readonly) {
     const controls = document.getElementById('sb-control-fields');
     const refreshControls = () => { controls.disabled = !client.canAcceptCommands(); };
@@ -1087,9 +1201,14 @@ export function initScoreboardPage() {
     document.getElementById('sb-finish-unrecorded')?.addEventListener('click', () => {
       if (confirm('Sesi akan ditutup tanpa histori olahraga. Hasil tidak bisa dicatat setelah sesi ditutup. Lanjutkan?')) finish(false);
     });
-    setInterval(refreshControls, 250);
+    controlTimer = setInterval(refreshControls, 250);
   }
   client.fetchLatestSnapshot();
-  window.addEventListener('pagehide', () => binding.destroy(), {once:true});
+  window.addEventListener('pagehide', () => {
+    clearInterval(controlTimer);
+    binding.destroy();
+  }, {once:true});
+  // Returning from browser history must re-bind clocks, controls and polling.
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
   return binding;
 }

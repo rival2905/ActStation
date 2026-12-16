@@ -9,15 +9,18 @@ use Illuminate\Validation\ValidationException;
 
 class BasketballEngine
 {
-    public function initial(string $sessionId, string $home, string $away, int $nowMs): array
+    public const DEFAULT_PERIOD_MINUTES = 10;
+
+    public function initial(string $sessionId, string $home, string $away, int $nowMs, int $periodMinutes = self::DEFAULT_PERIOD_MINUTES): array
     {
+        $periodMs = $this->integer($periodMinutes, 1, 99) * 60000;
         $team = fn (string $name) => ['name' => $name, 'community_id' => null, 'score' => 0, 'team_fouls' => 0, 'timeouts_used' => 0];
         $clock = fn (int $ms) => ['remaining_ms' => $ms, 'running' => false, 'deadline_ms' => null];
 
         return ['schema_version' => 'basketball.v1', 'sport' => 'basketball', 'session_id' => $sessionId,
             'revision' => 0, 'authority_epoch' => 1, 'authority' => 'virtual_server',
             'ruleset_id' => 'basketball-5x5-training', 'ruleset_version' => 1,
-            'ruleset' => ['regulation_periods' => 4, 'period_ms' => 600000, 'overtime_ms' => 300000, 'shot_presets_ms' => [24000, 14000, 12000], 'timeouts_max' => 5, 'training_only' => true],
+            'ruleset' => ['regulation_periods' => 4, 'period_ms' => $periodMs, 'overtime_ms' => 300000, 'shot_presets_ms' => [24000, 14000, 12000], 'timeouts_max' => 5, 'training_only' => true],
             'home' => $team($home), 'away' => $team($away), 'period' => ['type' => 'regulation', 'number' => 1],
             'period_history' => [],
             'period_active' => [
@@ -26,7 +29,7 @@ class BasketballEngine
                 'away' => ['score' => 0, 'team_fouls' => 0],
             ],
             'unallocated_score' => ['home' => 0, 'away' => 0],
-            'possession' => 'none', 'game_clock' => $clock(600000), 'shot_clock' => $clock(24000) + ['display_enabled' => true],
+            'possession' => 'none', 'game_clock' => $clock($periodMs), 'shot_clock' => $clock(24000) + ['display_enabled' => true],
             'timeout_clock' => $clock(0), 'signal' => null];
     }
 
