@@ -20,7 +20,17 @@
     <script src="{{ asset('assets/js/event-photobooth-frames.js') }}?v={{ filemtime(public_path('assets/js/event-photobooth-frames.js')) }}" defer></script>
     <script src="{{ asset('assets/js/event-photobooth-export.js') }}?v={{ filemtime(public_path('assets/js/event-photobooth-export.js')) }}" defer></script>
     <script src="{{ asset('assets/js/event-photobooth.js') }}?v={{ filemtime(public_path('assets/js/event-photobooth.js')) }}" defer></script>
-    @vite('resources/js/photobooth/studio.js')
+    @php
+        $photoboothStudioEntry = 'resources/js/photobooth/studio.js';
+        $hasPhotoboothStudioVite = file_exists(public_path('hot'));
+        if (! $hasPhotoboothStudioVite && file_exists(public_path('build/manifest.json'))) {
+            $manifest = json_decode((string) file_get_contents(public_path('build/manifest.json')), true) ?: [];
+            $hasPhotoboothStudioVite = isset($manifest[$photoboothStudioEntry]);
+        }
+    @endphp
+    @if($hasPhotoboothStudioVite)
+        @vite('resources/js/photobooth/studio.js')
+    @endif
 </head>
 <body>
 <div id="photobooth" data-event-title="{{ $boothTitle }}" data-event-meta="{{ $boothMeta }}" data-studio="{{ json_encode($studio ?? []) }}"

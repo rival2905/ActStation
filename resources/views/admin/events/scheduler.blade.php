@@ -29,9 +29,26 @@
     'activeTab' => 'tournament'
 ])
 
-<div id="scheduler-app" data-api-base="{{ $apiBase }}" data-event="{{ $event->id }}"></div>
+@php
+    $schedulerEntry = 'resources/js/scheduler/main.js';
+    $hasSchedulerVite = file_exists(public_path('hot'));
+    if (! $hasSchedulerVite && file_exists(public_path('build/manifest.json'))) {
+        $manifest = json_decode((string) file_get_contents(public_path('build/manifest.json')), true) ?: [];
+        $hasSchedulerVite = isset($manifest[$schedulerEntry]);
+    }
+@endphp
+
+@if($hasSchedulerVite)
+    <div id="scheduler-app" data-api-base="{{ $apiBase }}" data-event="{{ $event->id }}"></div>
+@else
+    <div class="alert alert-warning mt-3">
+        Aset frontend Scheduler belum ter-build (<code>public/build/manifest.json</code> tidak ditemukan). Jalankan <code>npm run build</code> atau unggah folder <code>public/build/</code> ke server.
+    </div>
+@endif
 @endsection
 
 @push('scripts')
-@vite('resources/js/scheduler/main.js')
+@if($hasSchedulerVite)
+    @vite('resources/js/scheduler/main.js')
+@endif
 @endpush

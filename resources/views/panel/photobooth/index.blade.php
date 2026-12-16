@@ -94,5 +94,34 @@
 @endsection
 
 @push('scripts')
+@php
+    $photoboothToolsEntry = 'resources/js/photobooth-tools.js';
+    $hasPhotoboothToolsVite = file_exists(public_path('hot'));
+    if (! $hasPhotoboothToolsVite && file_exists(public_path('build/manifest.json'))) {
+        $manifest = json_decode((string) file_get_contents(public_path('build/manifest.json')), true) ?: [];
+        $hasPhotoboothToolsVite = isset($manifest[$photoboothToolsEntry]);
+    }
+@endphp
+@if($hasPhotoboothToolsVite)
     @vite('resources/js/photobooth-tools.js')
+@else
+    <script>
+    document.addEventListener('click', async function (event) {
+        var button = event.target.closest('button[data-photobooth-copy]');
+        if (!button) return;
+        var input = document.getElementById(button.dataset.photoboothCopy);
+        var status = document.getElementById('photobooth-tools-status');
+        if (!input) return;
+        try {
+            await navigator.clipboard.writeText(input.value);
+            button.textContent = 'Link disalin';
+            if (status) status.textContent = 'Link disalin';
+        } catch (e) {
+            input.select();
+            button.textContent = 'Salin manual';
+            if (status) status.textContent = 'Salin manual';
+        }
+    });
+    </script>
+@endif
 @endpush

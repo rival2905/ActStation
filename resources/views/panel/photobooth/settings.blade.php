@@ -108,5 +108,15 @@
 
 @push('scripts')
     <script src="{{ asset('assets/js/event-photobooth-frames.js') }}?v={{ filemtime(public_path('assets/js/event-photobooth-frames.js')) }}"></script>
+@php
+    $photoboothToolsEntry = 'resources/js/photobooth-tools.js';
+    $hasPhotoboothToolsVite = file_exists(public_path('hot'));
+    if (! $hasPhotoboothToolsVite && file_exists(public_path('build/manifest.json'))) {
+        $manifest = json_decode((string) file_get_contents(public_path('build/manifest.json')), true) ?: [];
+        $hasPhotoboothToolsVite = isset($manifest[$photoboothToolsEntry]);
+    }
+@endphp
+@if($hasPhotoboothToolsVite)
     @vite('resources/js/photobooth-tools.js')
+@endif
 @endpush
