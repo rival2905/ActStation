@@ -73,10 +73,22 @@ class CommunityLookupService implements CommunityLookup
 
     public function canManage(int $userId, int $communityId): bool
     {
-        return CommunityOfficial::query()->where('user_id', $userId)->where('community_id', $communityId)
+        $isOfficial = CommunityOfficial::query()->where('user_id', $userId)->where('community_id', $communityId)
             ->where('status', 'active')->whereNull('ended_at')
             ->whereHas('user', fn ($query) => $query->where('is_active', true))
             ->whereHas('community', fn ($query) => $query->where('is_active', true))->exists();
+
+        if ($isOfficial) {
+            return true;
+        }
+
+        return SchoolRegistration::query()
+            ->where('user_id', $userId)
+            ->where('community_id', $communityId)
+            ->whereIn('status', ['pending', 'approved'])
+            ->whereHas('user', fn ($query) => $query->where('is_active', true))
+            ->whereHas('community', fn ($query) => $query->whereNull('deleted_at')->where('is_active', true)->where('subtype', 'school'))
+            ->exists();
     }
 
     public function activeAthleteIds(int $communityId): array

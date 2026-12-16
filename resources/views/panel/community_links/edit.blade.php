@@ -8,6 +8,7 @@
 @section('content')
 @php
     $hasConflict = (int) session('link_page_conflict', 0) === (int) $page->id;
+    $hidePerinatalControls = in_array(old('theme_id', $content['theme_id']), ['continent-friends', 'hoop-district'], true);
     $editorData = [];
     foreach (['categories', 'links', 'socials'] as $key) {
         $items = old($key, $content[$key] ?? []);
@@ -210,7 +211,7 @@
                             if (!isset($customOptions[$key]) || !is_scalar($customOptions[$key])) $customOptions[$key] = $default;
                         }
                     @endphp
-                    <div class="card shadow-none border" id="perinatal-theme-settings" @if(old('theme_id', $content['theme_id']) === 'continent-friends') hidden @endif>
+                    <div class="card shadow-none border" id="perinatal-theme-settings" @if($hidePerinatalControls) hidden @endif>
                         <details class="editor-section">
                             <summary class="card-header bg-body-tertiary p-3 fw-bold">Kustomisasi Tema</summary>
                             <div class="card-body p-3">
@@ -312,7 +313,7 @@
                                         <button class="btn btn-outline-danger btn-sm" type="submit">Hapus Logo</button>
                                     </form>
                                 @endif
-                                <p class="small text-muted mb-3">PNG/JPEG/WebP maksimal 2 MB, dimensi maksimal 2048 × 2048. Untuk siluet 3D, gunakan PNG/WebP transparan, lalu pilih Kustomisasi Tema > Dari logo unggahan. Upload hanya mengubah draft.</p>
+                                <p class="small text-muted mb-3">PNG/JPEG/WebP maksimal 2 MB, dimensi maksimal 2048 × 2048. @if(isset($themes['hoop-district']))Hoop District 3D menampilkan logo utuh di atas judul. @endif Untuk siluet 3D di Perinatologi Care, gunakan PNG/WebP transparan, lalu pilih Kustomisasi Tema &gt; Dari logo unggahan. Upload hanya mengubah draft.</p>
                                 <form method="POST" enctype="multipart/form-data" action="{{ route('panel.community-links.avatar', $page) }}">
                                     @csrf
                                     <input type="hidden" name="revision" value="{{ $page->revision }}">
@@ -345,7 +346,7 @@
     @endif
 
     @if(isset($themes['perinatologi-care']))
-    <div class="card shadow-none border mb-3" id="perinatal-theme-model" @if(old('theme_id', $content['theme_id']) === 'continent-friends') hidden @endif>
+    <div class="card shadow-none border mb-3" id="perinatal-theme-model" @if($hidePerinatalControls) hidden @endif>
         <details>
             <summary class="card-header bg-body-tertiary p-3 fw-bold">Logo 3D (GLB)</summary>
             <div class="card-body p-3">

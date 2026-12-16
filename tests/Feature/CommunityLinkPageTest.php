@@ -9,9 +9,11 @@ use App\Modules\Community\Models\CommunityLinkPage;
 use App\Modules\Community\Models\CommunityOfficial;
 use App\Modules\Community\Services\CommunityLinkPageService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Spatie\Permission\Models\Role;
@@ -196,6 +198,48 @@ test('exclusive theme requires a community grant and page creation leaves the ot
     $this->postJson('/panel/community-links', $data)->assertUnprocessable();
     $this->postJson('/panel/community-links', ['title' => [], 'theme_id' => [], 'handle' => 'admin'])->assertUnprocessable();
     expect(DB::table('community_link_pages')->where('community_id', $this->community->id)->count())->toBe(1);
+});
+
+test('hoop district uses premium access and preserves links when access is revoked', function (): void {
+    config(['community_links.exclusive_communities' => []]);
+    $handle = 'hoops-'.Str::lower(Str::random(10));
+    $creation = ['title' => 'Hoops', 'theme_id' => 'hoop-district', 'handle' => $handle];
+    $this->get('/panel/community-links')->assertDontSee('theme_hoop-district');
+    $this->postJson('/panel/community-links', $creation)->assertUnprocessable()->assertJsonValidationErrors('theme_id');
+
+    config(['community_links.exclusive_communities' => [$this->community->id]]);
+    $this->get('/panel/community-links')->assertSee('theme_hoop-district')->assertSee('Hoop District 3D');
+    $this->post('/panel/community-links', $creation)->assertRedirect()->assertSessionHasNoErrors();
+    $page = CommunityLinkPage::where('handle', $handle)->firstOrFail();
+    $panel = '/panel/community-links/'.$page->id;
+    $editor = $this->get($panel.'/edit')->assertOk()->assertSee('Hoop District 3D');
+    expect($editor->getContent())->toMatch('/id="perinatal-theme-settings"\s+hidden/');
+    $id = (string) Str::uuid();
+    $this->putJson($panel, [
+        'revision' => 1, 'title' => 'Hoops', 'theme_id' => 'hoop-district',
+        'links' => [['id' => $id, 'label' => 'Jadwal', 'url' => 'https://example.com/', 'visible' => true]],
+    ])->assertOk();
+    $this->get($panel.'/preview')->assertOk()->assertSee('hoop-district.js?v=')->assertSee('id="hoop-dribble"', false)
+        ->assertDontSee('hoop-crest')
+        ->assertSee('href="https://example.com/"', false)->assertDontSee('continent-friends.js')->assertDontSee('perinatologi-care.js');
+    Storage::fake('local');
+    $this->post($panel.'/avatar', ['revision' => 2, 'avatar' => UploadedFile::fake()->image('team.png', 480, 120)])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $logo = $page->fresh()->draft_content['avatar'];
+    $this->get($panel.'/preview')->assertSee('hoop-crest')->assertSee($panel.'/avatar/'.$logo);
+    $this->get('/c/'.$handle)->assertNotFound();
+    $this->post($panel.'/publish', ['revision' => 3])->assertRedirect()->assertSessionHasNoErrors();
+    $this->get('/c/'.$handle)->assertOk()->assertSee('hoop-district.css?v=')->assertSee('id="hoop-motion"', false)
+        ->assertSee('hoop-crest')->assertSee('/c/'.$handle.'/avatar/'.$logo)
+        ->assertSee(route('community-links.click', [$handle, $id]));
+
+    config(['community_links.exclusive_communities' => []]);
+    $this->postJson($panel.'/publish', ['revision' => 4])->assertUnprocessable()->assertJsonValidationErrors('theme_id');
+    foreach ([$panel.'/preview', '/c/'.$handle] as $url) {
+        $this->get($url)->assertOk()->assertSee('class="clean-light"', false)->assertSee('Jadwal')
+            ->assertDontSee('hoop-district')->assertDontSee('hoop-dribble');
+    }
+    expect($page->fresh()->published_content['theme_id'])->toBe('hoop-district');
 });
 
 test('continent friends premium theme follows entitlement draft publication and revocation gates', function (): void {

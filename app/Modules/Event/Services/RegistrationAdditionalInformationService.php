@@ -69,10 +69,10 @@ class RegistrationAdditionalInformationService
                 $event = Event::whereKey($event->id)->lockForUpdate()->firstOrFail();
                 $draft = RegistrationDraft::whereKey($draft->id)->lockForUpdate()->firstOrFail();
                 abort_unless($user->is_active && $community->is_active && app(CommunityLookup::class)->canManage((int) $user->id, $community->id)
-                    && (int) $draft->user_id === (int) $user->id && (int) $draft->community_id === $community->id && (int) $draft->event_id === (int) $event->id, 403);
-                abort_if($draft->isExpired(), 410);
+                    && (int) $draft->user_id === (int) $user->id && (int) $draft->community_id === $community->id && (int) $draft->event_id === (int) $event->id, 403, 'Anda tidak memiliki izin menyimpan informasi tambahan untuk tim ini.');
+                abort_if($draft->isExpired(), 410, 'Draft pendaftaran sudah kedaluwarsa.');
                 abort_if($draft->isSubmitted() || (int) ($data['revision'] ?? -1) !== $draft->revision, 409, 'Konflik revisi draft. Muat ulang sebelum menyimpan.');
-                abort_unless($event->status === 'published', 409);
+                abort_unless($event->status === 'published', 409, 'Event sedang tidak menerima perubahan pendaftaran.');
                 $institution = $this->institution($event, $community);
                 $context = $this->context($community);
                 $institutionQuestions = $this->questions->questions($event, 'institution', $context);

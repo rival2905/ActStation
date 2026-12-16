@@ -37,6 +37,7 @@ class CommunityLinkPageService
         if ($this->hasPremiumAccess($community)) {
             $themes['perinatologi-care'] = ['name' => 'Perinatologi Care', 'background' => '#f0fdfa', 'color' => '#134e4a', 'accent' => '#0f766e', 'exclusive' => true];
             $themes['continent-friends'] = ['name' => 'Continent Friends 3D', 'background' => '#e3f0e4', 'color' => '#203b35', 'accent' => '#286352', 'exclusive' => true];
+            $themes['hoop-district'] = ['name' => 'Hoop District 3D', 'background' => '#080d17', 'color' => '#f8fafc', 'accent' => '#ff873d', 'exclusive' => true];
         }
 
         return $themes;

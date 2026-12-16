@@ -1525,45 +1525,141 @@ export class RegistrationDraftUI {
         if (!root) return;
         root.replaceChildren();
         this.additionalControls = [];
-        const node = (tag, text, parent = root) => { const el = this.document.createElement(tag); el.textContent = text; parent.appendChild(el); return el; };
-        node('p', 'Jawaban instansi dipakai bersama antar-tim. Pilihan kegiatan hanya minat, bukan pendaftaran, jatah aktif atau consent.');
-        for (const document of this.additional.documents) {
-            const link = node('a', document.name); link.href = document.url; link.target = '_blank'; link.rel = 'noopener'; link.className = 'd-block mb-2';
+        const node = (tag, text = '', parent = root) => {
+            const el = this.document.createElement(tag);
+            if (text) el.textContent = text;
+            parent.appendChild(el);
+            return el;
+        };
+
+        const intro = node('div', '', root);
+        intro.className = 'alert alert-subtle-info d-flex align-items-start gap-2 fs-10 py-2 px-3 mb-3';
+        const introIcon = node('span', '', intro);
+        introIcon.className = 'fas fa-info-circle text-info mt-1 flex-shrink-0';
+        node('div', 'Jawaban instansi dipakai bersama antar-tim. Pilihan kegiatan hanya minat, bukan pendaftaran, jatah aktif atau consent.', intro);
+
+        if (this.additional.documents?.length) {
+            const docCard = node('div', '', root);
+            docCard.className = 'border rounded p-3 bg-body-tertiary mb-3';
+            const docTitle = node('div', 'Dokumen Referensi Event', docCard);
+            docTitle.className = 'fs-10 fw-bold text-800 mb-2';
+            const docList = node('div', '', docCard);
+            docList.className = 'd-flex flex-wrap gap-2';
+            for (const document of this.additional.documents) {
+                const link = node('a', document.name, docList);
+                link.href = document.url;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                link.className = 'btn btn-sm btn-falcon-default';
+            }
         }
+
         for (const scope of ['institution', 'team']) {
             const section = this.additional[scope];
-            if (section.questions.length) node('h6', scope === 'institution' ? 'Informasi Instansi' : 'Informasi Tim');
-            for (const q of section.questions) {
-                const row = node('div', ''); row.className = 'mb-3';
-                const label = node('label', q.label + (q.is_required ? ' *' : ''), row); label.className = 'form-label';
-                const input = node(q.type === 'select' ? 'select' : 'input', '', row);
-                input.id = `additional-${scope}-${q.id}`; label.htmlFor = input.id;
-                input.className = q.type === 'select' ? 'form-select' : 'form-control';
-                if (q.type === 'select') for (const option of ['', ...(q.options || [])]) { const el = node('option', option || 'Pilih jawaban', input); el.value = option; }
-                else input.type = q.type === 'file' ? 'file' : q.type === 'number' ? 'number' : 'text';
+            if (!section?.questions?.length) continue;
+
+            const card = node('div', '', root);
+            card.className = 'card mb-3';
+            const header = node('div', '', card);
+            header.className = 'card-header bg-body-tertiary py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2';
+            const titleWrap = node('div', '', header);
+            titleWrap.className = 'd-flex align-items-center gap-2';
+            const icon = node('span', '', titleWrap);
+            icon.className = scope === 'institution' ? 'fas fa-school text-primary fs-10' : 'fas fa-clipboard-list text-primary fs-10';
+            const heading = node('h6', scope === 'institution' ? 'Informasi Instansi' : 'Informasi Tim', titleWrap);
+            heading.className = 'mb-0 fs-10 fw-bold';
+            const countBadge = node('span', `${section.questions.length} Pertanyaan`, header);
+            countBadge.className = 'badge badge-subtle-secondary fs-11';
+
+            const body = node('div', '', card);
+            body.className = 'card-body p-3 d-flex flex-column gap-3';
+
+            section.questions.forEach((q, idx) => {
+                const row = node('div', '', body);
+                row.className = q.depends_on_question_id
+                    ? 'border rounded p-3 bg-body border-start border-3 border-primary ms-md-3'
+                    : 'border rounded p-3 bg-body-tertiary';
+
+                const labelRow = node('div', '', row);
+                labelRow.className = 'd-flex flex-wrap justify-content-between align-items-start gap-2 mb-2';
+                const label = node('label', `${idx + 1}. ${q.label}`, labelRow);
+                label.className = 'form-label mb-0 text-900 fs-10';
+                const reqBadge = node('span', q.is_required ? 'Wajib' : 'Opsional', labelRow);
+                reqBadge.className = q.is_required ? 'badge badge-subtle-danger fs-11 flex-shrink-0' : 'badge badge-subtle-secondary fs-11 flex-shrink-0';
+
+                const tagName = q.type === 'select' ? 'select' : (q.type === 'text' ? 'textarea' : 'input');
+                const input = node(tagName, '', row);
+                input.id = `additional-${scope}-${q.id}`;
+                label.htmlFor = input.id;
+                input.className = q.type === 'select' ? 'form-select bg-body' : 'form-control bg-body';
+                if (q.type === 'select') {
+                    for (const option of ['', ...(q.options || [])]) {
+                        const el = node('option', option || '-- Pilih jawaban --', input);
+                        el.value = option;
+                    }
+                } else if (q.type === 'text') {
+                    input.rows = 3;
+                    input.placeholder = 'Tulis jawaban tim di sini...';
+                } else {
+                    input.type = q.type === 'file' ? 'file' : q.type === 'number' ? 'number' : 'text';
+                }
+
                 const saved = section.answers[q.id];
                 if (q.type === 'file') {
                     input.accept = '.pdf,.jpg,.jpeg,.png';
-                    if (saved?.name) node('small', `Tersimpan: ${saved.name}`, row);
-                } else input.value = saved ?? '';
+                    if (saved?.name) {
+                        const savedNote = node('div', `Tersimpan: ${saved.name}`, row);
+                        savedNote.className = 'fs-11 text-success fw-semi-bold mt-1';
+                    }
+                } else {
+                    input.value = saved ?? '';
+                }
                 if (q.type === 'number') { input.min = '0'; input.max = '1000000'; }
                 if (q.type === 'text') input.maxLength = 5000;
-                if (q.help_text) node('small', q.help_text, row);
+                if (q.help_text) {
+                    const help = node('small', q.help_text, row);
+                    help.className = 'text-muted fs-11 d-block mt-1';
+                }
                 this.additionalControls.push({ scope, q, row, input, saved });
+            });
+        }
+
+        this.activityControls = [];
+        if (this.additional.activities?.length) {
+            const actCard = node('div', '', root);
+            actCard.className = 'card mb-3';
+            const actHeader = node('div', '', actCard);
+            actHeader.className = 'card-header bg-body-tertiary py-2 px-3 d-flex justify-content-between align-items-center';
+            const actTitle = node('h6', 'Kegiatan Pendamping — Opsional', actHeader);
+            actTitle.className = 'mb-0 fs-10 fw-bold';
+            const actBody = node('div', '', actCard);
+            actBody.className = 'card-body p-3';
+            const grid = node('div', '', actBody);
+            grid.className = 'row g-2';
+            for (const activity of this.additional.activities) {
+                const col = node('div', '', grid);
+                col.className = 'col-12 col-md-6';
+                const label = node('label', '', col);
+                label.className = 'd-flex align-items-start gap-2 border rounded p-2 bg-body-tertiary h-100 fs-10 mb-0';
+                const input = node('input', '', label);
+                input.type = 'checkbox';
+                input.className = 'form-check-input mt-1 flex-shrink-0';
+                input.disabled = activity.is_open === false;
+                input.checked = !input.disabled && this.additional.selected_activity_ids.map(String).includes(String(activity.id));
+                node('span', `${activity.name}${activity.is_open === false ? ' (belum dibuka)' : ''} — ${activity.fee_mode === 'separate' ? `Biaya Rp ${activity.fee}` : `${activity.included_slots} jatah termasuk; aktif setelah tim olahraga terkonfirmasi`}`, label);
+                this.activityControls.push({ activity, input });
             }
         }
-        this.activityControls = [];
-        if (this.additional.activities.length) node('h6', 'Kegiatan Pendamping — Opsional');
-        for (const activity of this.additional.activities) {
-            const label = node('label', ''); label.className = 'd-block mb-2';
-            const input = node('input', '', label); input.type = 'checkbox'; input.className = 'form-check-input me-2';
-            input.disabled = activity.is_open === false;
-            input.checked = !input.disabled && this.additional.selected_activity_ids.map(String).includes(String(activity.id));
-            node('span', `${activity.name}${activity.is_open === false ? ' (belum dibuka)' : ''} — ${activity.fee_mode === 'separate' ? `Biaya Rp ${activity.fee}` : `${activity.included_slots} jatah termasuk; aktif setelah tim olahraga terkonfirmasi`}`, label);
-            this.activityControls.push({ activity, input });
-        }
-        const button = node('button', 'Simpan Informasi Tambahan'); button.type = 'button'; button.className = 'btn btn-outline-primary';
+
+        const footer = node('div', '', root);
+        footer.className = 'pt-3 mt-1 border-top d-flex flex-wrap justify-content-between align-items-center gap-2';
+        const note = node('small', 'Simpan jawaban sekarang, atau klik Lanjut di bawah untuk menuju tahap Tinjau & Kirim.', footer);
+        note.className = 'text-muted fs-11';
+        const button = node('button', 'Simpan Informasi Tambahan', footer);
+        button.type = 'button';
+        button.className = 'btn btn-sm btn-outline-primary';
         button.addEventListener('click', () => this.saveAdditional(false));
+
         const change = event => { event.stopPropagation(); this.additionalDirty = true; this.refreshAdditionalBranches(); };
         root.oninput = change; root.onchange = change;
         this.refreshAdditionalBranches();
@@ -1625,15 +1721,52 @@ export class RegistrationDraftUI {
         const source = this.document.getElementById('registration-teams-accordion');
         if (!root || !accordion || !source) return;
         root.remove(); accordion.replaceChildren();
+        const activeId = this.manager?.draftId || '';
         source.querySelectorAll('.accordion-item').forEach((item, index) => {
             const id = item.getAttribute('data-team-accordion-draft-id') || '';
-            const wrapper = this.document.createElement('div'); wrapper.className = 'accordion-item'; wrapper.setAttribute('data-team-accordion-draft-id', id);
-            const heading = this.document.createElement('h2'); heading.className = 'accordion-header';
-            const button = this.document.createElement('button'); button.type = 'button'; button.className = 'accordion-button'; button.setAttribute('data-registration-lazy-draft', id);
-            button.textContent = `Tim ${index + 1}: ${item.querySelector('.team-header-name')?.textContent || 'Tim baru'}`;
-            button.setAttribute('aria-expanded', String(id === (this.manager?.draftId || '')));
-            heading.appendChild(button); wrapper.appendChild(heading); accordion.appendChild(wrapper);
-            if (id === (this.manager?.draftId || '')) { const body = this.document.createElement('div'); body.className = 'accordion-body'; body.appendChild(root); wrapper.appendChild(body); }
+            const isActive = id === activeId;
+            const wrapper = this.document.createElement('div');
+            wrapper.className = 'accordion-item border';
+            wrapper.setAttribute('data-team-accordion-draft-id', id);
+            const heading = this.document.createElement('h2');
+            heading.className = 'accordion-header';
+            const button = this.document.createElement('button');
+            button.type = 'button';
+            button.className = isActive ? 'accordion-button' : 'accordion-button collapsed';
+            button.setAttribute('data-registration-lazy-draft', id);
+            button.setAttribute('aria-expanded', String(isActive));
+
+            const inner = this.document.createElement('span');
+            inner.className = 'd-flex flex-wrap align-items-center gap-2 w-100 me-2';
+
+            const nameSpan = this.document.createElement('span');
+            nameSpan.className = isActive ? 'fw-bold team-header-name' : 'fw-bold text-900 team-header-name';
+            nameSpan.textContent = item.querySelector('.team-header-name')?.textContent || `Tim ${index + 1}`;
+            inner.appendChild(nameSpan);
+
+            const catText = item.querySelector('.team-header-category')?.textContent?.trim();
+            if (catText) {
+                const catBadge = this.document.createElement('span');
+                catBadge.className = isActive ? 'badge badge-subtle-primary team-header-category' : 'badge badge-subtle-secondary team-header-category';
+                catBadge.textContent = catText;
+                inner.appendChild(catBadge);
+            }
+
+            const statusBadge = this.document.createElement('span');
+            statusBadge.className = isActive ? 'badge badge-subtle-success team-header-status' : 'badge badge-subtle-secondary team-header-status';
+            statusBadge.textContent = isActive ? 'Draft Aktif' : 'Draft';
+            inner.appendChild(statusBadge);
+
+            button.appendChild(inner);
+            heading.appendChild(button);
+            wrapper.appendChild(heading);
+            accordion.appendChild(wrapper);
+            if (isActive) {
+                const body = this.document.createElement('div');
+                body.className = 'accordion-body p-3';
+                body.appendChild(root);
+                wrapper.appendChild(body);
+            }
         });
         if (!root.parentNode) accordion.appendChild(root);
     }
@@ -3256,61 +3389,126 @@ export class RegistrationDraftUI {
         const review = this.document?.getElementById('registration-review-summary');
         if (!review) return;
         while (review.firstChild) review.removeChild(review.firstChild);
-        for (const { q, input, saved } of this.additionalControls || []) {
-            if (input.disabled) continue;
-            const line = this.document.createElement('p');
-            line.textContent = `${q.label}: ${q.type === 'file' ? (input.files?.[0]?.name || saved?.name || '-') : (input.value || '-')}`;
-            review.appendChild(line);
-        }
-        for (const { activity, input } of this.activityControls || []) {
-            if (!input.checked) continue;
-            const line = this.document.createElement('p'); line.textContent = `Minat kegiatan: ${activity.name} (belum terdaftar)`; review.appendChild(line);
-        }
+
+        const el = (tag, className = '', text = '', parent = null) => {
+            const node = this.document.createElement(tag);
+            if (className) node.className = className;
+            if (text) node.textContent = text;
+            if (parent) parent.appendChild(node);
+            return node;
+        };
+
         const category = this.document.getElementById('event_category_id');
-        const title = this.document.createElement('p');
-        title.textContent = `Kategori: ${category?.selectedOptions?.[0]?.textContent || category?.value || '-'}`;
-        review.appendChild(title);
-        const team = this.document.createElement('p');
-        team.textContent = `Nama tim: ${this.document.getElementById('team_name')?.value || '-'}`;
-        review.appendChild(team);
+        const option = category?.selectedOptions?.[0];
+        const categoryText = option?.textContent?.trim() || category?.value || '-';
+        const teamName = this.document.getElementById('team_name')?.value || '-';
+        const picName = this.document.getElementById('contact_person')?.value || '-';
+        const picPhone = this.document.getElementById('contact_phone')?.value || '-';
         const selected = [...this.document.querySelectorAll('.athlete-check:checked')].filter(input => !input.disabled);
-        const roster = this.document.createElement('p');
-        const names = [...selected].map(input => input.closest('tr')?.querySelector('.fw-semi-bold')?.textContent?.trim() || input.value).join(', ');
-        roster.textContent = `Atlet dipilih: ${selected.length}${names ? ` — ${names}` : ''}`;
-        review.appendChild(roster);
-        const personnel = this.document.createElement('ul');
-        this.document.querySelectorAll('.personnel-role-check:checked').forEach(input => {
-            const item = this.document.createElement('li');
-            item.textContent = `${input.dataset.personName} · ${input.closest('[data-personnel-role]')?.dataset.roleName || ''}`;
-            personnel.appendChild(item);
-        });
-        const heading = this.document.createElement('p');
-        heading.textContent = 'Pelatih & Tenaga Pendukung';
-        review.appendChild(heading);
-        review.appendChild(personnel);
-        const pic = this.document.createElement('p');
-        pic.textContent = `PIC: ${this.document.getElementById('contact_person')?.value || '-'} · ${this.document.getElementById('contact_phone')?.value || '-'}`;
-        review.appendChild(pic);
-        const details = this.document.createElement('ul');
-        [...selected].filter(input => !input.disabled).forEach(input => {
-            const row = input.closest('tr');
-            const item = this.document.createElement('li');
-            const name = row?.querySelector('.fw-semi-bold')?.textContent?.trim() || input.value;
-            const jersey = row?.querySelector('.jersey-input')?.value || '0';
-            const captain = row?.querySelector('.captain-radio')?.checked ? ' · Kapten' : '';
-            item.textContent = `${name} · Nomor ${jersey}${captain}`;
-            details.appendChild(item);
-        });
-        review.appendChild(details);
-        const docs = this.document.createElement('p');
+        const personnelChecked = [...this.document.querySelectorAll('.personnel-role-check:checked')];
         const teamFiles = [...(this.document.querySelectorAll('.team-doc-input') || [])].filter(input => !input.disabled);
         const athleteFiles = [...(this.document.querySelectorAll('.doc-upload-input') || [])].filter(input => !input.disabled);
-        docs.textContent = `Dokumen tim: ${teamFiles.length ? `${teamFiles.length} berkas wajib tim ini` : 'Tidak ada unggahan tambahan'}. Dokumen atlet: vault atau ${athleteFiles.length} unggahan tambahan. Kelengkapan diperiksa ulang oleh server; keabsahan diperiksa panitia.`;
-        review.appendChild(docs);
-        const flow = this.document.createElement('p');
-        const option = category?.selectedOptions?.[0];
-        flow.textContent = `Proses tim ini: ${this.progressLabels(option?.dataset.registrationFlow, option?.dataset.registrationFee).join(' · ')}.`;
-        review.appendChild(flow);
+        const flowSteps = this.progressLabels(option?.dataset?.registrationFlow, option?.dataset?.registrationFee);
+
+        // Top 2-column summary cards
+        const topRow = el('div', 'row g-3 mb-3', '', review);
+
+        // Left: Identitas Tim & PIC
+        const leftCol = el('div', 'col-12 col-lg-6', '', topRow);
+        const infoCard = el('div', 'card h-100', '', leftCol);
+        const infoHeader = el('div', 'card-header bg-body-tertiary py-2 px-3', '', infoCard);
+        el('h6', 'mb-0 fs-10 fw-bold', 'Identitas Tim & PIC', infoHeader);
+        const infoBody = el('div', 'card-body p-3 fs-10 d-flex flex-column gap-2', '', infoCard);
+
+        const addMeta = (label, value, parent) => {
+            const wrap = el('div', '', '', parent);
+            el('div', 'fs-11 text-muted', label, wrap);
+            el('div', 'fw-semi-bold text-900', value, wrap);
+        };
+        addMeta('Nama Tim', teamName, infoBody);
+        addMeta('Kategori Kompetisi', categoryText, infoBody);
+        addMeta('PIC / Manajer', `${picName} · ${picPhone}`, infoBody);
+
+        const flowWrap = el('div', 'pt-2 border-top', '', infoBody);
+        el('div', 'fs-11 text-muted mb-1', 'Alur Proses Tim Ini', flowWrap);
+        const flowBadges = el('div', 'd-flex flex-wrap align-items-center gap-1', '', flowWrap);
+        flowSteps.forEach((stepLabel, idx) => {
+            el('span', 'badge badge-subtle-primary fs-11', `${idx + 1}. ${stepLabel}`, flowBadges);
+        });
+
+        // Right: Pelatih & Dokumen
+        const rightCol = el('div', 'col-12 col-lg-6', '', topRow);
+        const rightCard = el('div', 'card h-100', '', rightCol);
+        const rightHeader = el('div', 'card-header bg-body-tertiary py-2 px-3', '', rightCard);
+        el('h6', 'mb-0 fs-10 fw-bold', 'Pelatih, Pendukung & Dokumen', rightHeader);
+        const rightBody = el('div', 'card-body p-3 fs-10 d-flex flex-column gap-3', '', rightCard);
+
+        const persWrap = el('div', '', '', rightBody);
+        el('div', 'fs-11 text-muted mb-1', 'Pelatih & Tenaga Pendukung', persWrap);
+        if (personnelChecked.length) {
+            const persList = el('div', 'd-flex flex-wrap gap-1', '', persWrap);
+            personnelChecked.forEach(input => {
+                const roleName = input.closest('[data-personnel-role]')?.dataset?.roleName || '';
+                el('span', 'badge badge-subtle-info fs-11', `${input.dataset?.personName || '-'}${roleName ? ` · ${roleName}` : ''}`, persList);
+            });
+        } else {
+            el('div', 'text-muted fs-11', 'Belum ada pelatih/tenaga pendukung dipilih.', persWrap);
+        }
+
+        const docWrap = el('div', 'pt-2 border-top', '', rightBody);
+        el('div', 'fs-11 text-muted mb-1', 'Kelengkapan Berkas', docWrap);
+        el('div', 'fs-11 text-700', `Dokumen tim: ${teamFiles.length ? `${teamFiles.length} berkas wajib tim ini` : 'Tidak ada unggahan tambahan'}. Dokumen atlet: Digital Vault atau ${athleteFiles.length} unggahan tambahan. Kelengkapan diperiksa ulang oleh server; keabsahan diperiksa panitia.`, docWrap);
+
+        // Roster Atlet Card
+        const rosterCard = el('div', 'card mb-3', '', review);
+        const rosterHeader = el('div', 'card-header bg-body-tertiary py-2 px-3 d-flex justify-content-between align-items-center', '', rosterCard);
+        el('h6', 'mb-0 fs-10 fw-bold', 'Roster Atlet', rosterHeader);
+        el('span', 'badge badge-subtle-primary fs-11', `${selected.length} Atlet Dipilih`, rosterHeader);
+        const rosterBody = el('div', 'card-body p-3', '', rosterCard);
+        if (selected.length) {
+            const rosterGrid = el('div', 'row g-2', '', rosterBody);
+            selected.forEach(input => {
+                const row = input.closest('tr');
+                const name = row?.querySelector('.fw-semi-bold')?.textContent?.trim() || input.value;
+                const jersey = row?.querySelector('.jersey-input')?.value || '0';
+                const position = row?.querySelector('.position-select')?.value || '';
+                const isCaptain = Boolean(row?.querySelector('.captain-radio')?.checked);
+
+                const col = el('div', 'col-12 col-md-6', '', rosterGrid);
+                const item = el('div', 'border rounded px-3 py-2 bg-body-tertiary d-flex align-items-center justify-content-between gap-2 fs-10', '', col);
+                const left = el('div', 'd-flex align-items-center gap-2 min-w-0', '', item);
+                el('span', 'badge badge-subtle-dark border border-300 fs-11 flex-shrink-0', `#${jersey}`, left);
+                const nameWrap = el('div', 'min-w-0', '', left);
+                el('div', 'fw-semi-bold text-900 text-truncate', name, nameWrap);
+                if (position) el('div', 'fs-11 text-muted', position, nameWrap);
+                if (isCaptain) el('span', 'badge badge-subtle-warning fs-11 flex-shrink-0', 'Kapten', item);
+            });
+        } else {
+            el('div', 'text-muted fs-10', 'Belum ada atlet dipilih.', rosterBody);
+        }
+
+        // Informasi Tambahan & Kegiatan Pendamping Card (if any)
+        const visibleAnswers = (this.additionalControls || []).filter(({ input }) => !input.disabled);
+        const checkedActivities = (this.activityControls || []).filter(({ input }) => input.checked);
+        if (visibleAnswers.length || checkedActivities.length) {
+            const addCard = el('div', 'card mb-0', '', review);
+            const addHeader = el('div', 'card-header bg-body-tertiary py-2 px-3', '', addCard);
+            el('h6', 'mb-0 fs-10 fw-bold', 'Informasi Tambahan & Kegiatan Pendamping', addHeader);
+            const addBody = el('div', 'card-body p-3 d-flex flex-column gap-2 fs-10', '', addCard);
+            visibleAnswers.forEach(({ q, input, saved }) => {
+                const row = el('div', 'border-bottom pb-2', '', addBody);
+                el('div', 'fs-11 text-muted', q.label, row);
+                el('div', 'fw-semi-bold text-900', q.type === 'file' ? (input.files?.[0]?.name || saved?.name || '-') : (input.value || '-'), row);
+            });
+            if (checkedActivities.length) {
+                const actWrap = el('div', 'pt-1', '', addBody);
+                el('div', 'fs-11 text-muted mb-1', 'Minat Kegiatan Pendamping (belum terdaftar)', actWrap);
+                const actBadges = el('div', 'd-flex flex-wrap gap-1', '', actWrap);
+                checkedActivities.forEach(({ activity }) => {
+                    el('span', 'badge badge-subtle-secondary fs-11', activity.name, actBadges);
+                });
+            }
+        }
     }
 
     async createDraftInvitation(button, kind = 'athlete') {

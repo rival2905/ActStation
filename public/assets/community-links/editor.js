@@ -17,12 +17,12 @@
         const theme = form.elements.theme_id;
         const perinatalSettings = document.querySelector('#perinatal-theme-settings');
         const perinatalModel = document.querySelector('#perinatal-theme-model');
+        const usesPreset = () => ['continent-friends', 'hoop-district'].includes(theme.value);
         function syncCustomFields() {
             if (!customFields || !customMode) return;
-            const mascot = theme.value === 'continent-friends';
-            if (perinatalSettings) perinatalSettings.hidden = mascot;
-            if (perinatalModel) perinatalModel.hidden = mascot;
-            const enabled = !mascot && customMode.value === '1';
+            if (perinatalSettings) perinatalSettings.hidden = usesPreset();
+            if (perinatalModel) perinatalModel.hidden = usesPreset();
+            const enabled = !usesPreset() && customMode.value === '1';
             customFields.hidden = !enabled;
             customFields.querySelectorAll('input, select').forEach(input => { input.disabled = !enabled; });
         }
@@ -74,7 +74,7 @@
             const version = generation;
             const payload = {categories, links, socials};
             for (const name of ['revision', 'title', 'bio', 'theme_id', 'panel_community_id']) payload[name] = form.elements[name].value;
-            if (customMode && payload.theme_id !== 'continent-friends') {
+            if (customMode && !usesPreset()) {
                 payload.theme_options = [];
                 if (customMode.value === '1') {
                     payload.theme_options = {};

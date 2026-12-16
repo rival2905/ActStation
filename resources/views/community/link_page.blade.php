@@ -29,7 +29,7 @@ $imageEmblem = $themeId === 'perinatologi-care' && ($custom['emblem_shape'] ?? '
 $imageAsset = $imageEmblem ? ($content['avatar'] ?? null) : null;
 $imageUrl = $imageAsset ? ($preview ? route('panel.community-links.avatar-preview', [$page->id, $imageAsset]) : route('community-links.avatar', [$page->handle, $imageAsset])) : null;
 $modelAsset = $themeId === 'perinatologi-care' && !$imageEmblem ? ($content['model'] ?? null) : null;
-$lightButton = in_array($themeId, ['midnight']);
+$lightButton = in_array($themeId, ['midnight', 'hoop-district']);
 $visibleCategories = collect($content['categories'] ?? [])->filter(fn($c) => $c['visible'] ?? true);
 $links = collect($content['links'] ?? [])->filter(fn($link) => !empty($link['visible']) && (empty($link['category_id']) || $visibleCategories->contains('id', $link['category_id'])));
 $visibleCategories = $visibleCategories->filter(fn($category) => $links->contains('category_id', $category['id']));
@@ -40,10 +40,10 @@ $visibleCategories = $visibleCategories->filter(fn($category) => $links->contain
 @if($imageUrl)<script defer src="{{ asset('assets/community-links/image-emblem.js') }}?v={{ filemtime(public_path('assets/community-links/image-emblem.js')) }}"></script>@endif
 @if($modelAsset)<script defer src="{{ asset('assets/community-links/GLTFLoader-r128.js') }}?v={{ filemtime(public_path('assets/community-links/GLTFLoader-r128.js')) }}"></script>@endif
 <script defer src="{{ asset('assets/community-links/perinatologi-care.js') }}?v={{ filemtime(public_path('assets/community-links/perinatologi-care.js')) }}"></script>
-@elseif($themeId === 'continent-friends')
-<link rel="stylesheet" href="{{ asset('assets/community-links/continent-friends.css') }}?v={{ filemtime(public_path('assets/community-links/continent-friends.css')) }}">
+@elseif(in_array($themeId, ['continent-friends', 'hoop-district'], true))
+<link rel="stylesheet" href="{{ asset("assets/community-links/{$themeId}.css") }}?v={{ filemtime(public_path("assets/community-links/{$themeId}.css")) }}">
 <script defer src="{{ asset('assets/community-links/three-r128.min.js') }}"></script>
-<script defer src="{{ asset('assets/community-links/continent-friends.js') }}?v={{ filemtime(public_path('assets/community-links/continent-friends.js')) }}"></script>
+<script defer src="{{ asset("assets/community-links/{$themeId}.js") }}?v={{ filemtime(public_path("assets/community-links/{$themeId}.js")) }}"></script>
 @endif
 </head>
 <body class="{{ $themeId }}" @if($custom) data-custom-theme="{{ $customKeys }}" data-motion-default="{{ $custom['motion_enabled'] ? '1' : '0' }}" data-emblem-shape="{{ $custom['emblem_shape'] }}" data-emblem-color="{{ $custom['emblem_color'] }}" data-emblem-size="{{ $custom['emblem_size'] }}" data-emblem-depth="{{ $custom['emblem_depth'] }}" data-emblem-speed="{{ $custom['emblem_speed'] }}" @endif style="--bg:{{ $theme['background'] }};--fg:{{ $theme['color'] }};--accent:{{ $theme['accent'] }};--button-text:{{ $lightButton ? '#0f172a' : '#ffffff' }};{{ $customStyle }}">
@@ -54,6 +54,26 @@ $visibleCategories = $visibleCategories->filter(fn($category) => $links->contain
 <main style="position:relative;z-index:1">
 @if($preview)<p class="notice">{{ $themeId === 'perinatologi-care' ? 'Preview draft · hanya untuk Anda.' : 'Preview privat draft — belum tentu sama dengan halaman publik. Kunjungan dan klik preview tidak dihitung.' }}</p>@endif
 <header class="profile">
+@if($themeId === 'hoop-district')
+<div class="hoop-court">
+    <div class="hoop-stage">
+        <span class="hoop-shadow" aria-hidden="true"></span>
+        <span class="hoop-ball" aria-hidden="true"></span>
+        <button id="hoop-dribble" type="button" aria-label="Pantulkan bola basket" title="Pantulkan bola basket" hidden>
+            <canvas width="400" height="400" aria-hidden="true"></canvas>
+        </button>
+    </div>
+    <div class="hoop-actions">
+        <button id="hoop-motion" type="button" aria-label="Animasi bola" aria-pressed="true" hidden>
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path class="pause" d="M3 2h4v14H3zM11 2h4v14h-4z"/><path class="play" d="M4 1l13 8-13 8z"/></svg>
+        </button>
+        <button type="button" id="share" aria-label="Salin tautan halaman" title="Salin tautan halaman">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg>
+        </button>
+    </div>
+</div>
+<p id="share-status" role="status"></p>
+@endif
 @if($themeId === 'continent-friends')
 <div class="continent-mascot-stage">
 <svg id="continent-mascot-fallback" viewBox="0 0 200 200" aria-hidden="true">
@@ -76,18 +96,22 @@ $visibleCategories = $visibleCategories->filter(fn($category) => $links->contain
 </div>
 </div>
 @endif
-@if(!empty($content['avatar']) && (!$imageUrl || !($custom['emblem_enabled'] ?? true)))<img class="avatar" alt="Logo {{ $content['title'] }}" src="{{ $preview ? route('panel.community-links.avatar-preview', [$page->id, $content['avatar']]) : route('community-links.avatar', [$page->handle, $content['avatar']]) }}">@endif
+@if(!empty($content['avatar']) && (!$imageUrl || !($custom['emblem_enabled'] ?? true)))
+@if($themeId === 'hoop-district')<div class="hoop-crest">@endif
+<img class="avatar" alt="Logo {{ $content['title'] }}" src="{{ $preview ? route('panel.community-links.avatar-preview', [$page->id, $content['avatar']]) : route('community-links.avatar', [$page->handle, $content['avatar']]) }}">
+@if($themeId === 'hoop-district')</div>@endif
+@endif
 <h1>{{ $content['title'] }}</h1>
-@if(!in_array($themeId, ['perinatologi-care', 'continent-friends'], true))<p>{{ $community->name }}</p>
+@if(!in_array($themeId, ['perinatologi-care', 'continent-friends', 'hoop-district'], true))<p>{{ $community->name }}</p>
 <span class="badge">{{ $community->status === 'verified' ? 'Komunitas terverifikasi' : 'Legalitas belum terverifikasi' }}</span>
 @endif
 @if(!empty($content['bio']))<p>{{ $content['bio'] }}</p>@endif
 <div class="socials">@foreach($content['socials'] ?? [] as $social)<a href="{{ $social['url'] }}" target="_blank" rel="noopener noreferrer ugc nofollow">{{ $social['label'] }}</a>@endforeach</div>
-@if($themeId !== 'perinatologi-care')<button type="button" id="share">Salin Tautan</button><p id="share-status" role="status"></p>@endif
+@if(!in_array($themeId, ['perinatologi-care', 'hoop-district'], true))<button type="button" id="share">Salin Tautan</button><p id="share-status" role="status"></p>@endif
 </header>
 <section aria-label="Daftar tautan">
 @if($themeId === 'perinatologi-care' && $visibleCategories->isNotEmpty())<details class="perina-discovery" @if($links->count() > 5) open @endif><summary>Cari atau pilih kategori</summary>@endif
-<label for="search">Cari tautan</label><input id="search" type="search" placeholder="Cari informasi...">
+<label for="search">Cari tautan</label><input id="search" type="search" placeholder="{{ $themeId === 'hoop-district' ? 'Cari tautan' : 'Cari informasi...' }}">
 @if($visibleCategories->isNotEmpty())
 <div class="filters" aria-label="Kategori tautan">
 <button type="button" data-category="all" aria-pressed="true">Semua</button>
@@ -112,7 +136,7 @@ $visibleCategories = $visibleCategories->filter(fn($category) => $links->contain
 <div class="perina-footer-actions"><button type="button" id="share">Salin Tautan</button><button id="motion-toggle" type="button" aria-pressed="false" hidden><span id="motion-label">Aktifkan animasi</span></button></div><p id="share-status" role="status"></p>
 @elseif($themeId === 'continent-friends')
 <button type="button" id="continent-motion-toggle" aria-pressed="true" hidden>Animasi maskot</button>
-@else Dikelola komunitas. Tautan eksternal bukan garansi ActStation.<br>@endif<a href="{{ url('/') }}">ActStation</a></footer>
+@elseif($themeId !== 'hoop-district') Dikelola komunitas. Tautan eksternal bukan garansi ActStation.<br>@endif<a href="{{ url('/') }}">ActStation</a></footer>
 </main>
 <dialog id="link-share-dialog" aria-labelledby="link-share-heading">
 <div class="link-share-heading"><h2 id="link-share-heading">Bagikan tautan</h2><form method="dialog"><button type="submit" aria-label="Tutup menu bagikan">Tutup</button></form></div>

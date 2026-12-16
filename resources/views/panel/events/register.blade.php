@@ -99,6 +99,22 @@
         ->values()
         ->mapWithKeys(fn ($d, $i) => [(string) $d->id => $i + 1]);
     $activeTeamNumber = $activeDraftId ? $draftNumbers->get($activeDraftId, 1) : ($draftCount + 1);
+    $commSubtype = $community->subtype;
+    $commInstType = $community->institution_type;
+    $commSchoolLevel = $community->school_level ?? null;
+    $actualSubtype = $commSubtype;
+    $eligibleCategories = $event->categories->filter(fn($c) => $c->acceptsCommunityType($commSubtype, $commInstType, $commSchoolLevel));
+    $ineligibleCategories = $event->categories->filter(fn($c) => ! $c->acceptsCommunityType($commSubtype, $commInstType, $commSchoolLevel));
+    $categoryLocked = $activeDraft && ! $eligibleCategories->contains(fn($cat) => (int) $cat->id !== (int) $activeDraft->event_category_id && $activeRegistrations->where('event_category_id', $cat->id)->count() + $registrationDrafts->where('event_category_id', $cat->id)->whereNull('participant_id')->count() < (int) ($maxTeamsPerEntity[$cat->id] ?? 1));
+    $hasSubmittedRegistrations = $registrations->isNotEmpty();
+    $hasAvailableCategorySlot = $eligibleCategories->contains(function ($c) use ($activeRegistrations, $registrationDrafts, $maxTeamsPerEntity): bool {
+        $taken = $activeRegistrations->where('event_category_id', $c->id)->count()
+            + $registrationDrafts->where('event_category_id', $c->id)->whereNull('participant_id')->count();
+
+        return $taken < (int) ($maxTeamsPerEntity[$c->id] ?? 1);
+    });
+    $showSubmittedSummaryFirst = $hasSubmittedRegistrations && $registrationDrafts->isEmpty() && ! $isNewTeam;
+    $allTeamsSubmittedAndFull = $showSubmittedSummaryFirst && ! $hasAvailableCategorySlot;
 @endphp
 <div class="card mb-3 border-primary-subtle">
     <div class="card-body py-3">
@@ -173,12 +189,12 @@
                     <div>
                         <div class="fw-semibold text-900 fs-10">Status Email Akun: Belum Terverifikasi ({{ auth()->user()->email }})</div>
                         <div class="text-600 fs-11">
-                            Verifikasi email disarankan untuk menerima update dan tiket turnamen. Akses pendaftaran tetap terbuka dan tidak memblokir pendaftaran tim ini.
+                            Anda tetap bisa mengisi dan menyimpan draft tim, namun verifikasi email akun wajib diselesaikan sebelum mengirim pendaftaran tim (Tahap 4).
                         </div>
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                    <form method="POST" action="{{ route('verification.send') }}" class="m-0 d-inline">
+                    <form id="resend-verification-form" method="POST" action="{{ route('verification.send') }}" class="m-0 d-inline">
                         @csrf
                         <button type="submit" class="btn btn-sm btn-outline-warning">
                             <span class="fas fa-paper-plane me-1"></span> Kirim Ulang Verifikasi
@@ -226,7 +242,7 @@
     <input type="hidden" name="registration_source" value="{{ $community->subtype === 'club' ? 'club' : 'community' }}">
     <input type="hidden" name="community_subtype" value="{{ $community->subtype }}">
 
-    <nav class="card mb-3" aria-label="Tahap pendaftaran tim">
+    <nav class="card mb-3 @if($allTeamsSubmittedAndFull) d-none @endif" aria-label="Tahap pendaftaran tim">
         <div class="card-header bg-body-tertiary py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
             <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
                 <span class="text-muted fs-11 text-uppercase fw-semi-bold">Tim Aktif:</span>
@@ -268,19 +284,21 @@
         <!-- Kolom Kiri: Informasi Tim & Kategori -->
         <div class="col-12">
             <div class="card mb-3" id="registration-pane-category" role="region" aria-labelledby="registration-tab-category" data-registration-step-pane="category">
-                <div class="card-header bg-body-tertiary d-flex justify-content-between align-items-center py-2">
-                    <div><h6 class="mb-1" data-registration-identity-label>1. {{ $activeDraft ? 'Informasi Tim Tersimpan' : 'Kategori & Informasi Tim' }}</h6><p class="fs-10 text-muted mb-0" data-registration-identity-hint>{{ $activeDraft ? 'Anda melengkapi tim yang sudah tersimpan, bukan membuat draf tim baru. Simpan hanya jika informasi tim diubah.' : 'Pilih kategori, isi identitas, lalu simpan sebelum menambah atlet.' }}</p></div>
+                <div class="card-header bg-body-tertiary d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+                    @if($allTeamsSubmittedAndFull)
+                        <div>
+                            <h6 class="mb-1"><span class="fas fa-check-circle text-success me-1"></span>Status Pendaftaran Tim Komunitas</h6>
+                            <p class="fs-10 text-muted mb-0">Semua kuota tim komunitas Anda pada event ini telah terdaftar. Pantau pemeriksaan panitia atau kelola roster di bawah.</p>
+                        </div>
+                        <a href="{{ route('my-events.index') }}" class="btn btn-sm btn-falcon-default">
+                            <span class="fas fa-trophy me-1"></span>Turnamen Saya
+                        </a>
+                    @else
+                        <div><h6 class="mb-1" data-registration-identity-label>1. {{ $activeDraft ? 'Informasi Tim Tersimpan' : 'Kategori & Informasi Tim' }}</h6><p class="fs-10 text-muted mb-0" data-registration-identity-hint>{{ $activeDraft ? 'Anda melengkapi tim yang sudah tersimpan, bukan membuat draf tim baru. Simpan hanya jika informasi tim diubah.' : 'Pilih kategori, isi identitas, lalu simpan sebelum menambah atlet.' }}</p></div>
+                    @endif
                 </div>
-                <div class="card-body">
-                    @php
-                        $commSubtype = $community->subtype;
-                        $commInstType = $community->institution_type;
-                        $commSchoolLevel = $community->school_level ?? null;
-                        $actualSubtype = $commSubtype;
-                        $eligibleCategories = $event->categories->filter(fn($c) => $c->acceptsCommunityType($commSubtype, $commInstType, $commSchoolLevel));
-                        $ineligibleCategories = $event->categories->filter(fn($c) => ! $c->acceptsCommunityType($commSubtype, $commInstType, $commSchoolLevel));
-                        $categoryLocked = $activeDraft && ! $eligibleCategories->contains(fn($cat) => (int) $cat->id !== (int) $activeDraft->event_category_id && $activeRegistrations->where('event_category_id', $cat->id)->count() + $registrationDrafts->where('event_category_id', $cat->id)->whereNull('participant_id')->count() < (int) ($maxTeamsPerEntity[$cat->id] ?? 1));
-                    @endphp
+                <div class="card-body d-flex flex-column">
+                    <div class="{{ $showSubmittedSummaryFirst ? 'order-2' : 'order-1' }} @if($allTeamsSubmittedAndFull) d-none @endif">
 
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                         <div>
@@ -473,9 +491,22 @@
                             </div>
                         @endforeach
                     </div>
+                    </div>
 
+                    <div class="{{ $showSubmittedSummaryFirst ? 'order-1' : 'order-2' }}">
+                    @if($allTeamsSubmittedAndFull)
+                        <div class="alert alert-subtle-success d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-3 fs-10" role="status">
+                            <div class="d-flex align-items-start gap-2">
+                                <span class="fas fa-check-circle text-success mt-1 flex-shrink-0"></span>
+                                <div>
+                                    <strong class="text-success">Pendaftaran tim telah diserahkan ke panitia.</strong>
+                                    <div class="text-700 fs-11">Kuota pendaftaran komunitas Anda untuk kategori yang tersedia sudah terpenuhi. Gunakan tombol <strong>Roster</strong> pada tabel di bawah untuk melihat atau memperbarui daftar pemain sesuai status pemeriksaan.</div>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
                     <details class="mb-3" open>
-                        <summary class="fw-semi-bold fs-10 text-700 mb-3 pt-2 border-top">Ringkasan pendaftaran: {{ $registrationDrafts->count() }} draft, {{ $registrations->count() }} terkirim</summary>
+                        <summary class="fw-semi-bold fs-10 text-700 mb-3 {{ $showSubmittedSummaryFirst ? '' : 'pt-2 border-top' }}">Ringkasan pendaftaran: {{ $registrationDrafts->count() }} draft, {{ $registrations->count() }} terkirim</summary>
                         {{-- Ringkasan Kuota Kategori, Pendaftaran Diserahkan & Draft Pendaftaran Aktif --}}
                         <div class="row g-2 mb-3">
                             <div class="col-md-4">
@@ -683,6 +714,7 @@
                         </div>
                         @endif
                     </details>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1028,10 +1060,18 @@
             </div>
 
             <div class="card mt-3" id="registration-pane-additional" role="region" aria-labelledby="registration-tab-additional" data-registration-step-pane="additional" hidden>
-                <div class="card-header bg-body-tertiary"><h6 class="mb-0">3. Informasi Tambahan</h6></div>
-                <div class="card-body">
-                    <div id="registration-additional-status" class="alert alert-info" role="status" hidden></div>
-                    <div class="accordion" id="registration-additional-teams-accordion"><div id="additional-form-body-content">Informasi tambahan dimuat setelah identitas tim tersimpan.</div></div>
+                <div class="card-header bg-body-tertiary d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" onclick="window.registrationDraftUI?.navigateStep('roster')">
+                            <span class="fas fa-arrow-left me-1"></span>Kembali ke Roster
+                        </button>
+                        <h6 class="mb-0">3. Informasi Tambahan</h6>
+                    </div>
+                    <span class="badge badge-subtle-primary">Pertanyaan &amp; kegiatan pendamping</span>
+                </div>
+                <div class="card-body p-3">
+                    <div id="registration-additional-status" class="alert alert-subtle-success fs-10 py-2 px-3 mb-3" role="status" hidden></div>
+                    <div class="accordion" id="registration-additional-teams-accordion"><div id="additional-form-body-content" class="text-muted fs-10">Informasi tambahan dimuat setelah identitas tim tersimpan.</div></div>
                 </div>
             </div>
             <div class="card mt-3" id="registration-pane-review" role="region" aria-labelledby="registration-tab-review" data-registration-step-pane="review" hidden>
@@ -1068,11 +1108,26 @@
                                 <div class="accordion-body p-3" id="review-draft-body-active">
                                     <div id="review-form-body-content">
                                         <div id="registration-review-summary" aria-live="polite"></div>
-                                        <div class="mt-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                        @if(auth()->check() && ! auth()->user()->hasVerifiedEmail())
+                                            <div class="alert alert-warning d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mt-3 mb-0 fs-10" role="alert">
+                                                <div>
+                                                    <span class="fas fa-envelope-open-text me-1"></span>
+                                                    <strong>Email akun belum terverifikasi ({{ auth()->user()->email }}).</strong>
+                                                    Verifikasi email Anda terlebih dahulu agar tombol <strong>Daftarkan Tim Ini</strong> aktif. Draft tim tetap tersimpan aman.
+                                                </div>
+                                                <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                                    <button type="submit" form="resend-verification-form" class="btn btn-sm btn-warning">
+                                                        <span class="fas fa-paper-plane me-1"></span>Kirim Ulang Verifikasi
+                                                    </button>
+                                                    <a href="{{ route('verification.notice') }}" class="btn btn-sm btn-outline-secondary">Detail</a>
+                                                </div>
+                                            </div>
+                                        @endif
+                                        <div class="mt-3 pt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
                                             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.registrationDraftUI?.navigateStep('roster')">
                                                 <span class="fas fa-edit me-1"></span>Ubah Roster &amp; Dokumen
                                             </button>
-                                            <button type="submit" class="btn btn-primary px-4">
+                                            <button type="submit" class="btn btn-primary px-4" @disabled(auth()->check() && ! auth()->user()->hasVerifiedEmail())>
                                                 <span class="fas fa-paper-plane me-1"></span>Daftarkan Tim Ini
                                             </button>
                                         </div>
@@ -1108,7 +1163,7 @@
             </div>
         </div>
     </div>
-    <div class="card mt-3 registration-actions"><div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div class="card mt-3 registration-actions @if($allTeamsSubmittedAndFull) d-none @endif"><div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
         <button type="button" class="btn btn-outline-secondary" data-registration-step-prev disabled><span class="fas fa-chevron-left me-2"></span>Kembali</button>
         <small class="text-muted registration-save-note" data-registration-save-note>{{ $activeDraft ? 'Draft tim tersimpan. Perubahan roster disimpan pada draft aktif.' : 'Simpan identitas tim terlebih dahulu sebelum mengisi roster.' }}</small>
         <button type="button" class="btn btn-primary" data-registration-step-next>Lanjut<span class="fas fa-chevron-right ms-2"></span></button>
@@ -1133,9 +1188,26 @@
 @endphp
 <div class="modal fade" id="registration-submit-confirmation" tabindex="-1" aria-labelledby="registration-submit-confirmation-title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-        <div class="modal-header"><h5 class="modal-title" id="registration-submit-confirmation-title">Kirim pendaftaran tim ini?</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Batal"></button></div>
-        <div class="modal-body">Pendaftaran baru dikirim setelah Anda menekan Ya, Kirim Pendaftaran. Batal tetap menyimpan tim sebagai draf. Pengiriman bukan persetujuan peserta; pemeriksaan mengikuti aturan kategori.</div>
-        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button><button type="button" class="btn btn-primary" id="registration-confirm-submit">Ya, Kirim Pendaftaran</button></div>
+        <div class="modal-header bg-body-tertiary">
+            <h5 class="modal-title fs-9 d-flex align-items-center gap-2" id="registration-submit-confirmation-title">
+                <span class="fas fa-paper-plane text-primary"></span>
+                <span>Kirim pendaftaran tim ini?</span>
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Batal"></button>
+        </div>
+        <div class="modal-body fs-10">
+            <p class="mb-2">Pendaftaran baru dikirim ke panitia setelah Anda menekan <strong>Ya, Kirim Pendaftaran</strong>.</p>
+            <ul class="ps-3 mb-0 text-700">
+                <li class="mb-1">Klik <strong>Batal</strong> jika masih ingin mengubah data — tim tetap tersimpan sebagai draf.</li>
+                <li>Pengiriman bukan persetujuan otomatis peserta; pemeriksaan berkas dan kelayakan mengikuti aturan kategori.</li>
+            </ul>
+        </div>
+        <div class="modal-footer bg-body-tertiary">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+            <button type="button" class="btn btn-sm btn-primary" id="registration-confirm-submit">
+                <span class="fas fa-check me-1"></span>Ya, Kirim Pendaftaran
+            </button>
+        </div>
     </div></div>
 </div>
 <div class="modal fade" id="registration-result-modal" tabindex="-1" aria-labelledby="registration-result-title" aria-describedby="registration-result-message" aria-hidden="true" data-result-pending="{{ $registrationResultMessage ? '1' : '0' }}">

@@ -233,6 +233,14 @@ class CommunityEventRegistrationController extends Controller
 
     public function store(Request $request, string $slug): RedirectResponse|JsonResponse
     {
+        if (! $request->user()?->hasVerifiedEmail()) {
+            return $this->validationFail(
+                $request,
+                'email',
+                'Verifikasi email akun Anda terlebih dahulu sebelum mengirim pendaftaran tim. Draft tim Anda tetap aman tersimpan.'
+            );
+        }
+
         $event = Event::query()
             ->where('slug', $slug)
             ->where('status', 'published')

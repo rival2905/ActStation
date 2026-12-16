@@ -83,7 +83,13 @@ class RegistrationGuard
 
         if ($communityId !== null) {
             $community = $this->communityLookup->find($communityId);
-            if ($community === null || $community->status !== 'verified') {
+            $canBypassPendingSchool = $community !== null
+                && $community->subtype === 'school'
+                && $community->is_active
+                && $userId !== null
+                && $this->communityLookup->canManage($userId, $communityId);
+
+            if ($community === null || ($community->status !== 'verified' && ! $canBypassPendingSchool)) {
                 throw new RegistrationGuardException('Komunitas pendaftar harus terdaftar dan berstatus verified.');
             }
 

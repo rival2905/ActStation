@@ -3,6 +3,9 @@
 @section('title', 'Tautan Komunitas - ' . config('app.name', 'ActStation'))
 
 @section('content')
+@if(isset($themes['hoop-district']))
+<link rel="stylesheet" href="{{ asset('assets/community-links/hoop-district.css') }}?v={{ filemtime(public_path('assets/community-links/hoop-district.css')) }}">
+@endif
 <style>.theme-select-card{overflow-wrap:anywhere}.theme-select-card input{min-width:22px;min-height:22px}#createSection button{min-height:44px}#createSection .input-group{flex-wrap:wrap}#createSection .input-group-text{max-width:100%;white-space:normal;overflow-wrap:anywhere}#createSection input{min-width:0}</style>
 <div class="row g-3">
     <!-- Header info card -->
@@ -132,6 +135,9 @@
                                             @elseif($themeId === 'continent-friends')
                                             <div aria-hidden="true" style="font-size:30px;background:#deefe1;border-radius:14px;padding:14px">🐰</div>
                                             <p class="mb-0 mt-1">Maskot 3D mengikuti kursor dan bereaksi saat disapa.</p>
+                                            @elseif($themeId === 'hoop-district')
+                                            <div class="hoop-court hoop-thumbnail" aria-hidden="true"><span class="hoop-ball"></span></div>
+                                            <p class="mb-0 mt-1">Ketuk bola basket 3D untuk memantulkannya di lapangan kota saat senja.</p>
                                             @else
                                             <span style="color: {{ $theme['accent'] ?? '#2563eb' }}; font-weight: bold;">Contoh Tombol</span>
                                             @endif
