@@ -38,4 +38,6 @@ Route::prefix('api/v1/scoreboard')->name('scoreboard.')->middleware(['auth:sanct
     Route::post('sessions/{session}/commands', [ScoreboardController::class, 'command'])->whereUuid('session')->name('sessions.commands');
     Route::get('sessions/{session}/commands/{command}', [ScoreboardController::class, 'receipt'])->whereUuid('session')->whereUuid('command')->name('sessions.receipt');
     Route::post('sessions/{session}/finish', [ScoreboardController::class, 'finish'])->whereUuid('session')->name('sessions.finish');
+    Route::post('sessions/{session}/{action}', [ScoreboardController::class, 'manage'])
+        ->whereUuid('session')->whereIn('action', ['cancel', 'archive', 'restore'])->name('sessions.manage');
 });

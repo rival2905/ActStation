@@ -14,6 +14,7 @@ use App\Modules\Event\Http\Resources\ScheduleSettingResource;
 use App\Modules\Event\Models\Event;
 use App\Modules\Event\Models\EventScheduleBreak;
 use App\Modules\Event\Services\EventVenueService;
+use App\Modules\Event\Services\Tournament\TournamentWorkspace;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -38,9 +39,9 @@ class ScheduleSettingController extends Controller
         return $settings ? new ScheduleSettingResource($settings) : response()->json(['data' => null]);
     }
 
-    public function saveSettings(Event $event, SaveScheduleSettingsRequest $request): ScheduleSettingResource
+    public function saveSettings(Event $event, SaveScheduleSettingsRequest $request, TournamentWorkspace $workspace, EventVenueService $venues): ScheduleSettingResource
     {
-        $settings = $event->scheduleSetting()->updateOrCreate([], $request->validated());
+        $settings = $workspace->saveSettings($event, $request->validated(), $venues);
 
         return new ScheduleSettingResource($settings);
     }

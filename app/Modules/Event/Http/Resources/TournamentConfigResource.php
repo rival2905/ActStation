@@ -26,6 +26,7 @@ class TournamentConfigResource extends JsonResource
             'status' => (string) $this->status,
             'starts_at' => $this->starts_at?->toIso8601String(),
             'ends_at' => $this->ends_at?->toIso8601String(),
+            'active_category_id' => $this->active_category_id,
             'categories' => $this->categories->map(fn ($cat) => [
                 'id' => $cat->id,
                 'name' => $cat->name,

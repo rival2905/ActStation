@@ -5,6 +5,16 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { scoreShortcut } from '../../resources/js/scoreboard-operator.js';
+
+it('operator shortcuts target the correct side and ignore unassigned keys', () => {
+  for (const delta of [1, 2, 3]) {
+    assert.deepEqual(scoreShortcut('Digit' + delta), {team:'home', delta});
+    assert.deepEqual(scoreShortcut('Numpad' + (delta + 6)), {team:'away', delta});
+  }
+  assert.equal(scoreShortcut('Digit0'), null);
+  assert.equal(scoreShortcut('KeyA'), null);
+});
 
 import {
   generateUuid,
@@ -19,6 +29,23 @@ import {
   initScoreboardConsole,
   initScoreboardDisplay
 } from '../../resources/js/scoreboard.js';
+
+it('stops a spectator display after cancellation without treating it as a network failure', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => ({ok: false, status: 410}));
+  const client = new ScoreboardClient({snapshotUrl: '/display-snapshot'});
+  let notice;
+  client.on('expiry', event => { notice = event.message; });
+  client.startPolling();
+  try {
+    await client.fetchLatestSnapshot();
+    assert.equal(client.pollIntervalId, null);
+    assert.equal(client.isFinished(), true);
+    assert.equal(notice, 'Sesi dibatalkan.');
+    assert.equal(client.isOffline, false);
+  } finally {
+    client.stopPolling();
+  }
+});
 
 it('horns use distinct sustained dual tones for game and shot expiry without clipping', () => {
   const manager = new ScoreboardSignalManager();

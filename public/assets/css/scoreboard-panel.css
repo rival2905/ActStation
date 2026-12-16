@@ -6,6 +6,17 @@
 }
 .scoreboard-panel [id] { scroll-margin-top: 5.5rem; }
 .scoreboard-panel > section { padding: 0; }
+.scoreboard-panel dialog {
+    width: min(28rem, 92vw);
+    border-radius: .65rem;
+    border: 1px solid var(--sbp-line);
+    background: var(--falcon-body-bg, white);
+    color: var(--falcon-body-color, #344050);
+    padding: 1.25rem;
+}
+.scoreboard-panel dialog::backdrop { background: rgb(4 17 41 / 60%); }
+.scoreboard-panel [data-manage], .scoreboard-panel dialog .btn { min-height: 2.65rem; }
+.sbp-feedback:not(:empty) { padding-bottom: 1rem; font-size: .9rem; font-weight: 600; }
 .scoreboard-panel + .footer { position: static; }
 .sbp-shortcuts .assistant-chat-launcher {
     position: static;

@@ -38,6 +38,12 @@ class ScoreboardRequest extends FormRequest
             ];
         }
         $rules += ['command_id' => ['required', 'uuid'], 'expected_revision' => ['required', 'integer', 'min:0']];
+        if ($this->routeIs('scoreboard.sessions.manage')) {
+            return $rules + [
+                'confirmed' => ['accepted'],
+                'status' => ['prohibited'], 'state' => ['prohibited'], 'result' => ['prohibited'],
+            ];
+        }
         if ($this->routeIs('scoreboard.sessions.finish')) {
             return $rules + [
                 'record_result' => ['required', 'boolean'],

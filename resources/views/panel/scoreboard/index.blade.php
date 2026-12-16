@@ -11,6 +11,9 @@
     $available = $catalog->firstWhere('supported', true);
     $filtered = $search !== '' || request()->filled('sport_category_id');
     $panel = route('panel.scoreboard.index');
+    $filters = request()->only(['sport_category_id', 'q', 'active_page']);
+    $historyUrl = route('panel.scoreboard.index', $filters).'#hasil';
+    $archiveUrl = route('panel.scoreboard.index', $filters + ['archive' => 1]).'#hasil';
 @endphp
 <div class="scoreboard-panel">
     <header class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 pt-2">
@@ -20,7 +23,7 @@
         </div>
         <nav class="sbp-shortcuts d-flex gap-2 flex-wrap align-items-center" aria-label="Pintasan scoreboard">
             <a class="btn btn-falcon-default btn-sm" href="#sesi-aktif">Sesi aktif <span class="badge bg-primary ms-1">{{ $activeSessions->total() }}</span></a>
-            <a class="btn btn-falcon-default btn-sm" href="#hasil">Riwayat <span class="badge bg-secondary ms-1">{{ $history->total() }}</span></a>
+            <a class="btn btn-falcon-default btn-sm" href="#hasil">{{ $showArchive ? 'Arsip' : 'Riwayat' }} <span class="badge bg-secondary ms-1">{{ $history->total() }}</span></a>
         </nav>
     </header>
 
@@ -107,6 +110,7 @@
     </form>
 
     <form class="sbp-filters mb-3" method="get" action="{{ $panel }}#daftar" id="daftar" role="search">
+        @if($showArchive)<input type="hidden" name="archive" value="1">@endif
         <input type="search" class="form-control" name="q" aria-label="Cari tim atau lokasi" placeholder="Cari tim atau lokasi" maxlength="150" value="{{ $search }}">
         <select id="sport-filter" name="sport_category_id" class="form-select" aria-label="Filter cabang olahraga">
             <option value="">Semua cabor</option>
@@ -115,7 +119,7 @@
             @endforeach
         </select>
         <button type="submit" class="btn btn-falcon-default"><span class="fas fa-search me-1" aria-hidden="true"></span> Cari</button>
-        @if($filtered)<a class="btn btn-link" href="{{ $panel }}#daftar">Hapus filter</a>@endif
+        @if($filtered)<a class="btn btn-link" href="{{ $panel }}{{ $showArchive ? '?archive=1' : '' }}#daftar">Hapus filter</a>@endif
     </form>
 
     <section class="card mb-3" id="sesi-aktif" aria-labelledby="active-title">
@@ -128,6 +132,7 @@
             <button type="button" class="btn btn-sm btn-falcon-default" id="refresh-sessions"><span class="fas fa-sync-alt me-1" aria-hidden="true"></span> Perbarui</button>
         </div>
         <div class="card-body pt-0">
+            <div role="status" class="sbp-feedback"></div>
             <div class="sbp-active">
                 @forelse($activeSessions as $item)
                     @php
@@ -159,9 +164,20 @@
                             <a class="btn btn-falcon-default btn-sm" href="{{ $console }}?focus=1">Mode Fokus</a>
                             <a class="btn btn-falcon-default btn-sm" target="_blank" rel="noopener noreferrer" href="{{ \Illuminate\Support\Facades\URL::signedRoute('panel.scoreboard.display', ['session' => $item->id, 'viewMode' => 'main']) }}" title="Buka layar penonton di tab baru">Penonton <span class="fas fa-external-link-alt ms-1" aria-hidden="true"></span></a>
                         </div>
+                        <button type="button" class="btn btn-sm btn-link text-danger align-self-center mt-2" data-manage="cancel"
+                            data-url="{{ route('scoreboard.sessions.manage', ['session' => $item->id, 'action' => 'cancel']) }}"
+                            data-revision="{{ $state['revision'] }}">
+                            <span class="fas fa-ban me-1" aria-hidden="true"></span> Batalkan sesi
+                        </button>
                     </article>
                 @empty
-                    <div class="sbp-empty">{{ $filtered ? 'Tidak ada sesi aktif yang cocok.' : 'Belum ada sesi aktif. Mulai sesi di atas untuk membuka konsol.' }}</div>
+                    <div class="sbp-empty">
+                        @if($activeSessions->total())
+                            <a href="{{ $activeSessions->url(1) }}">Lihat sesi aktif di halaman pertama</a>
+                        @else
+                            {{ $filtered ? 'Tidak ada sesi aktif yang cocok.' : 'Belum ada sesi aktif. Mulai sesi di atas untuk membuka konsol.' }}
+                        @endif
+                    </div>
                 @endforelse
             </div>
             @if($activeSessions->hasPages())<div class="mt-3 overflow-auto">{{ $activeSessions->links('pagination::simple-bootstrap-5') }}</div>@endif
@@ -169,14 +185,23 @@
     </section>
 
     <section class="card mb-3" id="hasil" aria-labelledby="results-title">
-        <div class="card-header">
-            <h2 class="h5 mb-1" id="results-title">Riwayat hasil ({{ $history->total() }})</h2>
-            <div class="fs-10"><span class="fas fa-lock me-1" aria-hidden="true"></span> Privat untuk komunitas · Hasil nonresmi</div>
+        <div class="card-header d-flex align-items-center justify-content-between gap-2 flex-wrap">
+            <div>
+                <h2 class="h5 mb-1" id="results-title">{{ $showArchive ? 'Arsip hasil' : 'Riwayat hasil' }} ({{ $history->total() }})</h2>
+                <div class="fs-10"><span class="fas fa-lock me-1" aria-hidden="true"></span> Privat untuk komunitas · Hasil nonresmi</div>
+            </div>
+            @if($showArchive)
+                <a class="btn btn-sm btn-falcon-default" href="{{ $historyUrl }}"><span class="fas fa-arrow-left me-1" aria-hidden="true"></span> Riwayat ({{ $historyCount }})</a>
+            @else
+                <a class="btn btn-sm btn-falcon-default" href="{{ $archiveUrl }}"><span class="fas fa-archive me-1" aria-hidden="true"></span> Arsip ({{ $archiveCount }})</a>
+            @endif
         </div>
         <div class="card-body pt-0">
+            <div role="status" class="sbp-feedback"></div>
             @forelse($history as $item)
                 @php
                     $result = $item->result;
+                    $action = $showArchive ? 'restore' : 'archive';
                     $unallocated = $result['unallocated_score'] ?? ['home' => 0, 'away' => 0];
                 @endphp
                 <details class="sbp-result">
@@ -205,8 +230,14 @@
                             <p class="fs-10">Rincian per periode belum tersedia untuk sesi ini.</p>
                         @endif
                         <div class="d-flex gap-2 flex-wrap justify-content-end">
+                            <button type="button" class="btn btn-sm btn-falcon-default me-auto" data-manage="{{ $action }}"
+                                data-url="{{ route('scoreboard.sessions.manage', ['session' => $item->id, 'action' => $action]) }}"
+                                data-revision="{{ $item->state['revision'] }}">
+                                <span class="fas {{ $showArchive ? 'fa-undo' : 'fa-archive' }} me-1" aria-hidden="true"></span>
+                                {{ $showArchive ? 'Pulihkan' : 'Arsipkan' }}
+                            </button>
                             <a href="{{ route('panel.scoreboard.show', $item->id) }}" class="btn btn-sm btn-falcon-default">Buka sesi</a>
-                            @if($catalog->get($item->sport_category_id)['supported'] ?? false)
+                            @if(!$showArchive && ($catalog->get($item->sport_category_id)['supported'] ?? false))
                                 <button type="button" class="btn btn-sm btn-outline-primary" data-rematch
                                     data-sport="{{ $item->sport_category_id }}" data-home="{{ $item->home_name }}" data-away="{{ $item->away_name }}"
                                     data-kind="{{ $item->kind }}" data-location="{{ $item->location }}"
@@ -218,11 +249,32 @@
                     </div>
                 </details>
             @empty
-                <div class="sbp-empty">{{ $filtered ? 'Tidak ada hasil yang cocok.' : 'Belum ada hasil tercatat. Sesi Main Cepat muncul di sini jika hasilnya disimpan.' }}</div>
+                <div class="sbp-empty">
+                    @if($history->total())
+                        <a href="{{ $history->url(1) }}">Lihat hasil di halaman pertama</a>
+                    @elseif($filtered)
+                        Tidak ada hasil yang cocok.
+                    @elseif($showArchive)
+                        Belum ada hasil yang diarsipkan.
+                    @else
+                        Belum ada hasil tercatat. Sesi Main Cepat muncul di sini jika hasilnya disimpan.
+                    @endif
+                </div>
             @endforelse
             @if($history->hasPages())<div class="mt-3 overflow-auto">{{ $history->links('pagination::simple-bootstrap-5') }}</div>@endif
         </div>
     </section>
+
+    <dialog id="session-dialog" aria-labelledby="session-title" aria-describedby="session-match session-effect">
+        <h2 class="h5" id="session-title"></h2>
+        <p class="fw-bold text-break my-3" id="session-match"></p>
+        <p id="session-effect"></p>
+        <p class="text-danger" role="alert" id="session-error"></p>
+        <div class="d-flex gap-2 justify-content-end flex-wrap">
+            <button type="button" class="btn btn-falcon-default" data-dismiss-session autofocus>Kembali</button>
+            <button type="button" class="btn btn-primary" data-confirm-session></button>
+        </div>
+    </dialog>
 </div>
 @endsection
 @push('scripts')

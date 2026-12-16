@@ -125,15 +125,8 @@ const poolLeaders = computed(() => {
   const leaders = [];
   props.pools.forEach((pool) => {
     const teams = pool.teams || pool.pool_teams || [];
-    if (teams.length > 0) {
-      // Sort by pool_points, differential, points_for
-      const sorted = [...teams].sort((a, b) => {
-        if ((b.pool_points ?? 0) !== (a.pool_points ?? 0)) {
-          return (b.pool_points ?? 0) - (a.pool_points ?? 0);
-        }
-        return (b.point_differential ?? 0) - (a.point_differential ?? 0);
-      });
-      const top = sorted[0];
+    if (teams.some(t => t.rank === 1) && teams.some(t => t.wins + t.draws + t.losses > 0)) {
+      const top = teams.find(t => t.rank === 1);
       const teamObj = top.event_participant || top.team || top;
       leaders.push({
         pool_name: pool.name,

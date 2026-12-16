@@ -59,6 +59,11 @@ class ScoreboardController extends Controller
         return new ScoreboardResource($service->getReceipt($request, $session, $command));
     }
 
+    public function manage(ScoreboardRequest $request, string $session, string $action, ScoreboardService $service): ScoreboardResource
+    {
+        return new ScoreboardResource($service->manage($request, $session, $action, $request->validated()));
+    }
+
     public function finish(ScoreboardRequest $request, string $session, ScoreboardService $service): ScoreboardResource
     {
         return new ScoreboardResource($service->finish($request, $session, $request->validated()));

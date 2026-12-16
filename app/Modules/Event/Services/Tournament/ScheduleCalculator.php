@@ -13,7 +13,6 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use InvalidArgumentException;
 
 class ScheduleCalculator
 {
@@ -29,9 +28,10 @@ class ScheduleCalculator
         Collection|array|null $courts = null,
         ?EventScheduleSetting $settings = null,
         Collection|array|null $breaks = null,
-        ?int $minTeamRest = null
+        ?int $minTeamRest = null,
+        ?int $categoryId = null
     ): Collection {
-        return DB::transaction(function () use ($event, $games, $courts, $settings, $breaks, $minTeamRest): Collection {
+        return DB::transaction(function () use ($event, $games, $courts, $settings, $breaks, $minTeamRest, $categoryId): Collection {
             $eventModel = Event::query()->lockForUpdate()->findOrFail($event instanceof Event ? $event->id : $event);
 
             $settingModel = $settings ?? EventScheduleSetting::query()->where('event_id', $eventModel->id)->first();
@@ -45,28 +45,34 @@ class ScheduleCalculator
 
             $courtCollection = $courts !== null ? collect($courts) : EventCourt::query()->where('event_id', $eventModel->id)->get();
             if ($courtCollection->isEmpty()) {
-                throw new InvalidArgumentException('Tidak ada lapangan (courts) yang terdaftar untuk event ini.');
+                throw ValidationException::withMessages(['courts' => 'Pilih lapangan aktif sebelum menyusun jadwal.']);
             }
 
             $breakCollection = $breaks !== null ? collect($breaks) : EventScheduleBreak::query()->where('event_id', $eventModel->id)->get();
 
-            $gameCollection = $games !== null
-                ? collect($games)
-                : Game::query()
-                    ->where('event_id', $eventModel->id)
-                    ->where('is_bye', false)
-                    ->where('game_status', '!=', 'finished')
-                    ->orderBy('sort_order')
-                    ->orderBy('id')
-                    ->get();
-
-            // Filter out finished games and byes
-            $gamesToSchedule = $gameCollection
-                ->filter(fn ($g) => $g->game_status !== 'finished' && ! $g->is_bye)
+            $all = $eventModel->games()->with(['phase', 'bracketNode'])->orderBy('sort_order')->orderBy('id')->lockForUpdate()->get();
+            $requested = $games === null ? null : collect($games)->pluck('id')->flip();
+            $gamesToSchedule = $all
+                ->filter(fn (Game $g) => $g->game_status === 'scheduled' && ! $g->is_bye
+                    && ($categoryId === null || (int) $g->event_category_id === $categoryId)
+                    && ($requested === null || $requested->has($g->id)))
+                ->sortBy(fn (Game $g) => [$g->phase?->phase_order ?? 0, $g->bracketNode?->round ?? 0, $g->sort_order, $g->id])
                 ->values();
 
             if ($gamesToSchedule->isEmpty()) {
                 return collect();
+            }
+
+            // Existing allocations outside this batch must block the entire playing time plus turnaround.
+            $reserved = [];
+            $changing = $gamesToSchedule->pluck('id')->flip();
+            foreach ($all as $other) {
+                if ($changing->has($other->id) || ! $other->game_time || ! $other->venue_court_id
+                    || $other->is_bye || in_array($other->game_status, ['cancelled', 'bye'], true)) {
+                    continue;
+                }
+                $reserved[$other->venue_court_id][] = [$other->game_time,
+                    $other->game_time->copy()->addMinutes(max(1, $this->getGameDuration($other, $durations)) + $breakBetweenGames)];
             }
 
             $initialDate = $eventModel->starts_at
@@ -85,14 +91,22 @@ class ScheduleCalculator
             /** @var Collection<int, Game> $scheduledGames */
             $scheduledGames = collect();
 
+            $round = null;
+            $roundEnd = null;
+            $earliest = null;
             foreach ($gamesToSchedule as $game) {
-                $duration = $this->getGameDuration($game, $durations);
+                $key = [$game->tournament_phase_id, $game->bracketNode?->round];
+                if ($round !== $key) {
+                    $earliest = $roundEnd;
+                    $round = $key;
+                }
+                $duration = max(1, $this->getGameDuration($game, $durations));
 
                 $teamA = $game->team_a_id ? (int) $game->team_a_id : null;
                 $teamB = $game->team_b_id ? (int) $game->team_b_id : null;
 
-                $teamEarliest = null;
-                if ($teamA && isset($teamNextAvailable[$teamA])) {
+                $teamEarliest = $earliest;
+                if ($teamA && isset($teamNextAvailable[$teamA]) && (! $teamEarliest || $teamNextAvailable[$teamA]->gt($teamEarliest))) {
                     $teamEarliest = $teamNextAvailable[$teamA];
                 }
                 if ($teamB && isset($teamNextAvailable[$teamB])) {
@@ -115,7 +129,9 @@ class ScheduleCalculator
                         $duration,
                         $dailyStartTime,
                         $dailyEndTime,
-                        $breakCollection
+                        $breakCollection,
+                        $reserved[$courtObj->venue_court_id ?? $courtObj->id] ?? [],
+                        $breakBetweenGames
                     );
 
                     if ($bestSlotStart === null || $slot->lt($bestSlotStart)) {
@@ -128,6 +144,9 @@ class ScheduleCalculator
                 $venueCourtId = $chosenCourt->venue_court_id ?? $chosenCourt->id;
 
                 $gameEnd = $bestSlotStart->copy()->addMinutes($duration);
+                if ($categoryId !== null && $eventModel->ends_at && $gameEnd->toDateString() > $eventModel->ends_at->toDateString()) {
+                    throw ValidationException::withMessages(['game_time' => 'Slot tidak cukup sampai hari terakhir event. Tambah lapangan atau perluas jam bermain. Tidak ada jadwal yang diubah.']);
+                }
 
                 $game->update([
                     'game_time' => $bestSlotStart,
@@ -140,6 +159,9 @@ class ScheduleCalculator
 
                 // Update team rest availability
                 $teamFreeAt = $gameEnd->copy()->addMinutes($teamRestMinutes);
+                if (! $roundEnd || $teamFreeAt->gt($roundEnd)) {
+                    $roundEnd = $teamFreeAt;
+                }
                 if ($teamA) {
                     $teamNextAvailable[$teamA] = $teamFreeAt;
                 }
@@ -198,7 +220,9 @@ class ScheduleCalculator
         int $duration,
         string $dailyStartTime,
         string $dailyEndTime,
-        Collection $breaks
+        Collection $breaks,
+        array $reserved,
+        int $gap
     ): Carbon {
         $time = $candidateTime->copy();
         $iterations = 0;
@@ -241,9 +265,17 @@ class ScheduleCalculator
                 continue;
             }
 
+            foreach ($reserved as [$start, $end]) {
+                if ($time->lt($end) && $endTime->copy()->addMinutes($gap)->gt($start)) {
+                    $time = $end->copy();
+
+                    continue 2;
+                }
+            }
+
             return $time;
         }
 
-        return $time;
+        throw ValidationException::withMessages(['game_time' => 'Durasi laga tidak muat dalam jam bermain. Periksa pengaturan waktu.']);
     }
 }

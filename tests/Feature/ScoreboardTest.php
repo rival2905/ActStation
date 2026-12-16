@@ -34,6 +34,89 @@ beforeEach(function (): void {
     ], $extra));
 });
 
+test('main operator controls stay separate from spectator displays and the shot console', function (): void {
+    $s = ($this->createQuick)()->assertCreated()->json('data');
+    $path = '/panel/scoreboard/sessions/'.$s['id'];
+    $this->get($path.'?console=main')->assertOk()->assertSee('id="sbc-keys"', false)
+        ->assertSee('data-shot-quick="14"', false)->assertSee('data-shot-quick="24"', false)
+        ->assertSee('Tinjau &amp; selesai', false)->assertSee('Salin link papan utama')
+        ->assertDontSee('deadline_ms')->assertDontSee('initialSession');
+    $this->get($path.'?console=shot')->assertOk()->assertDontSee('id="sbc-keys"', false)->assertDontSee('data-finish=', false);
+    $this->get(URL::signedRoute('panel.scoreboard.display', ['session' => $s['id'], 'viewMode' => 'main']))
+        ->assertOk()->assertDontSee('scoreboard-operator.js')->assertDontSee('data-shot-quick=', false);
+});
+
+test('cancelling a live session freezes clocks and revokes spectators and shot operators once', function (string $mode): void {
+    $this->freezeTime();
+    $s = ($this->createQuick)(['home_name' => 'Merah', 'away_name' => 'Biru', 'mode' => $mode])->assertCreated()->json('data');
+    $base = '/api/v1/scoreboard/sessions/'.$s['id'];
+    $grant = $this->postJson($base.'/shot-access', ['panel_community_id' => $this->community->id, 'hours' => 1])->assertCreated()->json('data');
+    foreach (['game_clock.start', 'shot_clock.start'] as $type) {
+        $s = $this->postJson($base.'/commands', scoreboardCommand($s, $type))->assertJsonPath('data.status', 'applied')->json('data.snapshot');
+    }
+    $this->travel(2)->seconds();
+    $this->get('/panel/scoreboard')->assertOk()->assertSee('Batalkan sesi');
+    $input = ['panel_community_id' => $this->community->id, 'confirmed' => true, 'command_id' => (string) Str::uuid(),
+        'expected_revision' => $s['state']['revision']];
+    $response = $this->postJson($base.'/cancel', $input)->assertOk()->assertJsonPath('data.status', 'cancelled');
+    $this->postJson($base.'/cancel', $input)->assertExactJson($response->json());
+    $this->postJson($base.'/archive', $input)->assertConflict();
+    $this->getJson($base)->assertJsonPath('data.state.game_clock.running', false)
+        ->assertJsonPath('data.state.game_clock.remaining_ms', 598000)->assertJsonPath('data.state.shot_clock.running', false)
+        ->assertJsonPath('data.state.shot_clock.remaining_ms', 22000)->assertJsonPath('data.result', null);
+    $this->getJson($grant['snapshot_url'])->assertGone();
+    $this->getJson(URL::signedRoute('scoreboard.sessions.display-snapshot', ['session' => $s['id']]))->assertGone();
+    $this->get(URL::signedRoute('panel.scoreboard.display', ['session' => $s['id'], 'viewMode' => 'main']))->assertGone();
+    $this->postJson($base.'/commands', scoreboardCommand($s, 'game_clock.start'))->assertJsonPath('data.status', 'rejected');
+    $this->get('/panel/scoreboard')->assertOk()->assertDontSee('Merah')->assertViewHas('archiveCount', 0);
+    $audit = ScoreboardCommand::where('session_id', $s['id'])->where('type', 'session.cancel')->sole();
+    expect($audit->actor_id)->toEqual($this->owner->id)->and($audit->audit['before']['status'])->toBe('active')
+        ->and($audit->audit['after']['status'])->toBe('cancelled');
+})->with(['quick', 'recorded']);
+
+test('archiving and restoring affect only the history list and preserve the full recorded result', function (): void {
+    $s = ($this->createQuick)()->assertCreated()->json('data');
+    $base = '/api/v1/scoreboard/sessions/'.$s['id'];
+    $s = $this->postJson($base.'/commands', scoreboardCommand($s, 'score.adjust', ['team' => 'away', 'delta' => 3]))->json('data.snapshot');
+    $action = fn (int $revision) => ['panel_community_id' => $this->community->id, 'confirmed' => true,
+        'command_id' => (string) Str::uuid(), 'expected_revision' => $revision];
+    $s = $this->postJson($base.'/finish', $action($s['state']['revision']) + ['record_result' => true,
+        'home_name' => 'Merah', 'away_name' => 'Biru', 'kind' => 'friendly'])->assertOk()->json('data');
+    $persisted = ScoreboardSession::findOrFail($s['id'])->result;
+    $revision = $s['state']['revision'];
+    $this->postJson($base.'/cancel', $action($revision))->assertConflict();
+    $this->postJson($base.'/restore', $action($revision))->assertConflict();
+    $input = $action($revision);
+    $receipt = $this->postJson($base.'/archive', $input)->assertOk()->assertJsonPath('data.archived', true);
+    $this->postJson($base.'/archive', $input)->assertExactJson($receipt->json());
+    $this->get('/panel/scoreboard')->assertOk()->assertDontSee('Merah')->assertViewHas('archiveCount', 1)
+        ->assertViewHas('history', fn ($history) => $history->isEmpty());
+    $this->get('/panel/scoreboard?archive=1&q=Biru')->assertOk()->assertSee('Merah')->assertSee('Pulihkan')->assertDontSee('Main lagi');
+    $this->postJson($base.'/restore', $action($revision))->assertConflict();
+    $this->postJson($base.'/restore', $action($revision + 1))->assertOk()->assertJsonPath('data.archived', false);
+    $this->getJson($base)->assertJsonPath('data.status', 'finished')->assertJsonPath('data.finished_at', $s['finished_at'])
+        ->assertJsonPath('data.result', $persisted)->assertJsonPath('data.result.period_history.0.away.score', 3);
+    $this->get('/panel/scoreboard')->assertOk()->assertSee('Merah')->assertSee('Arsipkan')->assertViewHas('archiveCount', 0);
+});
+
+test('session actions require confirmation, correct scope, state and revision', function (): void {
+    $s = ($this->createQuick)()->assertCreated()->json('data');
+    $base = '/api/v1/scoreboard/sessions/'.$s['id'];
+    $input = ['panel_community_id' => $this->community->id, 'expected_revision' => 0, 'command_id' => (string) Str::uuid()];
+    $this->postJson($base.'/cancel', $input)->assertJsonValidationErrors('confirmed');
+    $input['confirmed'] = true;
+    $this->postJson($base.'/archive', $input)->assertConflict();
+    $this->postJson($base.'/restore', $input)->assertConflict();
+    $this->postJson($base.'/cancel', ['expected_revision' => 3] + $input)->assertConflict();
+    $this->postJson($base.'/cancel', ['panel_community_id' => 9999999] + $input)->assertUnprocessable();
+    $this->postJson($base.'/cancel', ['result' => ['score' => 7]] + $input)->assertJsonValidationErrors('result');
+    ScoreboardSession::whereKey($s['id'])->update(['community_id' => Community::factory()->create()->id]);
+    foreach (['cancel', 'archive', 'restore'] as $operation) {
+        $this->postJson($base.'/'.$operation, $input)->assertNotFound();
+    }
+    expect(ScoreboardSession::findOrFail($s['id'])->status)->toBe('active');
+});
+
 test('panel keeps active pagination separate from private results and preserves filters', function (): void {
     for ($i = 1; $i <= 9; $i++) {
         ($this->createQuick)(['home_name' => 'Tim '.$i])->assertCreated();

@@ -1,665 +1,296 @@
 <template>
-  <div class="scheduler-app">
-    <div class="alert alert-light border fs-10 d-print-none" role="note">
-      <strong>Susun pertandingan per kategori.</strong> Pilih kategori, atur babak dan peserta, lalu lapangan serta waktu. Periksa hasil susunan sebelum membagikan jadwal. Menghapus bagan berbeda dari mengubah jadwal.
-    </div>
-    <div v-if="!state.loading && !state.error && state.categories.length === 0" class="card mb-3">
-      <div class="card-body text-center py-4"><h2 class="fs-9">Belum ada kategori kompetisi</h2><p class="fs-10 text-body-secondary mb-0">Buka menu Kategori, tambahkan aturan kompetisi, lalu kembali untuk menyusun pertandingan.</p></div>
-    </div>
-    <!-- Top Action Bar & Category Filter -->
-    <div class="card mb-3 shadow-sm border-0 d-print-none">
+  <div class="scheduler-app" :aria-busy="busy">
+    <div class="card mb-3 d-print-none">
       <div class="card-body p-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom">
-          <!-- Category Filter Tabs -->
-          <div class="d-flex flex-wrap align-items-center gap-2">
-            <span class="fw-bold fs--1 text-700 me-1">Kategori:</span>
-            <div class="d-flex flex-wrap gap-2" role="group" aria-label="Filter Kategori">
-              <button
-                v-for="cat in state.categories"
-                :key="cat.id"
-                type="button"
-                class="btn"
-                :class="state.selectedCategoryId === cat.id ? 'btn-primary' : 'btn-falcon-default'"
-                :aria-pressed="state.selectedCategoryId === cat.id"
-                @click="selectCategory(cat.id)"
-              >
-                {{ cat.name }}
-                <span class="badge ms-1" :class="state.selectedCategoryId === cat.id ? 'bg-white text-primary' : 'bg-200 text-dark'">
-                  {{ { male: 'Putra', female: 'Putri', mixed: 'Campuran' }[cat.gender] || 'Campuran' }}
-                </span>
-              </button>
-            </div>
+        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
+          <div class="t-choice d-flex gap-2 flex-wrap align-items-center">
+            <label for="t-category" class="fw-semibold mb-0">Kategori</label>
+            <select id="t-category" class="form-select w-auto" :value="state.selectedCategoryId" :disabled="busy" @change="choose(Number($event.target.value))">
+              <option v-if="!state.categories.length" disabled>Belum ada kategori</option>
+              <option v-for="cat in state.categories" :key="cat.id" :value="cat.id">{{ cat.name }}{{ gender[cat.gender] && !/putra|putri|campuran/i.test(cat.name) ? ' · '+gender[cat.gender] : '' }}</option>
+            </select>
+            <button class="btn btn-falcon-default" title="Perbarui data" aria-label="Perbarui data" :disabled="busy" @click="reload"><span class="fas fa-sync-alt"></span></button>
           </div>
-
-          <!-- Action Buttons -->
-          <div class="d-flex flex-wrap align-items-center gap-2">
-            <!-- Setup / Tambah Fase -->
-            <button
-              type="button"
-              class="btn btn-sm btn-primary"
-              @click="showConfigModal = true"
-              :disabled="state.loading || !state.selectedCategoryId"
-            >
-              <span class="fas fa-plus-circle me-1"></span>
-              Atur babak
-            </button>
-
-            <!-- Hitung Ulang Jadwal (Auto-Schedule) -->
-            <button
-              type="button"
-              class="btn btn-sm btn-outline-primary"
-              @click="confirmRecalculateSchedule"
-              :disabled="state.actionLoading || state.games.length === 0"
-              title="Hitung ulang alokasi lapangan dan jam pertandingan otomatis"
-            >
-              <span class="fas fa-calendar-alt me-1"></span>
-              Susun ulang jadwal
-            </button>
-
-            <!-- Pengaturan Jadwal / Lapangan -->
-            <button
-              type="button"
-              class="btn btn-sm btn-falcon-default"
-              @click="showSettingsModal = true"
-              title="Pengaturan jam main, durasi, dan lapangan"
-            >
-              <span class="fas fa-cog me-1"></span>
-              Atur lapangan & waktu
-            </button>
-
-            <!-- Unduh klasemen CSV -->
-            <a
-              v-if="exportCsvUrl"
-              :href="exportCsvUrl"
-              class="btn btn-sm btn-falcon-success"
-              download
-              title="Download Standings CSV (UTF-8 BOM ;)"
-            >
-              <span class="fas fa-file-csv me-1 text-success"></span>
-              Unduh klasemen
-            </a>
-
-            <!-- Cetak bagan Print Button -->
-            <button
-              type="button"
-              class="btn btn-sm btn-falcon-default"
-              @click="printBracket"
-              title="Cetak bagan (A4 Landscape Print)"
-            >
-              <span class="fas fa-print me-1"></span>
-              Cetak bagan
-            </button>
-
-            <!-- Reset All Tournament -->
-            <button
-              type="button"
-              class="btn btn-sm btn-outline-danger"
-              @click="confirmResetAll"
-              :disabled="state.actionLoading || state.phases.length === 0"
-              title="Hapus dan reset seluruh bagan turnamen kategori ini"
-            >
-              <span class="fas fa-trash-alt me-1"></span>
-              Hapus bagan kategori
-            </button>
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-falcon-default" @click="openSettings" :disabled="busy">Lapangan & waktu</button>
+            <button class="btn btn-primary" :disabled="busy || !activeCategory" @click="openConfig">+ Atur babak</button>
           </div>
         </div>
-
-        <!-- Alerts -->
-        <div v-if="state.successMessage" class="alert alert-success alert-dismissible fade show p-2 mb-2 fs--1 d-flex align-items-center" role="alert">
-          <span class="fas fa-check-circle me-2 fs-0"></span>
-          <div>{{ state.successMessage }}</div>
-          <button type="button" class="btn-close p-2" aria-label="Close" @click="state.successMessage = null"></button>
+        <div v-if="activeCategory" class="t-stats mt-3">
+          <button @click="tab='teams'"><strong>{{ eligible.length }}</strong>Tim tersedia</button>
+          <button @click="showSchedule('all')"><strong>{{ playable.length }}</strong>Pertandingan</button>
+          <button @click="showSchedule('pending')"><strong :class="pending ? 'text-warning' : ''">{{ pending }}</strong>Belum terjadwal</button>
+          <button @click="showSchedule('finished')"><strong class="text-success">{{ finished }}</strong>Selesai</button>
         </div>
-
-        <div v-if="state.error" class="alert alert-danger alert-dismissible fade show p-2 mb-2 fs--1 d-flex align-items-center" role="alert">
-          <span class="fas fa-exclamation-triangle me-2 fs-0"></span>
-          <div>
-            <strong>{{ state.error }}</strong>
-            <ul v-if="Object.keys(state.validationErrors).length" class="mb-0 mt-1 ps-3">
-              <li v-for="(errs, field) in state.validationErrors" :key="field">
-                {{ Array.isArray(errs) ? errs.join(', ') : errs }}
-              </li>
-            </ul>
-          </div>
-          <button type="button" class="btn-close p-2" aria-label="Close" @click="state.error = null"></button>
+        <div v-if="playable.length" class="progress mt-2" style="height:5px" role="progressbar" :aria-valuenow="finished" :aria-valuemax="playable.length" aria-label="Pertandingan selesai">
+          <div class="progress-bar bg-success" :style="{width: finished/playable.length*100+'%'}"></div>
         </div>
-
-        <!-- Navigation Sub-Tabs -->
-        <ul class="nav nav-pills fs--1 d-print-none">
-          <li class="nav-item">
-            <button
-              class="nav-link py-1 px-3"
-              :class="{ active: currentTab === 'bracket' }"
-              @click="currentTab = 'bracket'"
-            >
-              <span class="fas fa-sitemap me-1"></span>
-              Bagan Knockout (Bracket)
-            </button>
-          </li>
-          <li v-if="poolPhase" class="nav-item">
-            <button
-              class="nav-link py-1 px-3"
-              :class="{ active: currentTab === 'pools' }"
-              @click="currentTab = 'pools'"
-            >
-              <span class="fas fa-layer-group me-1"></span>
-              Babak Pool ({{ pools.length }} Pool)
-            </button>
-          </li>
-          <li class="nav-item">
-            <button
-              class="nav-link py-1 px-3"
-              :class="{ active: currentTab === 'schedule' }"
-              @click="currentTab = 'schedule'"
-            >
-              <span class="fas fa-clock me-1"></span>
-              Matriks Jadwal & Lapangan ({{ state.games.length }} Game)
-            </button>
-          </li>
-        </ul>
+        <div v-if="state.error || state.successMessage" :class="['alert mt-3 mb-0 py-2', state.error?'alert-danger':'alert-success']" role="alert">
+          {{ state.error || state.successMessage }} <button class="btn-close float-end" aria-label="Tutup" @click="clearMessages"></button>
+        </div>
+        <nav class="t-navigation nav nav-pills mt-3 gap-1" aria-label="Tampilan turnamen" v-if="activeCategory">
+          <button v-for="(label,key) in tabs" :key="key" class="nav-link" :class="{active:tab===key}" :aria-pressed="tab===key" @click="tab=key">{{ label }}</button>
+        </nav>
       </div>
     </div>
-
-    <!-- Live Standings Podium Strip -->
-    <StandingsStrip
-      :standings="state.standings"
-      :pools="pools"
-      :final-node="finalNode"
-      :third-place-node="thirdPlaceNode"
-    />
-
-    <!-- Main Views -->
-    <div v-if="state.loading" class="text-center py-5">
-      <div class="spinner-border text-primary" role="status">
-        <span class="visually-hidden">Memuat data...</span>
-      </div>
-      <div class="mt-2 text-muted fs--1">Memuat data turnamen...</div>
-    </div>
-
-    <div v-else>
-      <!-- View: Knockout Bracket -->
-      <div v-show="currentTab === 'bracket'">
-        <BracketCanvas
-          :nodes="bracketNodes"
-          @open-score="openScoreModal"
-        />
-      </div>
-
-      <!-- View: Pool Stage -->
-      <div v-show="currentTab === 'pools'">
-        <PoolStage
-          v-if="poolPhase"
-          :phase="poolPhase"
-          :games="state.games"
-          :api-base="apiBase"
-          @open-score="openScoreModal"
-          @swap-seeds="handleSwapSeeds"
-          @reset-phase="resetPhase"
-        />
-        <div v-else class="card p-5 text-center text-muted">
-          Belum ada babak pool untuk kategori ini. Klik "Atur babak" untuk menambahkan.
+    <div v-if="state.loading" class="card card-body text-center" role="status">Memuat turnamen…</div>
+    <div v-else-if="!activeCategory" class="card card-body text-center">Buka menu Kategori untuk menambahkan kategori kompetisi.</div>
+    <template v-else>
+      <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
+        <div><h2 class="h5 mb-1">{{ tabs[tab] }} · {{ activeCategory.name }}</h2>
+          <span class="fs-10">{{ state.courts.length }} lapangan aktif · {{ state.settings.start_time?.slice(0,5) }}–{{ state.settings.end_time_daily?.slice(0,5) }} WIB · Jeda {{ state.settings.break_between_games }} menit</span>
+        </div>
+        <div class="d-print-none d-flex flex-wrap gap-2">
+          <button v-if="tab==='schedule'" class="btn btn-outline-primary" @click="confirmRecalculateSchedule" :disabled="busy || !state.courts.length || !state.games.some(movable)">Susun ulang jadwal</button>
+          <button v-if="tab==='bracket' && bracketNodes.length" class="btn btn-outline-primary" :disabled="busy || knockoutLocked" @click="openSeed">Tempatkan tim</button>
+          <a v-if="tab==='pools' && pools.length" :href="apiBase+'/export/standings-csv?phase_id='+poolPhase.id" class="btn btn-falcon-default" download>Unduh klasemen</a>
+          <button v-if="state.games.length" class="btn btn-falcon-default" @click="printView">Cetak</button>
         </div>
       </div>
-
-      <!-- View: Court Schedule Matrix (Native Drag-Drop + Accessible fallback) -->
-      <div v-show="currentTab === 'schedule'" class="court-schedule-view d-print-none">
-        <div class="card shadow-sm border mb-3">
-          <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 fw-bold text-900">
-              <span class="fas fa-th me-2 text-primary"></span>
-              Matriks Penjadwalan Lapangan & Waktu Pertandingan
-            </h6>
-            <span class="text-muted fs--2">Drag kartu pertandingan ke slot lapangan di bawah</span>
-          </div>
-
-          <div class="card-body p-3">
-            <!-- Unscheduled / All Games Drawer -->
-            <div class="mb-4">
-              <h6 class="fs--1 fw-bold text-700 mb-2">Daftar Pertandingan (Drag & Drop ke Lapangan):</h6>
-              <div class="d-flex flex-wrap gap-2 p-2 bg-light rounded border" style="min-height: 80px;">
-                <div
-                  v-for="game in state.games"
-                  :key="game.id"
-                  :draggable="true"
-                  class="badge bg-white text-dark border p-2 shadow-sm d-flex align-items-center gap-2"
-                  style="cursor: grab;"
-                  @dragstart="onGameDragStart($event, game)"
-                >
-                  <span class="fas fa-grip-vertical text-400"></span>
-                  <div class="text-start">
-                    <div class="fw-bold fs--2 text-primary">{{ game.match_label || `Game #${game.id}` }}</div>
-                    <div class="fs--2 text-truncate" style="max-width: 140px;">
-                      {{ game.team_a?.team_name || game.team_a_label || 'TBD' }} vs {{ game.team_b?.team_name || game.team_b_label || 'TBD' }}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-falcon-default py-0 px-1 fs--2 ms-1"
-                    title="Atur Manual"
-                    @click="openAssignCourtModal(game)"
-                  >
-                    <span class="fas fa-edit"></span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Court Lanes Grid -->
-            <h6 class="fs--1 fw-bold text-700 mb-2">Alokasi per Lapangan:</h6>
-            <div class="row g-3">
-              <div v-for="court in state.courts" :key="court.id" class="col-12 col-md-6 col-xl-4">
-                <div
-                  class="card h-100 border shadow-none bg-light"
-                  @dragover.prevent
-                  @drop="onCourtDrop($event, court)"
-                >
-                  <div class="card-header bg-200 py-2 px-3 fw-bold fs--1 text-800 d-flex justify-content-between align-items-center">
-                    <span>
-                      <span class="fas fa-volleyball-ball text-primary me-1"></span>
-                      {{ court.name }}
-                    </span>
-                    <span class="badge bg-white text-dark border fs--2">{{ getCourtGames(court.id).length }} Game</span>
-                  </div>
-
-                  <div class="card-body p-2 d-flex flex-column gap-2" style="min-height: 140px;">
-                    <div
-                      v-for="cGame in getCourtGames(court.id)"
-                      :key="cGame.id"
-                      class="card bg-white p-2 border shadow-sm"
-                    >
-                      <div class="d-flex justify-content-between align-items-center fs--2 mb-1">
-                        <span class="fw-bold text-primary">{{ cGame.match_label || `Game #${cGame.id}` }}</span>
-                        <span v-if="cGame.game_time" class="badge bg-light text-dark border">
-                          <i class="fas fa-clock me-1"></i>{{ formatTime(cGame.game_time) }}
-                        </span>
-                      </div>
-                      <div class="fs--1 text-truncate">
-                        {{ cGame.team_a?.team_name || cGame.team_a_label || 'TBD' }} vs {{ cGame.team_b?.team_name || cGame.team_b_label || 'TBD' }}
-                      </div>
-                    </div>
-
-                    <div v-if="getCourtGames(court.id).length === 0" class="text-center py-4 text-muted fs--2">
-                      Drop game di sini untuk menempatkan ke {{ court.name }}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+      <StandingsStrip v-if="tab==='pools'||tab==='bracket'" :pools="pools" :final-node="finalNode" :third-place-node="thirdPlaceNode" />
+      <div v-if="tab==='teams'" class="card card-body">
+        <p v-if="!state.participants.length" class="mb-0">Belum ada tim. Periksa pendaftaran peserta untuk kategori ini.</p>
+        <div v-for="p in state.participants" :key="p.id" class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2">
+          <strong class="text-break">{{ p.team_name }}</strong><span class="badge" :class="eligible.includes(p)?'bg-primary-subtle text-primary':'bg-secondary'">{{ statuses[p.status] || p.status }}</span>
         </div>
       </div>
-    </div>
+      <BracketCanvas v-else-if="tab==='bracket' && bracketNodes.length" :nodes="bracketNodes" @open-score="openScore" />
+      <PoolStage v-else-if="tab==='pools' && pools.length" :phase="poolPhase" :games="state.games"
+        @open-score="openScore" @swap-seeds="({poolId,teamIdA,teamIdB})=>swapSeeds(poolId,teamIdA,teamIdB)" @reset-phase="confirmPhaseReset" />
+      <ScheduleBoard v-else-if="tab==='schedule'" v-model:filter="filter" :games="state.games" :courts="state.courts" :busy="busy"
+        @edit="editGame" @score="openScore" @settings="openSettings" />
+      <div v-else class="card card-body text-center py-4">
+        <h3 class="h5">{{ tab==='bracket'?'Belum ada bagan gugur':'Belum ada pembagian grup' }}</h3>
+        <p>{{ eligible.length }} tim tersedia di kategori ini. Atur babak untuk menyusun pertandingan.</p>
+        <button class="btn btn-primary align-self-center" @click="openConfig">Atur babak</button>
+      </div>
+      <div v-if="state.phases.length" class="mt-3 d-flex flex-wrap justify-content-between align-items-center gap-2 d-print-none">
+        <small>{{ protectedResults ? 'Hasil atau laga berjalan mengunci penghapusan bagan.' : 'Penghapusan hanya berlaku untuk kategori terpilih.' }}</small>
+        <button class="btn btn-sm btn-outline-danger" @click="confirmReset" :disabled="busy || protectedResults || !state.games.length">Hapus bagan kategori</button>
+      </div>
+    </template>
 
-    <!-- Modal: Score Input -->
-    <ScoreInput
-      :show="showScoreModal"
-      :game="selectedGameForScore"
-      :is-knockout="isKnockoutGame(selectedGameForScore)"
-      :loading="state.actionLoading"
-      @close="showScoreModal = false"
-      @submit="submitScore"
-    />
+    <ConfigPanel v-if="modal==='config'" :loading="busy" :error="state.error" :total-participants="eligible.length" :initial-type="tab==='bracket'?'knockout':'pool'" @close="close" @submit="configure" />
+    <ScoreInput v-if="modal==='score'" :show="true" :game="game" :error="state.error" :loading="busy" :is-knockout="game.tournament_phase_id!==poolPhase?.id" @close="close" @submit="saveScore" />
 
-    <!-- Modal: Setup / Config Phase -->
-    <ConfigPanel
-      :show="showConfigModal"
-      :loading="state.actionLoading"
-      :total-participants="state.participants.length"
-      @close="showConfigModal = false"
-      @submit="handleConfigSubmit"
-    />
-
-    <!-- Modal: Manual Court / Time Assignment -->
-    <div v-if="showAssignModal" class="modal d-block" tabindex="-1" style="background: rgba(0,0,0,0.5); z-index: 1050;">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow">
-          <div class="modal-header bg-light py-2">
-            <h5 class="modal-title fs-0 fw-bold">Jadwalkan Pertandingan</h5>
-            <button type="button" class="btn-close" @click="showAssignModal = false"></button>
-          </div>
-          <div class="modal-body p-3">
-            <div class="mb-3">
-              <label class="form-label fs--1 fw-bold">Pilih Lapangan</label>
-              <select v-model="assignCourtId" class="form-select form-select-sm">
-                <option :value="null">-- Belum Ditentukan --</option>
-                <option v-for="c in state.courts" :key="c.id" :value="c.id">{{ c.name }}</option>
-              </select>
-            </div>
-            <div class="mb-3">
-              <label class="form-label fs--1 fw-bold">Waktu Pertandingan</label>
-              <input v-model="assignGameTime" type="datetime-local" class="form-control form-control-sm" />
-            </div>
-          </div>
-          <div class="modal-footer py-2 bg-light">
-            <button type="button" class="btn btn-sm btn-falcon-default" @click="showAssignModal = false">Batal</button>
-            <button type="button" class="btn btn-sm btn-primary" @click="saveManualSchedule">Simpan Jadwal</button>
+    <dialog ref="dialog" class="t-dialog" aria-label="Pengaturan turnamen" @cancel="busy ? $event.preventDefault() : close()">
+      <form @submit.prevent="submitDialog">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h2 class="h5 m-0">{{ dialogTitle }}</h2>
+          <button class="btn-close" type="button" aria-label="Tutup" @click="close" :disabled="busy"></button>
+        </div>
+        <div v-if="modal==='game'">
+          <p class="fw-semibold">{{ game.match_label }} · {{ teamName(game,'a') }} vs {{ teamName(game,'b') }}</p>
+          <label class="form-label" for="t-court">Lapangan</label>
+          <select class="form-select mb-3" id="t-court" v-model="courtId">
+            <option :value="null">Belum ditentukan</option>
+            <option v-for="c in state.courts" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </select>
+          <label class="form-label" for="t-time">Tanggal dan waktu (WIB)</label>
+          <input id="t-time" type="datetime-local" class="form-control" v-model="gameTime">
+        </div>
+        <div v-if="modal==='seed'">
+          <p>Urutkan tim dari unggulan pertama. Slot kosong di akhir menjadi bye. Isi minimal {{ Math.floor(seeds.length/2)+1 }} tim.</p>
+          <div v-for="(_,i) in seeds" :key="i" class="d-flex gap-2 align-items-center mb-2">
+            <label :for="'seed-'+i">#{{ i+1 }}</label>
+            <select class="form-select" :id="'seed-'+i" v-model="seeds[i]">
+              <option :value="null">Kosong</option>
+              <option v-for="p in eligible" :key="p.id" :value="p.id" :disabled="seeds.includes(p.id) && seeds[i]!==p.id">{{ p.team_name }}</option>
+            </select>
           </div>
         </div>
-      </div>
-    </div>
-
-    <!-- Modal: Settings (Courts & Times) -->
-    <div v-if="showSettingsModal" class="modal d-block" tabindex="-1" style="background: rgba(0,0,0,0.5); z-index: 1050;">
-      <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 shadow">
-          <div class="modal-header bg-light py-2">
-            <h5 class="modal-title fs-0 fw-bold">Pengaturan Jadwal & Lapangan Turnamen</h5>
-            <button type="button" class="btn-close" @click="showSettingsModal = false"></button>
+        <div v-if="modal==='settings'">
+          <p class="alert alert-info py-2">Lapangan, jam bermain, dan istirahat berlaku untuk semua kategori event.</p>
+          <h3 class="h6">Lapangan aktif</h3>
+          <div v-if="!allCourts.length">Tambahkan lapangan dari menu venue event.</div>
+          <label class="d-block mb-2" v-for="c in allCourts" :key="c.id"><input type="checkbox" class="form-check-input me-2" v-model="settings.venue_court_ids" :value="c.id">{{ c.name }}</label>
+          <div class="row g-2 my-3">
+            <label class="col-6">Mulai (WIB)<input class="form-control" type="time" v-model="settings.start_time" required></label>
+            <label class="col-6">Selesai (WIB)<input class="form-control" type="time" v-model="settings.end_time_daily" required></label>
+            <label class="col-6">Jeda (menit)<input class="form-control" type="number" min="0" max="1440" v-model.number="settings.break_between_games" required></label>
+            <label v-for="(name,key) in durations" class="col-6" :key="key">{{ name }} (menit)<input class="form-control" type="number" min="1" max="1440" v-model.number="settings.durations[key]" required></label>
           </div>
-          <div class="modal-body p-4">
-            <!-- Sync Courts -->
-            <h6 class="fw-bold fs--1 text-700 mb-2">Sinkronisasi Lapangan Aktif</h6>
-            <div class="row g-2 mb-4">
-              <div v-for="ac in (state.allCourts.length ? state.allCourts : state.courts)" :key="ac.id" class="col-6 col-md-4">
-                <div class="form-check">
-                  <input
-                    :id="'court-check-' + ac.id"
-                    v-model="selectedCourtIds"
-                    :value="ac.id"
-                    type="checkbox"
-                    class="form-check-input"
-                  />
-                  <label :for="'court-check-' + ac.id" class="form-check-label fs--1">{{ ac.name }}</label>
-                </div>
-              </div>
-            </div>
-
-            <!-- Time Settings -->
-            <h6 class="fw-bold fs--1 text-700 mb-2">Jam Operasional Pertandingan Harian</h6>
-            <div class="row g-3 mb-4">
-              <div class="col-md-4">
-                <label class="form-label fs--2 fw-bold">Jam Mulai</label>
-                <input v-model="settingsForm.start_time" type="time" class="form-control form-control-sm" />
-              </div>
-              <div class="col-md-4">
-                <label class="form-label fs--2 fw-bold">Jam Berakhir Harian</label>
-                <input v-model="settingsForm.end_time_daily" type="time" class="form-control form-control-sm" />
-              </div>
-              <div class="col-md-4">
-                <label class="form-label fs--2 fw-bold">Jeda Antar Game (Menit)</label>
-                <input v-model.number="settingsForm.break_between_games" type="number" min="0" class="form-control form-control-sm" />
-              </div>
-            </div>
-
-            <!-- Breaks List & Add Break -->
-            <h6 class="fw-bold fs--1 text-700 mb-2">Waktu Istirahat (Break / Sholat)</h6>
-            <div class="table-responsive mb-3">
-              <table class="table table-sm table-bordered fs--1 mb-2">
-                <thead>
-                  <tr class="bg-200">
-                    <th>Label</th>
-                    <th>Tanggal</th>
-                    <th>Jam</th>
-                    <th style="width: 40px;"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="b in state.breaks" :key="b.id">
-                    <td>{{ b.label || 'Istirahat' }}</td>
-                    <td>{{ b.date }}</td>
-                    <td>{{ b.start_time }} - {{ b.end_time }}</td>
-                    <td>
-                      <button type="button" class="btn btn-sm btn-link text-danger p-0" @click="destroyBreak(b.id)">
-                        <span class="fas fa-trash"></span>
-                      </button>
-                    </td>
-                  </tr>
-                  <tr v-if="!state.breaks.length">
-                    <td colspan="4" class="text-center text-muted">Belum ada waktu istirahat tambahan.</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div class="d-flex gap-2 align-items-end p-2 bg-light rounded border">
-              <input v-model="newBreak.label" type="text" class="form-control form-control-sm" placeholder="Label (Mis: Isoma)" />
-              <input v-model="newBreak.date" type="date" class="form-control form-control-sm" />
-              <input v-model="newBreak.start_time" type="time" class="form-control form-control-sm" />
-              <input v-model="newBreak.end_time" type="time" class="form-control form-control-sm" />
-              <button type="button" class="btn btn-sm btn-primary text-nowrap" @click="addNewBreak">
-                <span class="fas fa-plus me-1"></span> Tambah Break
-              </button>
-            </div>
+          <h3 class="h6">Istirahat</h3>
+          <div v-for="b in state.breaks" :key="b.id" class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom py-1">
+            <span>{{ b.label || 'Istirahat' }} · {{ b.date }} · {{ b.start_time.slice(0,5) }}–{{ b.end_time.slice(0,5) }}</span>
+            <button type="button" class="btn btn-link text-danger" :disabled="busy" @click="removeBreak(b)">Hapus</button>
           </div>
-          <div class="modal-footer py-2 bg-light">
-            <button type="button" class="btn btn-sm btn-falcon-default" @click="showSettingsModal = false">Tutup</button>
-            <button type="button" class="btn btn-sm btn-primary" @click="saveAllSettings">Simpan Perubahan</button>
+          <div class="row g-2 my-2">
+            <label class="col-sm-6">Nama<input class="form-control" v-model="pause.label" placeholder="Istirahat"></label>
+            <label class="col-sm-6">Tanggal<input class="form-control" type="date" v-model="pause.date"></label>
+            <label class="col-6">Mulai<input class="form-control" type="time" v-model="pause.start_time"></label>
+            <label class="col-6">Selesai<input class="form-control" type="time" v-model="pause.end_time"></label>
           </div>
+          <button type="button" class="btn btn-outline-primary" :disabled="busy || !pause.date || !pause.start_time || !pause.end_time" @click="addBreak">Simpan istirahat sekarang</button>
         </div>
-      </div>
-    </div>
+        <p v-if="state.error" class="alert alert-danger mt-2" role="alert">{{ state.error }}</p>
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <button type="button" class="btn btn-falcon-default" @click="close" :disabled="busy">Tutup</button>
+          <button class="btn btn-primary" :disabled="busy">{{ busy?'Menyimpan…':'Simpan' }}</button>
+        </div>
+      </form>
+    </dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
-import { useScheduler } from '../composables/useScheduler';
+import {computed, nextTick, onMounted, ref} from 'vue';
+import {useScheduler} from '../composables/useScheduler';
+import {movable, teamName, unscheduled} from '../schedule';
+import ScheduleBoard from './ScheduleBoard.vue';
 import BracketCanvas from './BracketCanvas.vue';
 import PoolStage from './PoolStage.vue';
 import StandingsStrip from './StandingsStrip.vue';
-import ScoreInput from './ScoreInput.vue';
 import ConfigPanel from './ConfigPanel.vue';
+import ScoreInput from './ScoreInput.vue';
 
-const props = defineProps({
-  apiBase: {
-    type: String,
-    required: true,
-  },
-  eventId: {
-    type: [Number, String],
-    required: true,
-  },
-});
+const props = defineProps({apiBase:String, eventId:[Number,String]});
+const {state, activeCategory, pools, poolPhase, knockoutPhase, bracketNodes, clearMessages, loadConfig, setup, swapSeeds, seed, resetPhase, resetAll, recalculateSchedule, updateGame, finalizeGame, saveSettings, storeBreak, destroyBreak} = useScheduler(props.apiBase,props.eventId);
+const tabs = {teams:'Peserta',pools:'Grup & klasemen',bracket:'Bagan gugur',schedule:'Jadwal & lapangan'};
+const statuses = {registered:'Terdaftar',verified:'Terverifikasi',confirmed:'Terkonfirmasi',attended:'Hadir',cancelled:'Batal',waiting_list:'Daftar tunggu',rejected:'Ditolak',revision_needed:'Perlu revisi',pending_payment:'Menunggu pembayaran'};
+const gender = {male:'Putra',female:'Putri',mixed:'Campuran'};
+const durations = {pool:'Grup',knockout:'Gugur',placement:'Peringkat'};
+const tab = ref('teams');
+const filter = ref('all');
+const modal = ref('');
+const dialog = ref(null);
+const game = ref(null);
+const gameTime = ref('');
+const courtId = ref(null);
+const settings = ref({});
+const pause = ref({});
+const seeds = ref([]);
+const allCourts = computed(()=>state.allCourts.length ? state.allCourts : state.courts);
+const busy = computed(()=>state.loading || state.actionLoading);
+const eligible = computed(()=>state.participants.filter(p=>!['cancelled','rejected','revision_needed','waiting_list'].includes(p.status)));
+const playable = computed(()=>state.games.filter(g=>!g.is_bye && !['cancelled','bye'].includes(g.game_status)));
+const pending = computed(()=>playable.value.filter(unscheduled).length);
+const finished = computed(()=>playable.value.filter(g=>g.game_status==='finished').length);
+const isProtected = g=>['ongoing','live','finished'].includes(g.game_status);
+const protectedResults = computed(()=>state.games.some(isProtected));
+const knockoutLocked = computed(()=>state.games.some(g=>g.tournament_phase_id===knockoutPhase.value?.id && isProtected(g)));
+const finalNode = computed(()=>bracketNodes.value.find(n=>n.phase==='knockout' && !n.next_node_id));
+const thirdPlaceNode = computed(()=>bracketNodes.value.find(n=>n.phase==='third_place'));
+const dialogTitle = computed(()=>({settings:'Lapangan & waktu event',game:'Atur jadwal pertandingan',seed:'Unggulan babak gugur'})[modal.value]);
+const printView = ()=>window.print();
 
-const {
-  state,
-  poolPhase,
-  knockoutPhase,
-  pools,
-  bracketNodes,
-  loadConfig,
-  selectCategory,
-  createPhase,
-  generatePhase,
-  resetPhase,
-  resetAll,
-  swapSeeds,
-  updateGame,
-  finalizeGame,
-  recalculateSchedule,
-  saveSettings,
-  storeBreak,
-  destroyBreak,
-  syncCourts,
-} = useScheduler(props.apiBase, props.eventId);
-
-const currentTab = ref('bracket');
-
-// Modals
-const showScoreModal = ref(false);
-const selectedGameForScore = ref(null);
-
-const showConfigModal = ref(false);
-const showAssignModal = ref(false);
-const showSettingsModal = ref(false);
-
-const assignGameTarget = ref(null);
-const assignCourtId = ref(null);
-const assignGameTime = ref('');
-
-const selectedCourtIds = ref([]);
-const settingsForm = ref({
-  start_time: '08:00',
-  end_time_daily: '21:00',
-  break_between_games: 15,
-});
-
-const newBreak = ref({
-  label: '',
-  date: '',
-  start_time: '12:00',
-  end_time: '13:00',
-});
-
-// Drag state for court lanes
-const draggedGame = ref(null);
-
-const exportCsvUrl = computed(() => {
-  if (!props.apiBase) return '';
-  const cleanBase = props.apiBase.replace(/\/+$/, '');
-  const phaseId = poolPhase.value?.id;
-  return phaseId
-    ? `${cleanBase}/export/standings-csv?phase_id=${phaseId}`
-    : `${cleanBase}/export/standings-csv`;
-});
-
-const finalNode = computed(() => {
-  return bracketNodes.value.find(n => n.phase === 'knockout' && !n.next_node_id) || null;
-});
-
-const thirdPlaceNode = computed(() => {
-  return bracketNodes.value.find(n => n.phase === 'third_place') || null;
-});
-
-const getCourtGames = (courtId) => {
-  return state.games.filter(g => g.venue_court_id === courtId);
-};
-
-const formatTime = (timeStr) => {
-  if (!timeStr) return '';
-  const d = new Date(timeStr);
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-};
-
-const isKnockoutGame = (game) => {
-  if (!game) return false;
-  return !poolPhase.value?.id || game.tournament_phase_id !== poolPhase.value.id;
-};
-
-// Score modal triggers
-const openScoreModal = (game) => {
-  selectedGameForScore.value = game;
-  showScoreModal.value = true;
-};
-
-const submitScore = async ({ gameId, scoreA, scoreB }) => {
-  try {
-    await finalizeGame(gameId, scoreA, scoreB);
-    showScoreModal.value = false;
-  } catch {
-    // Handled in composable
+async function choose(id) {
+  if (await loadConfig(id)) {
+    tab.value = pools.value.length ? 'pools' : bracketNodes.value.length ? 'bracket' : state.games.length ? 'schedule' : 'teams';
+    filter.value = 'all';
   }
-};
-
-// Seed swap trigger from PoolStage
-const handleSwapSeeds = async ({ poolId, teamIdA, teamIdB }) => {
-  await swapSeeds(poolId, teamIdA, teamIdB);
-};
-
-// Config submit trigger from ConfigPanel
-const handleConfigSubmit = async (payload) => {
-  try {
-    await createPhase(payload);
-    // Find newly created or updated phase and generate
-    const createdPhase = state.phases.find(p => p.phase_type === payload.phase_type) || state.phases[state.phases.length - 1];
-    if (createdPhase) {
-      await generatePhase(createdPhase.id, {
-        config: payload.config,
-      });
-    }
-    if (payload.phase_type === 'pool') {
-      currentTab.value = 'pools';
-    } else if (payload.phase_type === 'knockout') {
-      currentTab.value = 'bracket';
-    }
-    showConfigModal.value = false;
-  } catch {
-    // Handled in composable
+}
+onMounted(()=>choose(null));
+const reload = ()=>loadConfig();
+const showSchedule = value=>{filter.value=value; tab.value='schedule';};
+const close = ()=>{if (!busy.value) {modal.value=''; dialog.value?.close();}};
+async function open(name) {
+  clearMessages();
+  modal.value=name;
+  await nextTick();
+  if (['settings','game','seed'].includes(name)) dialog.value.showModal();
+}
+const openConfig = ()=>open('config');
+async function configure(payload) {
+  const existing = state.phases.find(p=>p.phase_type===payload.phase_type);
+  if (existing?.games?.length && !confirm('Susun ulang '+existing.name+'? Jadwal dan penempatan tim babak ini akan diganti.')) return;
+  if (await setup(payload)) {
+    close();
+    tab.value = {pool:'pools',knockout:'bracket',placement:'schedule'}[payload.phase_type];
   }
-};
-
-const confirmRecalculateSchedule = async () => {
-  if (confirm('Susun ulang jadwal otomatis? Alokasi lapangan dan waktu pertandingan dapat berubah. Periksa pengaturan lapangan dan waktu sebelum melanjutkan.')) {
-    await recalculateSchedule();
-  }
-};
-
-// Reset all confirmation
-const confirmResetAll = async () => {
-  if (confirm('PERINGATAN: Apakah Anda yakin ingin mereset seluruh fase dan jadwal turnamen untuk kategori ini? Tindakan ini tidak dapat dibatalkan.')) {
-    await resetAll();
-  }
-};
-
-// Print bracket
-const printBracket = () => {
-  window.print();
-};
-
-// Drag and drop for games into court lanes
-const onGameDragStart = (e, game) => {
-  draggedGame.value = game;
-  e.dataTransfer.effectAllowed = 'move';
-  e.dataTransfer.setData('text/plain', String(game.id));
-};
-
-const onCourtDrop = async (e, court) => {
-  if (!draggedGame.value) return;
-  const game = draggedGame.value;
-  draggedGame.value = null;
-  await updateGame(game.id, {
-    venue_court_id: court.id,
-  });
-};
-
-// Manual assign court modal
-const openAssignCourtModal = (game) => {
-  assignGameTarget.value = game;
-  assignCourtId.value = game.venue_court_id || null;
-  assignGameTime.value = game.game_time ? game.game_time.substring(0, 16) : '';
-  showAssignModal.value = true;
-};
-
-const saveManualSchedule = async () => {
-  if (!assignGameTarget.value) return;
-  await updateGame(assignGameTarget.value.id, {
-    venue_court_id: assignCourtId.value,
-    game_time: assignGameTime.value || null,
-  });
-  showAssignModal.value = false;
-};
-
-// Save schedule settings and court sync
-const saveAllSettings = async () => {
-  await syncCourts(selectedCourtIds.value);
-  await saveSettings(settingsForm.value);
-  showSettingsModal.value = false;
-};
-
-const addNewBreak = async () => {
-  if (!newBreak.value.date || !newBreak.value.start_time || !newBreak.value.end_time) {
-    alert('Tanggal, jam mulai, dan jam selesai istirahat wajib diisi.');
+}
+function openScore(target) {
+  if (!target.team_a_id || !target.team_b_id || target.is_bye || ['bye','cancelled'].includes(target.game_status)) {
+    state.error='Pastikan kedua tim sudah ditempatkan dan laga tidak dibatalkan.';
     return;
   }
-  await storeBreak(newBreak.value);
-  newBreak.value = { label: '', date: '', start_time: '12:00', end_time: '13:00' };
-};
-
-onMounted(async () => {
-  await loadConfig();
-  if (state.settings) {
-    settingsForm.value = {
-      start_time: state.settings.start_time || '08:00',
-      end_time_daily: state.settings.end_time_daily || '21:00',
-      break_between_games: state.settings.break_between_games ?? 15,
-    };
+  game.value=target;
+  open('score');
+}
+async function saveScore({gameId,scoreA,scoreB}) {
+  if (await finalizeGame(gameId,scoreA,scoreB)) close();
+}
+function editGame(target,court) {
+  if (!movable(target)) return;
+  game.value=target;
+  courtId.value=court === undefined ? target.venue_court_id ?? null : court;
+  gameTime.value=target.game_time?.slice(0,16) || '';
+  open('game');
+}
+function openSettings() {
+  const data=state.settings;
+  const defaults=data.durations?.default ?? data.durations?.game ?? 60;
+  settings.value={start_time:data.start_time.slice(0,5), end_time_daily:data.end_time_daily.slice(0,5),
+    break_between_games:data.break_between_games, venue_court_ids:state.courts.map(c=>c.id),
+    durations:{pool:defaults,knockout:defaults,placement:defaults,...data.durations}};
+  pause.value={label:'',date:state.event.starts_at?.slice(0,10)||'',start_time:'12:00',end_time:'13:00'};
+  open('settings');
+}
+async function addBreak() {
+  if (await storeBreak(pause.value)) pause.value.label='';
+}
+function removeBreak(b) {
+  if (confirm('Hapus istirahat '+b.date+' untuk seluruh event?')) destroyBreak(b.id);
+}
+function openSeed() {
+  const count=bracketNodes.value.filter(n=>n.phase==='knockout' && n.round===1).length*2;
+  seeds.value=Array(count).fill(null);
+  const ordered=bracketNodes.value.filter(n=>n.phase==='knockout' && n.round===1).sort((a,b)=>a.match_order-b.match_order);
+  let slots=[1,2];
+  while (slots.length<count) slots=slots.flatMap(n=>[n,slots.length*2+1-n]);
+  ordered.forEach((node,i)=>{
+    seeds.value[slots[i*2]-1]=node.game?.team_a_id ?? null;
+    seeds.value[slots[i*2+1]-1]=node.game?.team_b_id ?? null;
+  });
+  if (!seeds.value.some(Boolean) && !pools.value.length && eligible.value.length<=count) {
+    eligible.value.forEach((team,i)=>{seeds.value[i]=team.id;});
   }
-  selectedCourtIds.value = state.courts.map(c => c.id);
-});
+  if (!seeds.value.some(Boolean) && pools.value.length*2===count && poolPhase.value.games.every(g=>g.game_status==='finished')) {
+    const teams=pools.value.map(pool=>pool.teams.slice().sort((a,b)=>a.rank-b.rank));
+    ordered.forEach((node,i)=>{
+      const opposite=i % 2 ? i-1 : i+1;
+      seeds.value[slots[i*2]-1]=teams[i][0]?.event_participant_id ?? null;
+      seeds.value[slots[i*2+1]-1]=teams[opposite]?.[1]?.event_participant_id ?? null;
+    });
+  }
+  open('seed');
+}
+async function submitDialog() {
+  if (busy.value) return;
+  if (modal.value==='seed') {
+    const chosen=seeds.value.filter(Boolean);
+    if (chosen.length<=seeds.value.length/2 || seeds.value.slice(0,chosen.length).includes(null)) {
+      state.error='Isi unggulan secara berurutan hingga lebih dari setengah kapasitas bagan.';
+      return;
+    }
+    if (!confirm('Terapkan urutan unggulan ke babak pertama?')) return;
+    if (await seed(chosen)) close();
+  } else if (modal.value==='settings') {
+    if (await saveSettings(settings.value)) close();
+  } else if (await updateGame(game.value.id,{venue_court_id:courtId.value,game_time:gameTime.value || null})) close();
+}
+const confirmRecalculateSchedule = async () => {
+  if (confirm('Susun ulang jadwal kategori terpilih? Waktu dan lapangan laga yang belum dimulai dapat berubah.')) await recalculateSchedule();
+};
+function confirmReset() {
+  if (confirm('Hapus bagan, grup, dan jadwal babak kategori '+activeCategory.value.name+'? Tindakan ini tidak bisa dibatalkan.')) resetAll();
+}
+function confirmPhaseReset(id) {
+  if (confirm('Kosongkan grup dan jadwal babak ini? Tindakan ini tidak bisa dibatalkan.')) resetPhase(id);
+}
 </script>
 
 <style scoped>
-.scheduler-app {
-  min-height: 500px;
-}
+.scheduler-app {min-width:0;overflow-wrap:anywhere;padding-bottom:3rem}
+.t-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem}
+.t-stats button{text-align:left;padding:.75rem 1rem;border-radius:.5rem;background:var(--falcon-tertiary-bg,#839cb715);border:1px solid var(--falcon-border-color,#cdd8e5);color:inherit;font-size:.8rem}
+.t-stats button:hover{border-color:#2c7be5}
+.t-stats strong{display:block;font-size:1.45rem;font-variant-numeric:tabular-nums}
+.scheduler-app .nav-link{font-size:.86rem;padding:.55rem .8rem}
+.scheduler-app select{max-width:100%}
+.t-dialog{border:0;border-radius:.8rem;padding:1.4rem;background:var(--falcon-body-bg,white);color:inherit;width:min(92vw,36rem);max-height:90dvh}
+.t-dialog::backdrop{background:#07172e99}
+.t-dialog label{font-size:.87rem;font-weight:600}
+@media(max-width:767px){.t-stats{grid-template-columns:1fr 1fr}.t-stats button{padding:.55rem}.scheduler-app .t-navigation{display:grid!important;grid-template-columns:1fr 1fr;white-space:normal}.scheduler-app .nav-link{width:100%;font-size:.82rem;padding:.55rem .2rem}.t-choice{width:100%}.t-choice select{min-width:0;flex:1}.scheduler-app .btn{min-height:42px}}
+@media print{.scheduler-app{padding-bottom:0}}
 </style>

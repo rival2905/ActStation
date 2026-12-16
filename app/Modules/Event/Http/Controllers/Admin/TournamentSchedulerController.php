@@ -7,6 +7,7 @@ namespace App\Modules\Event\Http\Controllers\Admin;
 use App\Contracts\OfficialDirectory;
 use App\Http\Controllers\Controller;
 use App\Modules\Event\Http\Requests\Admin\Scheduler\AssignTeamsRequest;
+use App\Modules\Event\Http\Requests\Admin\Scheduler\CategoryScheduleRequest;
 use App\Modules\Event\Http\Requests\Admin\Scheduler\FinalizeGameRequest;
 use App\Modules\Event\Http\Requests\Admin\Scheduler\GeneratePhaseRequest;
 use App\Modules\Event\Http\Requests\Admin\Scheduler\PlotOfficialsRequest;
@@ -27,12 +28,9 @@ use App\Modules\Event\Models\PoolTeam;
 use App\Modules\Event\Models\TournamentPhase;
 use App\Modules\Event\Models\TournamentPool;
 use App\Modules\Event\Services\Exports\StandingsCsvExport;
-use App\Modules\Event\Services\Tournament\BracketGenerator;
-use App\Modules\Event\Services\Tournament\BracketSeeder;
 use App\Modules\Event\Services\Tournament\GameResultFinalizer;
-use App\Modules\Event\Services\Tournament\PlacementGenerator;
-use App\Modules\Event\Services\Tournament\PoolGenerator;
 use App\Modules\Event\Services\Tournament\ScheduleCalculator;
+use App\Modules\Event\Services\Tournament\TournamentWorkspace;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -51,70 +49,14 @@ class TournamentSchedulerController extends Controller
         ]);
     }
 
-    public function config(Event $event): TournamentConfigResource
+    public function config(Event $event, CategoryScheduleRequest $request, TournamentWorkspace $workspace): TournamentConfigResource
     {
-        $event->load([
-            'categories',
-            'tournamentPhases.pools.teams.participant',
-            'tournamentPhases.bracketNodes.game.teamA',
-            'tournamentPhases.bracketNodes.game.teamB',
-            'tournamentPhases.games.teamA',
-            'tournamentPhases.games.teamB',
-            'games.teamA',
-            'games.teamB',
-            'scheduleSetting',
-            'scheduleBreaks',
-            'eventCourts',
-            'participants',
-        ]);
-
-        return new TournamentConfigResource($event);
+        return new TournamentConfigResource($workspace->config($event, $request->integer('category_id') ?: null));
     }
 
-    public function storePhase(Event $event, StorePhaseRequest $request): PhaseResource
+    public function storePhase(Event $event, StorePhaseRequest $request, TournamentWorkspace $workspace): PhaseResource
     {
-        $validated = $request->validated();
-        $categoryId = (int) $validated['event_category_id'];
-        $phaseType = (string) $validated['phase_type'];
-
-        if (! isset($validated['phase_order'])) {
-            $existing = $event->tournamentPhases()
-                ->where('event_category_id', $categoryId)
-                ->where('phase_type', $phaseType)
-                ->first();
-
-            if ($existing) {
-                $existing->update([
-                    'name' => $validated['name'],
-                    'config' => $validated['config'] ?? $existing->config,
-                    'advancement_rules' => $validated['advancement_rules'] ?? $existing->advancement_rules,
-                    'status' => 'draft',
-                ]);
-
-                return new PhaseResource($existing);
-            }
-
-            $validated['phase_order'] = match ($phaseType) {
-                'pool' => 1,
-                'knockout' => 2,
-                'placement' => 3,
-                default => (int) ($event->tournamentPhases()
-                    ->where('event_category_id', $categoryId)
-                    ->max('phase_order') ?? 0) + 1,
-            };
-        }
-
-        /** @var TournamentPhase $phase */
-        $phase = $event->tournamentPhases()->updateOrCreate(
-            [
-                'event_category_id' => $categoryId,
-                'phase_type' => $phaseType,
-                'phase_order' => $validated['phase_order'],
-            ],
-            $validated
-        );
-
-        return new PhaseResource($phase);
+        return new PhaseResource($workspace->storePhase($event, $request->validated()));
     }
 
     public function updatePhase(Event $event, TournamentPhase $phase, UpdatePhaseRequest $request): PhaseResource
@@ -126,60 +68,25 @@ class TournamentSchedulerController extends Controller
         return new PhaseResource($phase);
     }
 
-    public function destroyPhase(Event $event, TournamentPhase $phase): JsonResponse
+    public function destroyPhase(Event $event, TournamentPhase $phase, TournamentWorkspace $workspace): JsonResponse
     {
         abort_unless((int) $phase->event_id === (int) $event->id, 404);
 
-        $phase->delete();
+        $workspace->removePhase($event, $phase);
 
         return response()->json(['message' => 'Phase deleted successfully']);
     }
 
-    public function generate(
-        Event $event,
-        TournamentPhase $phase,
-        GeneratePhaseRequest $request,
-        PoolGenerator $poolGen,
-        BracketGenerator $bracketGen,
-        PlacementGenerator $placementGen
-    ): PhaseResource {
+    public function generate(Event $event, TournamentPhase $phase, GeneratePhaseRequest $request, TournamentWorkspace $workspace): PhaseResource
+    {
         abort_unless((int) $phase->event_id === (int) $event->id, 404);
 
-        $type = $phase->phase_type;
-
-        if ($type === 'pool') {
-            /** @var list<int> $teamIds */
-            $teamIds = $request->input('team_ids') ?? $event->participants()
-                ->where('event_category_id', $phase->event_category_id)
-                ->pluck('id')
-                ->all();
-
-            $poolGen->generate($phase, $teamIds, $request->input('config', []));
-        } elseif ($type === 'knockout') {
-            $bracketGen->generate($phase, $request->input('config', []));
-        } elseif ($type === 'placement') {
-            $placementGen->generate(
-                $phase,
-                $request->input('positions', [5, 7]),
-                $request->input('knockout_phase_id')
-            );
-        }
-
-        return new PhaseResource($phase->fresh(['pools.teams.participant', 'bracketNodes.game', 'games']));
+        return new PhaseResource($workspace->generate($event, $phase, $request->validated()));
     }
 
-    public function assignTeams(Event $event, AssignTeamsRequest $request, BracketSeeder $seeder): PhaseResource
+    public function assignTeams(Event $event, AssignTeamsRequest $request, TournamentWorkspace $workspace): PhaseResource
     {
-        $phaseId = (int) $request->input('phase_id');
-        /** @var TournamentPhase $phase */
-        $phase = $event->tournamentPhases()->findOrFail($phaseId);
-
-        $standingsOrTeams = $request->input('standings') ?? $request->input('teams', []);
-        $crossPool = $request->boolean('cross_pool', true);
-
-        $seeder->seed($phase, $standingsOrTeams, $crossPool);
-
-        return new PhaseResource($phase->fresh(['bracketNodes.game', 'games']));
+        return new PhaseResource($workspace->assign($event, $request->validated()));
     }
 
     public function finalizeGame(
@@ -199,35 +106,19 @@ class TournamentSchedulerController extends Controller
         return new GameResource($finalized->fresh(['officials.user', 'bracketNode', 'teamA', 'teamB']));
     }
 
-    public function resetAll(Event $event): JsonResponse
+    public function resetAll(Event $event, CategoryScheduleRequest $request, TournamentWorkspace $workspace): JsonResponse
     {
-        DB::transaction(function () use ($event): void {
-            $event->games()->delete();
-            BracketNode::query()->where('event_id', $event->id)->delete();
-            $poolIds = TournamentPool::query()
-                ->whereIn('tournament_phase_id', $event->tournamentPhases()->pluck('id'))
-                ->pluck('id');
-            PoolTeam::query()->whereIn('tournament_pool_id', $poolIds)->delete();
-            TournamentPool::query()->whereIn('id', $poolIds)->delete();
-            $event->tournamentPhases()->update(['status' => 'draft']);
-        });
+        $workspace->reset($event, $request->integer('category_id'));
 
-        return response()->json(['message' => 'All tournament data reset successfully']);
+        return response()->json(['message' => 'Bagan kategori dihapus.']);
     }
 
-    public function resetPhase(Event $event, TournamentPhase $phase): JsonResponse
+    public function resetPhase(Event $event, TournamentPhase $phase, TournamentWorkspace $workspace): JsonResponse
     {
         abort_unless((int) $phase->event_id === (int) $event->id, 404);
+        $workspace->reset($event, (int) $phase->event_category_id, $phase->id);
 
-        DB::transaction(function () use ($phase): void {
-            BracketNode::query()->where('tournament_phase_id', $phase->id)->delete();
-            $poolIds = $phase->pools()->pluck('id');
-            PoolTeam::query()->whereIn('tournament_pool_id', $poolIds)->delete();
-            $phase->pools()->delete();
-            $phase->update(['status' => 'draft']);
-        });
-
-        return response()->json(['message' => 'Phase reset successfully']);
+        return response()->json(['message' => 'Babak dikosongkan.']);
     }
 
     public function pools(Event $event, Request $request): AnonymousResourceCollection
@@ -343,13 +234,13 @@ class TournamentSchedulerController extends Controller
 
     public function recalculateSchedule(
         Event $event,
-        Request $request,
+        CategoryScheduleRequest $request,
         ScheduleCalculator $calculator
     ): AnonymousResourceCollection {
-        $minTeamRest = $request->filled('min_team_rest') ? (int) $request->input('min_team_rest') : null;
-        $calculator->calculate($event, minTeamRest: $minTeamRest);
+        $scheduled = $calculator->calculate($event, minTeamRest: $request->filled('min_team_rest') ? $request->integer('min_team_rest') : null,
+            categoryId: $request->integer('category_id'));
 
-        return GameResource::collection($event->games()->with(['teamA', 'teamB', 'officials.user'])->get());
+        return GameResource::collection($scheduled);
     }
 
     public function exportStandingsCsv(Event $event, Request $request, StandingsCsvExport $export): StreamedResponse

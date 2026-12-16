@@ -20,6 +20,7 @@ class AssignTeamsRequest extends FormRequest
     {
         return [
             'phase_id' => ['required', 'integer'],
+            'pool_id' => ['sometimes', 'integer'],
             'teams' => ['nullable', 'array'],
             'standings' => ['nullable', 'array'],
             'cross_pool' => ['nullable', 'boolean'],

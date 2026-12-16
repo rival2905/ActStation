@@ -52,6 +52,14 @@ class BracketSeeder
                 $isBye = ($teamA !== null && $teamB === null) || ($teamA === null && $teamB !== null);
                 $byeTeamId = $teamA ?? $teamB;
 
+                // Remove an earlier automatic advance before re-seeding an unplayed bracket.
+                if ($game->is_bye && $node->next_node_id) {
+                    $next = BracketNode::with('game')->find($node->next_node_id);
+                    $slot = $node->next_slot === 'b' ? 'team_b_id' : 'team_a_id';
+                    if ($next?->game && $next->game->game_status === 'scheduled' && $next->game->{$slot} === $game->team_a_id) {
+                        $next->game->update([$slot => null]);
+                    }
+                }
                 if ($isBye) {
                     $game->update([
                         'team_a_id' => $byeTeamId,

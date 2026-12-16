@@ -1,50 +1,17 @@
 <template>
   <div class="pool-stage">
-    <!-- Header / Action Bar -->
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
-      <div class="d-flex align-items-center gap-2">
-        <h5 class="mb-0 fw-bold text-900">
-          <span class="fas fa-layer-group text-primary me-2"></span>
-          Babak Pool / Round Robin ({{ phase?.name || 'Pool Stage' }})
-        </h5>
-        <span class="badge bg-primary-subtle text-primary">{{ pools.length }} Pool</span>
-      </div>
-
-      <div class="d-flex align-items-center gap-2">
-        <!-- Export Standings CSV button -->
-        <a
-          v-if="exportCsvUrl"
-          :href="exportCsvUrl"
-          class="btn btn-sm btn-outline-success"
-          download
-          title="Ekspor klasemen ke CSV (UTF-8 BOM ;)"
-        >
-          <span class="fas fa-file-csv me-1"></span>
-          Export Standings (CSV)
-        </a>
-
-        <!-- Reset Phase -->
-        <button
-          type="button"
-          class="btn btn-sm btn-falcon-danger"
-          @click="$emit('reset-phase', phase.id)"
-          title="Reset babak ini"
-        >
-          <span class="fas fa-undo-alt me-1"></span>
-          Reset Babak
-        </button>
-      </div>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2 d-print-none">
+      <small>{{ phase.name }} · {{ pools.length }} grup · {{ locked ? 'Urutan mengikuti klasemen.' : 'Atur unggulan dengan tombol panah sebelum pertandingan dimulai.' }}</small>
+      <button v-if="!locked" type="button" class="btn btn-sm btn-link text-danger" @click="$emit('reset-phase', phase.id)">Kosongkan grup</button>
     </div>
-
-    <!-- Pools Grid -->
     <div class="row g-3">
-      <div v-for="pool in pools" :key="pool.id" class="col-12 col-xl-6">
+      <div v-for="pool in pools" :key="pool.id" class="col-12">
         <div class="card h-100 shadow-sm border">
           <!-- Pool Card Header -->
           <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center border-bottom">
             <h6 class="mb-0 fw-bold text-primary d-flex align-items-center">
               <span class="badge bg-primary text-white me-2">{{ pool.name }}</span>
-              <span>Klasemen & Susunan Seed</span>
+              <span>Klasemen</span>
             </h6>
             <span class="badge bg-200 text-dark fs--2">{{ (pool.teams || pool.pool_teams || []).length }} Tim</span>
           </div>
@@ -52,10 +19,10 @@
           <!-- Standings Table & Seed Swap -->
           <div class="card-body p-0">
             <div class="table-responsive">
-              <table class="table table-sm table-striped table-hover mb-0 align-middle fs--1">
+              <table class="table table-sm table-striped table-hover mb-0 align-middle fs-10">
                 <thead class="bg-200 text-800">
                   <tr>
-                    <th style="width: 40px;" class="text-center">Seed</th>
+                    <th style="width: 40px;" class="text-center">{{ locked ? 'Pos.' : 'Seed' }}</th>
                     <th>Tim Peserta</th>
                     <th style="width: 32px;" class="text-center" title="Main">M</th>
                     <th style="width: 32px;" class="text-center" title="Menang">W</th>
@@ -65,26 +32,26 @@
                     <th style="width: 38px;" class="text-center" title="Poin Kemasukan">PA</th>
                     <th style="width: 38px;" class="text-center" title="Selisih Poin">DIFF</th>
                     <th style="width: 44px;" class="text-center fw-bold text-primary" title="Poin Klasemen">PTS</th>
-                    <th style="width: 70px;" class="text-center d-print-none">Atur</th>
+                    <th v-if="!locked" style="width: 70px;" class="text-center d-print-none">Atur</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr
                     v-for="(team, idx) in (pool.teams || pool.pool_teams || [])"
                     :key="team.id || team.event_participant_id"
-                    :draggable="true"
+                    :draggable="!locked"
                     @dragstart="onDragStart($event, team, pool)"
                     @dragover.prevent="onDragOver($event)"
                     @drop="onDrop($event, team, pool)"
                     :class="{
                       'table-active': draggedTeam && draggedTeam.id === team.id
                     }"
-                    style="cursor: grab;"
+                    :style="{cursor:locked?'default':'grab'}"
                     title="Drag untuk menukar seed tim ini"
                   >
                     <!-- Seed badge -->
                     <td class="text-center fw-bold text-600">
-                      <span class="badge bg-300 text-dark py-1 px-2">#{{ team.seed || (idx + 1) }}</span>
+                      <span class="badge bg-300 text-dark py-1 px-2">#{{ locked ? (team.rank || '–') : (team.seed || (idx + 1)) }}</span>
                     </td>
 
                     <!-- Team Name -->
@@ -110,7 +77,7 @@
                     </td>
 
                     <!-- Accessible Keyboard Fallback Buttons -->
-                    <td class="text-center d-print-none">
+                    <td v-if="!locked" class="text-center d-print-none">
                       <div class="btn-group btn-group-sm" role="group" aria-label="Aksesibilitas pindah seed">
                         <button
                           type="button"
@@ -153,10 +120,10 @@
               </div>
 
               <div class="row g-2">
-                <div v-for="game in getPoolGames(pool)" :key="game.id" class="col-12 col-md-6">
+                <div v-for="game in getPoolGames(pool)" :key="game.id" class="col-12 col-md-6 col-xl-4">
                   <div class="card border shadow-none bg-white p-2 h-100">
                     <div class="d-flex justify-content-between align-items-center fs--2 mb-1">
-                      <span class="text-muted fw-bold">{{ game.match_label || `Game #${game.id}` }}</span>
+                      <span class="text-muted fw-bold">{{ game.match_label || 'Laga '+game.id }} <small v-if="game.game_time" class="d-block">{{ game.game_time.slice(0,16).replace('T',' ') }} WIB</small></span>
                       <span v-if="game.game_status === 'finished'" class="badge bg-success py-0 px-1">Selesai</span>
                       <span v-else class="badge bg-light text-dark border py-0 px-1">Jadwal</span>
                     </div>
@@ -177,7 +144,7 @@
                         </span>
                         <button
                           type="button"
-                          class="btn btn-sm btn-outline-primary py-0 px-2 fs--2"
+                          class="btn btn-sm btn-outline-primary d-print-none px-2" :disabled="game.game_status==='cancelled'"
                           @click="$emit('open-score', game)"
                         >
                           Skor
@@ -207,10 +174,6 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
-  apiBase: {
-    type: String,
-    default: '',
-  },
 });
 
 const emit = defineEmits(['open-score', 'swap-seeds', 'reset-phase']);
@@ -222,11 +185,7 @@ const pools = computed(() => {
   return props.phase?.pools || [];
 });
 
-const exportCsvUrl = computed(() => {
-  if (!props.apiBase || !props.phase?.id) return '';
-  const cleanBase = props.apiBase.replace(/\/+$/, '');
-  return `${cleanBase}/export/standings-csv?phase_id=${props.phase.id}`;
-});
+const locked = computed(() => props.games.some(g => g.tournament_phase_id === props.phase.id && ['live','finished','ongoing'].includes(g.game_status)));
 
 const getTeamName = (team) => {
   return team.event_participant?.team_name || team.team?.team_name || team.team_name || `Tim #${team.seed || team.id}`;
@@ -239,7 +198,7 @@ const getPoolGames = (pool) => {
     (pool.teams || pool.pool_teams || []).map(t => t.event_participant_id || t.id)
   );
   return props.games.filter(g => {
-    return poolTeamIds.has(g.team_a_id) && poolTeamIds.has(g.team_b_id);
+    return g.tournament_phase_id === props.phase.id && poolTeamIds.has(g.team_a_id) && poolTeamIds.has(g.team_b_id);
   });
 };
 
@@ -292,3 +251,9 @@ const moveSeed = (pool, currentIndex, direction) => {
   });
 };
 </script>
+<style scoped>
+.pool-stage .table-responsive {max-width:100%}
+.pool-stage .table th {white-space:nowrap}
+.pool-stage .table td,.pool-stage .table th {padding:.4rem}
+@media(max-width:767px){.pool-stage .btn{min-height:40px}.pool-stage .table-responsive{font-size:.75rem}}
+</style>

@@ -380,6 +380,12 @@ export class ScoreboardClient {
         }
       });
       if (this.shotGuest && [403,410].includes(res.status)) { this.expireAccess(res.status); return; }
+      if (this.snapshotUrl && res.status === 410) {
+        this.sessionStatus = 'cancelled';
+        this.stopPolling();
+        this.notify('expiry', { status: 410, message: 'Sesi dibatalkan.' });
+        return;
+      }
       if (res.ok) {
         const body = await res.json();
         const data = body.data || body;
@@ -973,6 +979,94 @@ function showAlert(msg) {
   }
 }
 
+function initSessionActions(panel, communityId, refresh) {
+  const actions = {
+    cancel: {
+      label: 'Batalkan sesi', title: 'Batalkan sesi ini?',
+      effect: 'Semua jam akan berhenti. Tautan penonton dan kontrol shot clock akan ditutup. Sesi tidak bisa dilanjutkan dan hasil tidak masuk riwayat.',
+      success: 'Sesi dibatalkan. Tidak ada hasil yang dicatat.'
+    },
+    archive: {
+      label: 'Arsipkan', title: 'Pindahkan hasil ke arsip?',
+      effect: 'Hasil akan hilang dari riwayat komunitas. Skor dan rekap periode tetap tersimpan dan bisa dipulihkan dari Arsip. Tautan penonton tetap berlaku.',
+      success: 'Hasil dipindahkan ke Arsip.'
+    },
+    restore: {
+      label: 'Pulihkan', title: 'Pulihkan hasil ke riwayat?',
+      effect: 'Hasil akan muncul kembali di riwayat komunitas dengan tanggal dan skor semula. Sesi tetap selesai.',
+      success: 'Hasil dipulihkan ke Riwayat.'
+    }
+  };
+  const dialog = panel.querySelector('#session-dialog');
+  const confirm = dialog.querySelector('[data-confirm-session]');
+  const dismiss = dialog.querySelector('[data-dismiss-session]');
+  const error = dialog.querySelector('#session-error');
+  let pending;
+  let busy = false;
+  panel.addEventListener('click', event => {
+    const button = event.target.closest('[data-manage]');
+    if (!button || busy || dialog.open) return;
+    const action = actions[button.dataset.manage];
+    const section = button.closest('section').id;
+    const score = button.closest('article, details').querySelector('.sbp-score');
+    pending = {
+      action, section, url: button.dataset.url,
+      body: JSON.stringify({
+        command_id: generateUuid(), expected_revision: Number(button.dataset.revision),
+        panel_community_id: communityId, confirmed: true
+      })
+    };
+    dialog.querySelector('#session-title').textContent = action.title;
+    dialog.querySelector('#session-match').textContent = Array.from(score.children, el => el.textContent.trim()).join('  ');
+    dialog.querySelector('#session-effect').textContent = action.effect;
+    error.textContent = '';
+    confirm.disabled = false;
+    confirm.textContent = action.label;
+    confirm.className = button.dataset.manage === 'cancel' ? 'btn btn-danger' : 'btn btn-primary';
+    dialog.showModal();
+  });
+  dismiss.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+  confirm.addEventListener('click', async () => {
+    if (busy || !pending || confirm.disabled) return;
+    const { action, section, url, body } = pending;
+    busy = dismiss.disabled = confirm.disabled = true;
+    confirm.textContent = 'Memproses…';
+    error.textContent = '';
+    try {
+      const response = await fetch(url, {
+        method: 'POST', body, signal: AbortSignal.timeout(15000),
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }
+      });
+      if (!response.ok) {
+        if (response.status === 409 || response.status === 404) {
+          await refresh();
+          error.textContent = 'Sesi sudah berubah. Kembali ke daftar dan periksa lagi sebelum melanjutkan.';
+        } else if (response.status < 500) {
+          error.textContent = 'Tindakan ditolak. Muat ulang halaman lalu periksa akun dan komunitas aktif.';
+        } else {
+          throw new Error();
+        }
+        return;
+      }
+      const result = await response.json();
+      if (!result.data?.id) throw new Error();
+      const refreshed = await refresh();
+      dialog.close();
+      const feedback = panel.querySelector('#' + section + ' .sbp-feedback');
+      feedback.textContent = action.success + (refreshed ? '' : ' Muat ulang halaman untuk melihat daftar terbaru.');
+      feedback.scrollIntoView({ block: 'center' });
+    } catch {
+      // A retry within this dialog reuses the same command ID if the response was lost.
+      error.textContent = 'Belum ada konfirmasi dari server. Coba lagi atau perbarui daftar.';
+      confirm.disabled = false;
+    } finally {
+      confirm.textContent = action.label;
+      busy = dismiss.disabled = false;
+    }
+  });
+}
+
 function initPanelSetup(form) {
   const fields = form.elements;
   const home = fields.home_name;
@@ -1034,7 +1128,7 @@ function initPanelSetup(form) {
     const status = panel.querySelector('#refresh-status');
     status.textContent = 'Memperbarui…';
     try {
-      const response = await fetch(location.href, { cache: 'no-store' });
+      const response = await fetch(location.href, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
       if (!response.ok || response.redirected) throw new Error();
       const next = new DOMParser().parseFromString(await response.text(), 'text/html');
       if (next.querySelector('#scoreboard-create [name="panel_community_id"]')?.value !== fields.panel_community_id.value) {
@@ -1043,6 +1137,7 @@ function initPanelSetup(form) {
       for (const selector of ['.sbp-shortcuts a[href="#sesi-aktif"]', '.sbp-shortcuts a[href="#hasil"]', '#sesi-aktif', '#hasil']) {
         panel.querySelector(selector).replaceWith(next.querySelector(selector));
       }
+      return true;
     } catch {
       status.textContent = 'Gagal memperbarui. Muat ulang halaman dan periksa komunitas aktif.';
       button.disabled = false;
@@ -1051,6 +1146,7 @@ function initPanelSetup(form) {
   panel.addEventListener('click', event => {
     if (event.target.closest('#refresh-sessions')) refresh();
   });
+  initSessionActions(panel, fields.panel_community_id.value, refresh);
   window.addEventListener('pageshow', event => {
     sync();
     if (event.persisted) refresh();
@@ -1125,7 +1221,18 @@ export function initScoreboardPage() {
       trialStatus.textContent = remaining > 0 ? `Percobaan: tersisa ${remaining} kali Start game. Stop selalu tersedia.` : 'Percobaan selesai. Daftar akun untuk melanjutkan scoreboard ini.';
     }
   });
-  client.on('update', () => { if (client.isFinished()) report(readonly ? 'Sesi selesai.' : (client.session.result ? 'Sesi selesai. Hasil privat tercatat.' : 'Sesi selesai tanpa pencatatan histori.')); });
+  if (readonly) {
+    client.on('expiry', ({ message }) => {
+      binding.destroy();
+      root.replaceChildren();
+      document.getElementById('displayStaleAlert')?.remove();
+      report(message);
+    });
+  }
+  client.on('update', () => {
+    if (client.sessionStatus === 'cancelled') report('Sesi dibatalkan. Kontrol telah ditutup.');
+    else if (client.isFinished()) report(readonly ? 'Sesi selesai.' : (client.session.result ? 'Sesi selesai. Hasil privat tercatat.' : 'Sesi selesai tanpa pencatatan histori.'));
+  });
   let controlTimer;
   if (!readonly) {
     const controls = document.getElementById('sb-control-fields');

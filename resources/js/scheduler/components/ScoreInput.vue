@@ -12,6 +12,7 @@
 
         <form @submit.prevent="onSubmit">
           <div class="modal-body p-4">
+            <p v-if="error" class="alert alert-danger" role="alert">{{ error }}</p>
             <div class="text-center mb-3">
               <span class="badge bg-secondary mb-2">{{ game?.match_label || game?.round_label || 'Pertandingan' }}</span>
               <div v-if="game?.game_time || game?.venue_court?.name" class="text-secondary fs--1">
@@ -91,6 +92,7 @@
 import { ref, computed, watch } from 'vue';
 
 const props = defineProps({
+  error: String,
   game: {
     type: Object,
     default: null,
@@ -138,14 +140,10 @@ const teamBName = computed(() => {
 });
 
 const canSubmit = computed(() => {
-  return scoreA.value >= 0 && scoreB.value >= 0;
+  return Number.isInteger(scoreA.value) && Number.isInteger(scoreB.value) && scoreA.value >= 0 && scoreB.value >= 0;
 });
 
-const formatTime = (isoString) => {
-  if (!isoString) return '';
-  const d = new Date(isoString);
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-};
+const formatTime = value => value.slice(0,16).replace('T',' ') + ' WIB';
 
 const onClose = () => {
   localError.value = null;
@@ -162,6 +160,7 @@ const onSubmit = () => {
     localError.value = 'Pertandingan babak knockout tidak boleh berakhir imbang / seri.';
     return;
   }
+  if (!confirm('Finalisasi hasil ' + teamAName.value + ' ' + scoreA.value + ' – ' + scoreB.value + ' ' + teamBName.value + '?')) return;
   emit('submit', {
     gameId: props.game.id,
     scoreA: scoreA.value,

@@ -203,6 +203,7 @@
 
 @php
     $ownershipTransfers ??= collect();
+    $canViewTransferEmails = $isAdmin ? $canViewCreatorAccount : $canEditEvent;
     $pendingOwnershipTransfer ??= null;
     $transferStatusMap = [
         'pending' => ['label' => 'Menunggu Persetujuan', 'class' => 'badge-subtle-warning'],
@@ -218,7 +219,7 @@
             <h2 class="fs-9 mb-1" id="workspace-ownership-title">Kepemilikan Event &amp; Riwayat Penyerahan</h2>
             <p class="fs-11 text-body-secondary mb-0">
                 Pemilik saat ini: <strong class="text-body">{{ $event->user?->name ?? '-' }}</strong>
-                @if($event->user?->email)
+                @if($canViewTransferEmails && $event->user?->email)
                     ({{ $event->user->email }})
                 @endif
             </p>
@@ -316,11 +317,15 @@
                                 <td class="text-nowrap">{{ $item->created_at?->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB</td>
                                 <td>
                                     <div class="fw-semi-bold">{{ $item->fromUser?->name ?? '-' }}</div>
-                                    <div class="text-body-secondary">{{ $item->fromUser?->email ?? '' }}</div>
+                                    @if($canViewTransferEmails)
+                                        <div class="text-body-secondary">{{ $item->fromUser?->email ?? '' }}</div>
+                                    @endif
                                 </td>
                                 <td>
                                     <div class="fw-semi-bold">{{ $item->toUser?->name ?? '-' }}</div>
-                                    <div class="text-body-secondary">{{ $item->toUser?->email ?? '' }}</div>
+                                    @if($canViewTransferEmails)
+                                        <div class="text-body-secondary">{{ $item->toUser?->email ?? '' }}</div>
+                                    @endif
                                 </td>
                                 <td><span class="badge {{ $st['class'] }}">{{ $st['label'] }}</span></td>
                                 <td class="text-nowrap">{{ $item->decided_at ? $item->decided_at->timezone('Asia/Jakarta')->format('d M Y H:i').' WIB' : '-' }}</td>

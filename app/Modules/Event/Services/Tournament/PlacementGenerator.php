@@ -178,10 +178,11 @@ class PlacementGenerator
 
             // Connect QF losers to placement semis
             if ($knockoutPhaseModel) {
+                $finalRound = $knockoutPhaseModel->bracketNodes()->where('phase', 'knockout')->max('round');
                 $qfNodes = BracketNode::query()
                     ->where('tournament_phase_id', $knockoutPhaseModel->id)
                     ->where('phase', 'knockout')
-                    ->where('round', 1)
+                    ->where('round', (int) $finalRound - 2)
                     ->orderBy('match_order')
                     ->get();
 

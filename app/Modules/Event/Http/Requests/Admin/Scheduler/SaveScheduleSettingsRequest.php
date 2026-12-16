@@ -19,10 +19,13 @@ class SaveScheduleSettingsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'start_time' => ['required', 'string'],
-            'end_time_daily' => ['required', 'string'],
-            'break_between_games' => ['required', 'integer', 'min:0'],
+            'start_time' => ['required', 'date_format:H:i,H:i:s'],
+            'end_time_daily' => ['required', 'date_format:H:i,H:i:s', 'after:start_time'],
+            'break_between_games' => ['required', 'integer', 'between:0,1440'],
+            'venue_court_ids' => ['sometimes', 'array', 'max:500'],
+            'venue_court_ids.*' => ['required', 'integer', 'distinct'],
             'durations' => ['nullable', 'array'],
+            'durations.*' => ['integer', 'between:0,1440'],
         ];
     }
 }

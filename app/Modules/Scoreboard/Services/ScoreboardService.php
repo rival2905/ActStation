@@ -146,12 +146,20 @@ class ScoreboardService
             $session->state = $this->engine->materialize($session->state, (int) $asOf->getTimestampMs());
         }
 
+        $showArchive = $request->boolean('archive');
+        $results = (clone $query)->where('status', 'finished')->whereNotNull('result');
+        $visible = (clone $results)->whereNull('state->_archived_at');
+        $archived = (clone $results)->whereNotNull('state->_archived_at');
+        $history = ($showArchive ? $archived : $visible)->latest('finished_at')->orderByDesc('id')
+            ->paginate(10)->withQueryString()->fragment('hasil');
+
         return [
             'community' => $community, 'sports' => $this->sports->all(),
             'defaultPeriodMinutes' => BasketballEngine::DEFAULT_PERIOD_MINUTES,
             'activeSessions' => $active, 'asOf' => $asOf, 'search' => $search,
-            'history' => (clone $query)->where('status', 'finished')->whereNotNull('result')
-                ->latest('finished_at')->orderByDesc('id')->paginate(10)->withQueryString()->fragment('hasil'),
+            'history' => $history, 'showArchive' => $showArchive,
+            'historyCount' => $showArchive ? $visible->count() : $history->total(),
+            'archiveCount' => $showArchive ? $history->total() : $archived->count(),
         ];
     }
 
@@ -194,6 +202,7 @@ class ScoreboardService
     {
         return DB::transaction(function () use ($id) {
             $session = ScoreboardSession::whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_if($session->status === 'cancelled', 410, 'Sesi dibatalkan.');
             $this->materialize($session);
 
             return $session;
@@ -303,6 +312,59 @@ class ScoreboardService
         });
     }
 
+    public function manage(Request $request, string $id, string $action, array $input): array
+    {
+        $community = $this->community($request);
+
+        return DB::transaction(function () use ($community, $request, $id, $action, $input) {
+            $session = $this->locked($community->id, $id);
+            $fingerprint = $this->fingerprint(['operation' => $action] + $input);
+            if ($receipt = $this->duplicate($session, $input['command_id'], $fingerprint)) {
+                return $receipt;
+            }
+
+            $this->materialize($session);
+            $state = $session->state;
+            $archived = isset($state['_archived_at']);
+            $allowed = match ($action) {
+                'cancel' => $session->status === 'active' && $session->result === null,
+                'archive', 'restore' => $session->status === 'finished' && $session->result !== null
+                    && $archived === ($action === 'restore'),
+                default => false,
+            };
+            if (! $allowed || (int) $input['expected_revision'] !== $state['revision']) {
+                throw new ScoreboardConflict('Sesi sudah berubah. Perbarui daftar dan periksa kembali.');
+            }
+
+            $before = ['status' => $session->status, 'archived' => $archived, 'revision' => $state['revision']];
+            if ($action === 'cancel') {
+                foreach (['game_clock', 'shot_clock', 'timeout_clock'] as $clock) {
+                    $state[$clock]['running'] = false;
+                    $state[$clock]['deadline_ms'] = null;
+                }
+                unset($state['shot_access']);
+                $state['signal'] = null;
+                $session->status = 'cancelled';
+                $session->finished_at = now();
+            } elseif ($action === 'archive') {
+                // Keep the finished result and its original timestamp intact.
+                $state['_archived_at'] = now()->toISOString();
+            } else {
+                unset($state['_archived_at']);
+            }
+            $state['revision']++;
+            $session->state = $state;
+            $session->save();
+
+            $after = ['status' => $session->status, 'archived' => isset($state['_archived_at']), 'revision' => $state['revision']];
+            $response = ['id' => $session->id] + $after;
+            $this->receipt($session, $request, $input['command_id'], 'session.'.$action, $fingerprint, $response,
+                ['before' => $before, 'after' => $after]);
+
+            return $response;
+        });
+    }
+
     public function finish(Request $request, string $id, array $input, bool $personal = false): array
     {
         $community = $personal ? null : $this->community($request);
@@ -369,7 +431,7 @@ class ScoreboardService
     public function snapshot(ScoreboardSession $session): array
     {
         $state = $this->engine->withLedger($session->state);
-        unset($state['shot_access'], $state['_trial']);
+        unset($state['shot_access'], $state['_trial'], $state['_archived_at']);
         foreach (['game_clock', 'shot_clock', 'timeout_clock'] as $clock) {
             unset($state[$clock]['deadline_ms']);
         }

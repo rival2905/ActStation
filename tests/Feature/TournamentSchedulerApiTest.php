@@ -45,6 +45,92 @@ beforeEach(function (): void {
     ]);
 });
 
+test('organizer category filter and reset never affect a sibling bracket or an unrelated game', function (): void {
+    $organizer = User::factory()->create();
+    $organizer->assignRole('organizer');
+    $this->event->update(['user_id' => $organizer->id]);
+    $this->actingAs($organizer);
+    $other = EventCategory::factory()->create(['event_id' => $this->event->id]);
+    $base = '/panel/organizer/events/'.$this->event->id.'/scheduler/api';
+    foreach ([$this->category, $other] as $category) {
+        $phase = $this->postJson($base.'/phases', ['phase_type' => 'pool', 'name' => 'Grup', 'event_category_id' => $category->id, 'config' => ['pool_count' => 1]])->assertSuccessful()->json('data.id');
+        EventParticipant::factory()->count(4)->create(['event_id' => $this->event->id, 'event_category_id' => $category->id, 'status' => 'confirmed']);
+        $this->postJson($base.'/phases/'.$phase.'/generate')->assertSuccessful();
+    }
+    $unrelated = Game::create(['event_id' => $this->event->id, 'event_category_id' => $this->category->id, 'game_status' => 'scheduled']);
+    $query = '?category_id='.$this->category->id;
+    $config = $this->getJson($base.'/config'.$query)->assertOk()->assertJsonCount(1, 'data.phases')
+        ->assertJsonCount(4, 'data.participants')->assertJsonCount(7, 'data.games')->json('data');
+    $group = $config['phases'][0]['pools'][0];
+    $teams = collect($group['teams'])->sortByDesc('seed')->pluck('event_participant_id')->values()->all();
+    $this->postJson($base.'/assign-teams', ['phase_id' => $config['phases'][0]['id'], 'pool_id' => $group['id'], 'teams' => $teams])->assertOk();
+    expect(TournamentPool::findOrFail($group['id'])->teams()->orderBy('seed')->pluck('event_participant_id')->all())->toBe($teams);
+    $foreign = EventCategory::factory()->create(['event_id' => Event::factory()->create()->id]);
+    $this->deleteJson($base.'/reset-all')->assertUnprocessable();
+    $this->deleteJson($base.'/reset-all?category_id='.$foreign->id)->assertUnprocessable();
+    $this->postJson($base.'/schedule/recalculate', ['category_id' => $foreign->id])->assertUnprocessable();
+    $this->deleteJson($base.'/reset-all'.$query)->assertOk();
+    expect($unrelated->fresh())->not->toBeNull()
+        ->and($this->event->games()->where('event_category_id', $other->id)->count())->toBe(6)
+        ->and($this->event->games()->where('event_category_id', $this->category->id)->count())->toBe(1);
+    $this->event->games()->where('event_category_id', $other->id)->first()->update(['game_status' => 'finished']);
+    $this->deleteJson($base.'/reset-all?category_id='.$other->id)->assertUnprocessable();
+    $this->postJson($base.'/phases/'.$phase.'/generate')->assertUnprocessable();
+    expect($this->event->games()->where('event_category_id', $other->id)->count())->toBe(6);
+});
+
+test('phase generation is atomic and knockout reseeding removes prior byes', function (): void {
+    $this->actingAs($this->admin);
+    $base = '/admin/events/'.$this->event->id.'/scheduler/api';
+    $input = ['event_category_id' => $this->category->id, 'name' => 'Grup', 'phase_type' => 'pool', 'generate' => true];
+    $this->postJson($base.'/phases', $input)->assertUnprocessable();
+    expect($this->event->tournamentPhases()->count())->toBe(0);
+    $teams = EventParticipant::factory()->count(4)->create(['event_id' => $this->event->id, 'event_category_id' => $this->category->id])->pluck('id')->all();
+    $phase = $this->postJson($base.'/phases', ['phase_type' => 'knockout', 'config' => ['bracket_size' => 4]] + $input)
+        ->assertSuccessful()->assertJsonCount(3, 'data.games')->json('data.id');
+    $this->postJson($base.'/assign-teams', ['phase_id' => $phase, 'teams' => array_slice($teams, 0, 3)])->assertOk();
+    $final = BracketNode::where('tournament_phase_id', $phase)->where('round', 2)->firstOrFail();
+    expect($final->game->team_a_id)->toBe($teams[0]);
+    $this->postJson($base.'/assign-teams', ['phase_id' => $phase, 'teams' => $teams])->assertOk();
+    expect($final->game->fresh()->team_a_id)->toBeNull();
+    $this->postJson($base.'/assign-teams', ['phase_id' => $phase, 'teams' => [$teams[0], $teams[0], $teams[1]]])->assertUnprocessable();
+});
+
+test('category scheduling reserves other matches with turnaround and preserves locked games', function (): void {
+    $this->actingAs($this->admin);
+    $base = '/admin/events/'.$this->event->id.'/scheduler/api';
+    $venue = DB::table('venues')->insertGetId(['name' => 'GOR Test', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+    $court = DB::table('venue_courts')->insertGetId(['venue_id' => $venue, 'name' => 'A', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+    app(EventVenueService::class)->sync($this->event, [$venue], []);
+    $settings = ['start_time' => '08:00', 'end_time_daily' => '17:00', 'break_between_games' => 15, 'durations' => ['default' => 45], 'venue_court_ids' => [$court]];
+    $this->postJson($base.'/schedule-settings', $settings)->assertSuccessful();
+    $this->postJson($base.'/schedule-settings', ['start_time' => '18:00'] + $settings)->assertUnprocessable();
+    $this->postJson($base.'/schedule-settings', ['start_time' => '10:00', 'venue_court_ids' => [999999999]] + $settings)->assertUnprocessable();
+    $this->postJson($base.'/schedule-breaks', ['date' => $this->event->starts_at->toDateString(), 'start_time' => '10:00', 'end_time' => '11:00'])->assertSuccessful();
+    $config = $this->getJson($base.'/config')->assertOk()->assertJsonCount(1, 'data.schedule_breaks')->json('data');
+    expect(substr($config['schedule_settings']['start_time'], 0, 5))->toBe('08:00');
+    $other = EventCategory::factory()->create(['event_id' => $this->event->id]);
+    $day = $this->event->starts_at->toDateString();
+    $data = ['event_id' => $this->event->id, 'event_category_id' => $this->category->id, 'venue_court_id' => $court, 'game_status' => 'scheduled'];
+    $sibling = Game::create(['event_category_id' => $other->id, 'game_time' => $day.' 08:00:00'] + $data);
+    $live = Game::create(['game_status' => 'live', 'game_time' => $day.' 09:00:00'] + $data);
+    $bye = Game::create(['is_bye' => true] + $data);
+    $cancelled = Game::create(['game_status' => 'cancelled'] + $data);
+    $target = Game::create($data);
+    $this->postJson($base.'/schedule/recalculate', ['category_id' => $this->category->id])->assertOk()->assertJsonCount(1, 'data');
+    expect($sibling->fresh()->game_time->format('H:i'))->toBe('08:00')
+        ->and($live->fresh()->game_time->format('H:i'))->toBe('09:00')
+        ->and($bye->fresh()->game_time)->toBeNull()->and($cancelled->fresh()->game_time)->toBeNull()
+        ->and($target->fresh()->game_time->format('H:i'))->toBe('11:00');
+
+    $bracket = $this->postJson($base.'/phases', ['event_category_id' => $this->category->id, 'phase_type' => 'knockout',
+        'name' => 'Gugur', 'config' => ['bracket_size' => 4], 'generate' => true])->assertSuccessful()->json('data.id');
+    $this->postJson($base.'/schedule/recalculate', ['category_id' => $this->category->id])->assertOk();
+    $rounds = BracketNode::with('game')->where('tournament_phase_id', $bracket)->get()->groupBy('round');
+    $lastSemi = $rounds[1]->max(fn ($node) => $node->game->game_time);
+    expect($rounds[2]->first()->game->game_time->gte($lastSemi->copy()->addMinutes(60)))->toBeTrue();
+});
+
 test('route GET admin/events/{event}/scheduler merender view scheduler dengan event dan apiBase', function (): void {
     $response = $this->actingAs($this->admin)
         ->get(route('admin.events.scheduler', $this->event));

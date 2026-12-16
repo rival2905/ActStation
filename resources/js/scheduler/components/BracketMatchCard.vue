@@ -21,7 +21,7 @@
         <span v-else class="badge bg-light text-secondary border py-0 px-1">Jadwal</span>
 
         <button
-          v-if="node.game && !isBye"
+          v-if="node.game?.team_a_id && node.game?.team_b_id && !isBye && node.game.game_status !== 'cancelled'"
           type="button"
           class="btn btn-falcon-default btn-sm py-0 px-1 fs--2 ms-1"
           title="Input atau edit skor"
@@ -141,11 +141,7 @@ const isTeamBWinner = computed(() => {
   return game.value.score_b > game.value.score_a;
 });
 
-const formatTime = (timeStr) => {
-  if (!timeStr) return '';
-  const d = new Date(timeStr);
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-};
+const formatTime = value => value.slice(11,16) + ' WIB';
 </script>
 
 <style scoped>

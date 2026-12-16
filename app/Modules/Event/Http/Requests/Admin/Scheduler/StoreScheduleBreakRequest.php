@@ -20,8 +20,8 @@ class StoreScheduleBreakRequest extends FormRequest
     {
         return [
             'date' => ['required', 'date'],
-            'start_time' => ['required', 'string'],
-            'end_time' => ['required', 'string'],
+            'start_time' => ['required', 'date_format:H:i,H:i:s'],
+            'end_time' => ['required', 'date_format:H:i,H:i:s', 'after:start_time'],
             'label' => ['nullable', 'string', 'max:100'],
         ];
     }
