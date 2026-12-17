@@ -248,7 +248,7 @@
         <div class="card-header bg-body-tertiary d-flex flex-between-center flex-wrap gap-2">
             <div>
                 <h6 class="mb-0">Daftar Anggota Panitia ({{ $members->total() }})</h6>
-                <span class="fs-10 text-muted">Data roster menampilkan nama dan status keanggotaan. Kontak pribadi tidak ditampilkan.</span>
+                <span class="fs-10 text-muted">Menampilkan nama, email akun, dan status keanggotaan agar Anda dapat membedakan akun dengan nama yang sama.</span>
             </div>
             <span class="badge badge-subtle-primary">{{ $members->total() }} Anggota Terdaftar</span>
         </div>
@@ -269,7 +269,12 @@
                         @forelse($members as $member)
                             <tr>
                                 <td>{{ $loop->iteration + ($members->currentPage() - 1) * $members->perPage() }}</td>
-                                <td class="fw-semi-bold text-1000">{{ $member->user?->name ?? 'Pengguna #' . $member->user_id }}</td>
+                                <td class="fw-semi-bold text-1000">
+                                    <div>{{ $member->user?->name ?? 'Pengguna #' . $member->user_id }}</div>
+                                    @if($member->user?->email)
+                                        <div class="fs-11 fw-normal text-muted">{{ $member->user->email }}</div>
+                                    @endif
+                                </td>
                                 <td>
                                     <span class="badge badge-subtle-secondary">{{ $member->role?->name ?? 'Tanpa Jabatan' }}</span>
                                 </td>

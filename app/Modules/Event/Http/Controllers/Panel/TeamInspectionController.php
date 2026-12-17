@@ -9,6 +9,7 @@ use App\Modules\Event\Http\Requests\Panel\ReviewTeamDocumentRequest;
 use App\Modules\Event\Models\Event;
 use App\Modules\Event\Services\EventCommitteeAccess;
 use App\Modules\Event\Services\TeamInspectionService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -23,8 +24,19 @@ class TeamInspectionController extends Controller
         $this->authorizeEvent($request, $event);
         $workspace = $request->routeIs('admin.*') ? 'admin' : 'organizer';
         $canReview = $workspace === 'organizer' ? app(EventCommitteeAccess::class)->allows($event, $request->user(), 'teams.review') : $request->user()->can('event-participant.confirm');
+        $data = $this->inspection->inspect($event, $kind, $id, $workspace, $canReview);
+        $isActiveParticipant = $kind === 'participant' && ($data['team']['status'] ?? '') !== 'cancelled';
+        $canRequestRevision = $isActiveParticipant && ($workspace === 'organizer'
+            ? app(EventCommitteeAccess::class)->allows($event, $request->user(), 'teams.review')
+            : $request->user()->can('event-participant.update'));
+        $canConfirmManualPayment = $isActiveParticipant && ($workspace === 'organizer'
+            ? app(EventCommitteeAccess::class)->allows($event, $request->user(), 'payments.confirm')
+            : $request->user()->can('event-participant.confirm'));
 
-        return view('events.teams.inspection', $this->inspection->inspect($event, $kind, $id, $workspace, $canReview));
+        return view('events.teams.inspection', array_merge($data, [
+            'canRequestRevision' => $canRequestRevision,
+            'canConfirmManualPayment' => $canConfirmManualPayment,
+        ]));
     }
 
     public function download(Request $request, Event $event, string $kind, string $id, string $owner, string $code): StreamedResponse
@@ -34,10 +46,17 @@ class TeamInspectionController extends Controller
         return $this->documentResponse($request, $this->inspection->download($event, $kind, $id, $owner, $code));
     }
 
-    public function review(ReviewTeamDocumentRequest $request, Event $event, string $kind, string $id, string $owner, string $code): RedirectResponse
+    public function review(ReviewTeamDocumentRequest $request, Event $event, string $kind, string $id, string $owner, string $code): RedirectResponse|JsonResponse
     {
         $this->authorizeEvent($request, $event);
-        $this->inspection->review($event, $kind, $id, $owner, $code, $request->validated(), (int) $request->user()->id);
+        $updated = $this->inspection->review($event, $kind, $id, $owner, $code, $request->validated(), (int) $request->user()->id);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Keputusan dokumen disimpan. Status pendaftaran tidak berubah.',
+                'document' => $updated,
+            ]);
+        }
 
         $prefix = $request->routeIs('admin.*') ? 'admin.events.workspace.' : 'panel.organizer.';
 

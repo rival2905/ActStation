@@ -259,3 +259,54 @@ test('admin detail uses same engine but read permission does not grant review', 
     $this->get($r->viewData('members')[0]['documents'][0]['download_url'].'?preview=1')->assertOk();
     $this->post($url.'/documents/'.$this->athlete->id.'/inspection_identity/review', ['status' => 'verified', 'version' => 'forged'])->assertForbidden();
 });
+
+test('json document review returns updated snapshot and enforces notes and version concurrency', function (): void {
+    $row = $this->actingAs($this->organizer)->get($this->url)->assertOk()->viewData('members')[0]['documents'][0];
+
+    $this->postJson($row['review_url'], ['status' => 'rejected', 'version' => $row['version']])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['notes']);
+
+    $verified = $this->postJson($row['review_url'], ['status' => 'verified', 'version' => $row['version']])
+        ->assertOk()
+        ->assertJsonPath('document.code', 'inspection_identity')
+        ->assertJsonPath('document.status', 'verified');
+
+    $newVersion = $verified->json('document.version');
+    expect($newVersion)->toBeString()->toHaveLength(64);
+    expect($newVersion)->not->toBe($row['version']);
+    expect($this->doc->fresh()->status)->toBe('verified');
+    expect($this->participant->fresh()->status)->toBe('registered');
+
+    // Old version is rejected with 409
+    $this->postJson($row['review_url'], ['status' => 'rejected', 'version' => $row['version'], 'notes' => 'Stale'])
+        ->assertStatus(409);
+
+    // Rejection with fresh version succeeds
+    $this->postJson($row['review_url'], ['status' => 'rejected', 'version' => $newVersion, 'notes' => 'Foto buram'])
+        ->assertOk()
+        ->assertJsonPath('document.status', 'rejected')
+        ->assertJsonPath('document.notes', 'Foto buram');
+
+    expect($this->doc->fresh()->status)->toBe('rejected');
+    expect($this->participant->fresh()->status)->toBe('registered');
+});
+
+test('inspection summary calculates document progress and suggested revision notes accurately', function (): void {
+    DocumentType::create(['code' => 'inspection_second', 'name' => 'Kartu Pelajar', 'scope' => 'athlete', 'is_active' => true]);
+    $this->category->update(['required_documents' => ['inspection_identity', 'inspection_second']]);
+
+    $this->doc->update(['status' => 'rejected', 'notes' => 'Foto terpotong']);
+
+    $response = $this->actingAs($this->organizer)->get($this->url)->assertOk();
+    $summary = $response->viewData('summary');
+
+    expect($summary['total_docs'])->toBe(2)
+        ->and($summary['verified_docs'])->toBe(0)
+        ->and($summary['rejected_docs'])->toBe(1)
+        ->and($summary['missing_docs'])->toBe(1)
+        ->and($summary['progress_percent'])->toBe(0)
+        ->and($summary['athletes']['issues'])->toBe(1)
+        ->and($summary['suggested_revision_notes'])->toContain('Atlet Inspeksi [Identitas Anggota]: Foto terpotong')
+        ->and($summary['suggested_revision_notes'])->toContain('Atlet Inspeksi [Kartu Pelajar]: Berkas belum tersedia');
+});

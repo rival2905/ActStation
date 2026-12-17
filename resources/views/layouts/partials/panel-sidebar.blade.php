@@ -180,7 +180,8 @@
                 @endif
                 @php($canUseShortLinks = auth()->user()?->is_active && auth()->user()->hasAnyRole(['community_manager', 'organizer', 'superadmin']) && Route::has('panel.short-links.index'))
                 @php($canUsePhotobooth = auth()->user()?->is_active && auth()->user()->hasAnyRole(['community_manager', 'organizer', 'superadmin']) && Route::has('panel.photobooth.index'))
-                @if(($canManageCommunityLinks && Route::has('panel.community-links.index')) || $canUseScoreboard || $canUseShortLinks || $canUsePhotobooth)
+                @php($canUseSoundboard = auth()->user()?->is_active && auth()->user()->hasAnyRole(['community_manager', 'organizer', 'superadmin']) && Route::has('panel.soundboard.index'))
+                @if(($canManageCommunityLinks && Route::has('panel.community-links.index')) || $canUseScoreboard || $canUseShortLinks || $canUsePhotobooth || $canUseSoundboard)
                 <li class="nav-item">
                     <div class="row navbar-vertical-label-wrapper mt-3 mb-2">
                         <div class="col-auto navbar-vertical-label">Alat</div>
@@ -198,6 +199,9 @@
                 @endif
                 @if($canUsePhotobooth)
                 <li class="nav-item"><a class="nav-link {{ request()->routeIs('panel.photobooth.*') ? 'active' : '' }}" href="{{ route('panel.photobooth.index') }}" @if(request()->routeIs('panel.photobooth.index')) aria-current="page" @endif><span class="nav-link-icon"><span class="fas fa-camera" aria-hidden="true"></span></span><span class="nav-link-text ps-1">Photobooth</span></a></li>
+                @endif
+                @if($canUseSoundboard)
+                <li class="nav-item"><a class="nav-link {{ request()->routeIs('panel.soundboard.*') ? 'active' : '' }}" href="{{ route('panel.soundboard.index') }}" @if(request()->routeIs('panel.soundboard.index')) aria-current="page" @endif><span class="nav-link-icon"><span class="fas fa-music" aria-hidden="true"></span></span><span class="nav-link-text ps-1">Soundboard</span></a></li>
                 @endif
                 @endif
                 <li class="nav-item">

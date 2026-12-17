@@ -43,30 +43,65 @@ class TeamInspectionService
         $community = $registration->community_id ? $this->communities->find((int) $registration->community_id) : null;
         $members = $this->members($registration);
         $users = User::query()->whereIn('id', array_column($members, 'user_id'))->get()->keyBy('id');
+        $ageReferenceDate = $event->starts_at ?? now();
         $result = [];
         foreach ($members as $member) {
             $user = $users->get($member['user_id']);
             if (! $user) {
                 continue;
             }
+            $memberDocs = $this->documents($event, $registration, $kind, (string) $user->id, $workspace);
             $result[] = [
-                'user_id' => $user->id, 'name' => $user->name, 'role' => $member['team_role'] ?? 'player',
-                'birth_date' => $user->birth_date?->format('d M Y'), 'gender' => $user->gender,
-                'email' => $user->email, 'phone' => $user->phone_number,
-                'jersey_number' => $member['jersey_number'] ?? null, 'position' => $member['position'] ?? null,
-                'documents' => $this->documents($event, $registration, $kind, (string) $user->id, $workspace),
+                'user_id' => $user->id,
+                'name' => $user->name,
+                'role' => $member['team_role'] ?? 'player',
+                'is_captain' => (bool) ($member['is_captain'] ?? false),
+                'birth_date' => $user->birth_date?->format('d M Y'),
+                'age' => $user->birth_date ? (int) $user->birth_date->diffInYears($ageReferenceDate) : null,
+                'gender' => $user->gender,
+                'email' => $user->email,
+                'phone' => $user->phone_number,
+                'jersey_number' => $member['jersey_number'] ?? null,
+                'position' => $member['position'] ?? null,
+                'documents' => $memberDocs,
+                'doc_summary' => $this->countDocumentStatuses($memberDocs),
             ];
         }
 
+        $teamDocs = $this->documents($event, $registration, $kind, 'team', $workspace);
+        $summary = $this->buildInspectionSummary($teamDocs, $result);
+
         return [
-            'event' => $event, 'workspace' => $workspace, 'kind' => $kind, 'registration' => $registration,
+            'event' => $event,
+            'workspace' => $workspace,
+            'kind' => $kind,
+            'registration' => $registration,
             'canReview' => $canReview && $registration instanceof EventParticipant && $registration->status !== 'cancelled',
-            'team' => ['name' => $payload['team_name'] ?? 'Tanpa Nama', 'status' => $kind === 'draft' ? 'draft' : $registration->status,
-                'category_name' => $registration->category?->name ?? 'Belum dipilih', 'community_name' => $community?->name,
-                'contact_person' => $payload['contact_person'] ?? null, 'contact_phone' => $payload['contact_phone'] ?? null],
+            'team' => [
+                'name' => $payload['team_name'] ?? 'Tanpa Nama',
+                'status' => $kind === 'draft' ? 'draft' : $registration->status,
+                'category_name' => $registration->category?->name ?? 'Belum dipilih',
+                'community_name' => $community?->name,
+                'contact_person' => $payload['contact_person'] ?? null,
+                'contact_phone' => $payload['contact_phone'] ?? null,
+                'revision_notes' => $registration instanceof EventParticipant ? $registration->revision_notes : null,
+                'registered_at' => $registration instanceof EventParticipant ? $registration->registered_at?->format('d M Y H:i') : $registration->created_at?->format('d M Y H:i'),
+                'payment_channel' => $registration instanceof EventParticipant ? $registration->payment_channel : null,
+                'payment_proof' => $registration instanceof EventParticipant ? $registration->payment_proof : null,
+                'payment_verified_at' => $registration instanceof EventParticipant ? $registration->payment_verified_at?->format('d M Y H:i') : null,
+                'waiting_list_order' => $registration instanceof EventParticipant ? $registration->waiting_list_order : null,
+                'category_fee' => (float) ($registration->category?->registration_fee ?? 0),
+                'registration_flow' => (string) ($registration->category?->registration_flow ?? 'screening_first'),
+                'min_roster' => $registration->category?->min_roster,
+                'max_roster' => $registration->category?->max_roster,
+                'min_age' => $registration->category?->min_age,
+                'max_age' => $registration->category?->max_age,
+                'category_gender' => $registration->category?->gender,
+            ],
             'members' => $result,
             'personnel' => $this->personnel($registration, $event, $kind, $workspace),
-            'documents' => $this->documents($event, $registration, $kind, 'team', $workspace),
+            'documents' => $teamDocs,
+            'summary' => $summary,
         ];
     }
 
@@ -145,14 +180,25 @@ class TeamInspectionService
         return $this->vault->download($owner === 'team' ? $registration->getMorphClass() : (new User)->getMorphClass(), $owner === 'team' ? (int) $registration->id : (int) $owner, $code);
     }
 
-    public function review(Event $event, string $kind, string $id, string $owner, string $code, array $decision, int $reviewer): void
+    public function review(Event $event, string $kind, string $id, string $owner, string $code, array $decision, int $reviewer): array
     {
         abort_unless($kind === 'participant', 403, 'Draft hanya dapat dilihat.');
-        DB::transaction(function () use ($event, $kind, $id, $owner, $code, $decision, $reviewer): void {
+
+        return DB::transaction(function () use ($event, $kind, $id, $owner, $code, $decision, $reviewer): array {
             $registration = $this->registration($event, $kind, $id, true);
             abort_if($registration->status === 'cancelled', 403);
             $this->documentType($registration, $owner, $code);
-            $this->vault->review($owner === 'team' ? $registration->getMorphClass() : (new User)->getMorphClass(), $owner === 'team' ? (int) $registration->id : (int) $owner, $code, $decision['version'], $decision['status'], $decision['notes'] ?? null, $reviewer);
+            $ownerType = $owner === 'team' ? $registration->getMorphClass() : (new User)->getMorphClass();
+            $ownerId = $owner === 'team' ? (int) $registration->id : (int) $owner;
+            $this->vault->review($ownerType, $ownerId, $code, $decision['version'], $decision['status'], $decision['notes'] ?? null, $reviewer);
+            $fresh = $this->vault->find($ownerType, $ownerId, $code) ?? [
+                'exists' => false,
+                'status' => $decision['status'],
+                'notes' => $decision['notes'] ?? null,
+                'version' => null,
+            ];
+
+            return array_merge($fresh, ['code' => $code]);
         });
     }
 
@@ -233,5 +279,107 @@ class TeamInspectionService
         abort_unless(is_string($path) && (str_starts_with($path, $prefix) || ($owner === 'team' && str_starts_with($path, $restoredPrefix))) && ! str_contains($path, '..') && ! str_contains($path, '\\'), 404);
 
         return $meta;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $docs
+     * @return array{total: int, verified: int, pending: int, rejected: int, missing: int}
+     */
+    private function countDocumentStatuses(array $docs): array
+    {
+        $counts = [
+            'total' => count($docs),
+            'verified' => 0,
+            'pending' => 0,
+            'rejected' => 0,
+            'missing' => 0,
+        ];
+
+        foreach ($docs as $doc) {
+            $status = (string) ($doc['status'] ?? 'pending');
+            if ($status === 'verified') {
+                $counts['verified']++;
+            } elseif ($status === 'rejected') {
+                $counts['rejected']++;
+            } elseif ($status === 'missing') {
+                $counts['missing']++;
+            } else {
+                $counts['pending']++;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $teamDocs
+     * @param  array<int, array<string, mixed>>  $members
+     * @return array<string, mixed>
+     */
+    private function buildInspectionSummary(array $teamDocs, array $members): array
+    {
+        $teamCounts = $this->countDocumentStatuses($teamDocs);
+        $totalDocs = $teamCounts['total'];
+        $verifiedDocs = $teamCounts['verified'];
+        $pendingDocs = $teamCounts['pending'];
+        $rejectedDocs = $teamCounts['rejected'];
+        $missingDocs = $teamCounts['missing'];
+
+        $athleteComplete = 0;
+        $athletePending = 0;
+        $athleteIssues = 0;
+        $revisionLines = [];
+
+        foreach ($teamDocs as $doc) {
+            if (($doc['status'] ?? '') === 'rejected') {
+                $note = trim((string) ($doc['notes'] ?? ''));
+                $revisionLines[] = "- Dokumen Tim [{$doc['name']}]: ".($note !== '' ? $note : 'Ditolak');
+            } elseif (($doc['status'] ?? '') === 'missing') {
+                $revisionLines[] = "- Dokumen Tim [{$doc['name']}]: Berkas belum tersedia";
+            }
+        }
+
+        foreach ($members as $member) {
+            $ds = $member['doc_summary'] ?? $this->countDocumentStatuses($member['documents'] ?? []);
+            $totalDocs += $ds['total'];
+            $verifiedDocs += $ds['verified'];
+            $pendingDocs += $ds['pending'];
+            $rejectedDocs += $ds['rejected'];
+            $missingDocs += $ds['missing'];
+
+            if ($ds['rejected'] > 0 || $ds['missing'] > 0) {
+                $athleteIssues++;
+            } elseif ($ds['pending'] > 0) {
+                $athletePending++;
+            } else {
+                $athleteComplete++;
+            }
+
+            foreach ($member['documents'] ?? [] as $doc) {
+                if (($doc['status'] ?? '') === 'rejected') {
+                    $note = trim((string) ($doc['notes'] ?? ''));
+                    $revisionLines[] = "- {$member['name']} [{$doc['name']}]: ".($note !== '' ? $note : 'Ditolak');
+                } elseif (($doc['status'] ?? '') === 'missing') {
+                    $revisionLines[] = "- {$member['name']} [{$doc['name']}]: Berkas belum tersedia";
+                }
+            }
+        }
+
+        return [
+            'total_docs' => $totalDocs,
+            'verified_docs' => $verifiedDocs,
+            'pending_docs' => $pendingDocs,
+            'rejected_docs' => $rejectedDocs,
+            'missing_docs' => $missingDocs,
+            'progress_percent' => $totalDocs > 0 ? (int) round(($verifiedDocs / $totalDocs) * 100) : 100,
+            'team_docs' => $teamCounts,
+            'athletes' => [
+                'total' => count($members),
+                'complete' => $athleteComplete,
+                'pending' => $athletePending,
+                'issues' => $athleteIssues,
+            ],
+            'suggested_revision_notes' => implode("\n", $revisionLines),
+        ];
     }
 }

@@ -48,7 +48,7 @@ class RosterProviderService implements RosterProvider
                 developmentLevelId: $athlete->development_level_id !== null ? (int) $athlete->development_level_id : null,
                 studentIdentifierType: $this->studentIdentityType($athlete->community->subtype),
                 studentIdentifierValue: match ($this->studentIdentityType($athlete->community->subtype)) {
-                    'nisn' => $athlete->nisn, 'nim' => $athlete->nim, default => null
+                    'nisn' => $athlete->safeNisn(), 'nim' => $athlete->safeNim(), default => null
                 },
             ))
             ->values();
@@ -99,7 +99,7 @@ class RosterProviderService implements RosterProvider
                     age: $age,
                     studentIdentifierType: $identityType,
                     studentIdentifierValue: match ($identityType) {
-                        'nisn' => $membership->nisn, 'nim' => $membership->nim, default => null
+                        'nisn' => $membership?->safeNisn(), 'nim' => $membership?->safeNim(), default => null
                     },
                     approvalUrl: $membership && $row->membership_status === 'pending'
                         && $membership->initiated_by === 'athlete'

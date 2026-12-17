@@ -137,8 +137,9 @@
                                         </a>
                                     </h6>
                                     <span class="fs-11 text-600 text-truncate d-block" style="max-width: 135px;">{{ $athlete->user?->email ?? '-' }}</span>
-                                    @if($athlete->nisn)
-                                        <span class="fs-11 text-500">NISN: {{ $athlete->nisn }}</span>
+                                    @php $safeNisn = $athlete->safeNisn(); @endphp
+                                    @if($safeNisn)
+                                        <span class="fs-11 text-500">NISN: {{ $safeNisn }}</span>
                                     @endif
                                 </div>
                             </div>

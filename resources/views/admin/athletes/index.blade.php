@@ -122,8 +122,9 @@
                                     <div class="fs-11 text-600">
                                         <span class="fas fa-envelope me-1 text-400"></span>{{ $athlete->user?->email ?? '-' }}
                                     </div>
-                                    @if($athlete->nisn)
-                                        <div class="fs-11 text-500">NISN: {{ $athlete->nisn }}</div>
+                                    @php $safeNisn = $athlete->safeNisn(); @endphp
+                                    @if($safeNisn)
+                                        <div class="fs-11 text-500">NISN: {{ $safeNisn }}</div>
                                     @endif
                                 </div>
                             </div>

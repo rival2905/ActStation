@@ -8,6 +8,7 @@ use App\Modules\Content\Http\Controllers\ArticleController;
 use App\Modules\Content\Http\Controllers\BannerController;
 use App\Modules\Content\Http\Controllers\FaqController;
 use App\Modules\Content\Http\Controllers\GalleryController;
+use App\Modules\Content\Http\Controllers\SoundboardController;
 use Illuminate\Support\Facades\Route;
 
 // Articles
@@ -136,3 +137,14 @@ Route::delete('galleries/{gallery}/media/{media}', [GalleryController::class, 'd
     ->middleware('permission:gallery.delete')
     ->scopeBindings()
     ->name('galleries.media.destroy');
+
+// Soundboard / DJ Arena
+Route::middleware('role:superadmin|admin')->prefix('soundboard')->name('soundboard.')->group(function (): void {
+    Route::get('/', [SoundboardController::class, 'index'])->name('index');
+    Route::post('categories', [SoundboardController::class, 'storeCategory'])->name('categories.store');
+    Route::put('categories/{category}', [SoundboardController::class, 'updateCategory'])->name('categories.update');
+    Route::delete('categories/{category}', [SoundboardController::class, 'destroyCategory'])->name('categories.destroy');
+    Route::post('tracks', [SoundboardController::class, 'storeTrack'])->name('tracks.store');
+    Route::put('tracks/{track}', [SoundboardController::class, 'updateTrack'])->name('tracks.update');
+    Route::delete('tracks/{track}', [SoundboardController::class, 'destroyTrack'])->name('tracks.destroy');
+});

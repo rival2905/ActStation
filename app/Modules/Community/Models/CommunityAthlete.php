@@ -8,6 +8,7 @@ use App\Models\Concerns\Auditable;
 use App\Models\User;
 use App\Modules\MasterData\Models\DevelopmentLevel;
 use Database\Factories\CommunityAthleteFactory;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -82,5 +83,27 @@ class CommunityAthlete extends Model
     public function developmentLevel(): BelongsTo
     {
         return $this->belongsTo(DevelopmentLevel::class);
+    }
+
+    public function safeNisn(): ?string
+    {
+        try {
+            $value = $this->nisn;
+
+            return $value !== null ? (string) $value : null;
+        } catch (DecryptException) {
+            return null;
+        }
+    }
+
+    public function safeNim(): ?string
+    {
+        try {
+            $value = $this->nim;
+
+            return $value !== null ? (string) $value : null;
+        } catch (DecryptException) {
+            return null;
+        }
     }
 }

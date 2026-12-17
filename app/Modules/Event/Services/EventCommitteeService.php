@@ -27,7 +27,8 @@ class EventCommitteeService
     {
         $access = app(EventCommitteeAccess::class);
         $canManage = $access->owner($event, $user);
-        $query = EventCommitteeMember::where('event_id', $event->id)->with(['user:id,name', 'role']);
+        $userColumns = $canManage ? 'user:id,name,email' : 'user:id,name';
+        $query = EventCommitteeMember::where('event_id', $event->id)->with([$userColumns, 'role']);
         if (! $canManage) {
             $query->where('user_id', $user->id);
         }

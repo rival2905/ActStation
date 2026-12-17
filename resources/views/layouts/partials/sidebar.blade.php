@@ -538,6 +538,17 @@
                 </li>
                 @endcan
 
+                @if(auth()->user()?->hasAnyRole(['superadmin', 'admin']) && \Illuminate\Support\Facades\Route::has('admin.soundboard.index'))
+                <li class="nav-item">
+                    <a class="nav-link {{ request()->routeIs('admin.soundboard.*') ? 'active' : '' }}" href="{{ route('admin.soundboard.index') }}" role="button">
+                        <div class="d-flex align-items-center">
+                            <span class="nav-link-icon"><span class="fas fa-music"></span></span>
+                            <span class="nav-link-text ps-1">Soundboard &amp; Musik</span>
+                        </div>
+                    </a>
+                </li>
+                @endif
+
                 @canany(['report.view', 'report.user', 'report.transaction', 'report.event', 'coverage.view', 'coverage.gap-analysis'])
                 <li class="nav-item">
                     <div class="row navbar-vertical-label-wrapper mt-3 mb-2">

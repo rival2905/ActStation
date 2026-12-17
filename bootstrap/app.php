@@ -73,6 +73,7 @@ return Application::configure(basePath: dirname(__DIR__))
                     require app_path('Modules/Community/Routes/panel.php');
                     require app_path('Modules/MasterData/Routes/panel.php');
                     require app_path('Modules/Scoreboard/Routes/panel.php');
+                    require app_path('Modules/Content/Routes/panel.php');
                     if (file_exists(app_path('Modules/Event/Routes/panel.php'))) {
                         require app_path('Modules/Event/Routes/panel.php');
                     }

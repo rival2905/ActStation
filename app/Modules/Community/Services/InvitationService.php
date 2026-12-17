@@ -13,6 +13,7 @@ use App\Modules\Community\Models\Community;
 use App\Modules\Community\Models\CommunityAthlete;
 use App\Modules\Community\Models\CommunityInvitation;
 use Carbon\Carbon;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -243,12 +244,23 @@ class InvitationService implements ContextualAthleteInvitation
                 'birth_date' => $user->birth_date?->format('Y-m-d'),
                 'gender' => $user->gender,
                 'identity_number' => match ($type) {
-                    'nisn' => $membership->nisn,
-                    'nim' => $membership->nim,
-                    default => $user->identity_number,
+                    'nisn' => $membership->safeNisn(),
+                    'nim' => $membership->safeNim(),
+                    default => $this->safeUserIdentityNumber($user),
                 },
             ], $user);
-        } catch (ValidationException) {
+        } catch (ValidationException|DecryptException) {
+            return null;
+        }
+    }
+
+    private function safeUserIdentityNumber(User $user): ?string
+    {
+        try {
+            $value = $user->identity_number;
+
+            return $value !== null ? (string) $value : null;
+        } catch (DecryptException) {
             return null;
         }
     }
@@ -266,9 +278,9 @@ class InvitationService implements ContextualAthleteInvitation
         $membership = CommunityAthlete::query()->where('community_id', $invitation->community_id)
             ->where('user_id', $actor->id)->whereIn('status', ['pending', 'active'])->whereNull('left_at')->first();
         $identity = match ($type) {
-            'nisn' => $membership?->nisn,
-            'nim' => $membership?->nim,
-            'nik' => $actor->identity_number,
+            'nisn' => $membership?->safeNisn(),
+            'nim' => $membership?->safeNim(),
+            'nik' => $this->safeUserIdentityNumber($actor),
             default => null,
         };
         $pattern = match ($type) {
