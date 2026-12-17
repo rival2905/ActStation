@@ -13,7 +13,7 @@ export function useScheduler(apiBase, eventId) {
     const poolPhase = computed(() => state.phases.find(p => p.phase_type === 'pool'));
     const knockoutPhase = computed(() => state.phases.find(p => p.phase_type === 'knockout'));
     const pools = computed(() => poolPhase.value?.pools || []);
-    const bracketNodes = computed(() => knockoutPhase.value?.bracket_nodes || []);
+    const bracketNodes = computed(() => knockoutPhase.value?.bracket_nodes || knockoutPhase.value?.nodes || []);
     const clearMessages = () => {
         state.error = null;
         state.validationErrors = {};
@@ -39,13 +39,24 @@ export function useScheduler(apiBase, eventId) {
             state.event = {id: data.id, title: data.title, starts_at: data.starts_at, ends_at: data.ends_at};
             state.categories = data.categories;
             state.selectedCategoryId = selected;
-            state.phases = (data.phases || []).filter(inCategory);
-            state.games = (data.games || []).filter(inCategory);
             state.courts = Array.isArray(data.courts) ? data.courts.map(court => ({ ...court, id: court.venue_court_id })) : [];
             state.allCourts = data.all_courts || [];
+            const courtById = new Map();
+            for (const c of state.allCourts) courtById.set(Number(c.id), { id: Number(c.id), name: c.name });
+            for (const c of state.courts) courtById.set(Number(c.id), { id: Number(c.id), name: c.name });
+            const attachCourt = g => (g && g.venue_court_id && !g.venue_court)
+                ? { ...g, venue_court: courtById.get(Number(g.venue_court_id)) || null }
+                : g;
             state.settings = data.schedule_settings || {start_time:'08:00',end_time_daily:'21:00',break_between_games:0};
             state.breaks = data.schedule_breaks || [];
             state.participants = (data.participants || []).filter(inCategory);
+            state.phases = (data.phases || []).filter(inCategory).map(phase => ({
+                ...phase,
+                games: (phase.games || []).map(attachCourt),
+                bracket_nodes: (phase.bracket_nodes || phase.nodes || []).map(n => n.game ? { ...n, game: attachCourt(n.game) } : n),
+                nodes: (phase.nodes || phase.bracket_nodes || []).map(n => n.game ? { ...n, game: attachCourt(n.game) } : n),
+            }));
+            state.games = (data.games || []).filter(inCategory).map(attachCourt);
             for (const pool of pools.value) {
                 pool.teams.sort((a,b) => (a.rank ?? a.seed) - (b.rank ?? b.seed));
             }

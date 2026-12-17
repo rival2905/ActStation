@@ -9,6 +9,7 @@ use App\Modules\Event\Models\Event;
 use App\Modules\Event\Models\EventCommitteeInvitation;
 use App\Modules\Event\Models\EventCommitteeMember;
 use App\Modules\Event\Models\EventCommitteeRole;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -35,7 +36,39 @@ class EventCommitteeService
         $members = $query->latest()->paginate(20);
         $own = EventCommitteeMember::where('event_id', $event->id)->where('user_id', $user->id)->exists();
         abort_unless($canManage || ($user->is_active && $own), 403);
-        $roles = $canManage ? EventCommitteeRole::where('event_id', $event->id)->orderBy('id')->get() : collect();
+        $roles = $canManage
+            ? EventCommitteeRole::where('event_id', $event->id)
+                ->withCount(['members as approved_members_count' => fn ($q) => $q->where('status', 'approved')])
+                ->withCount(['members as pending_members_count' => fn ($q) => $q->where('status', 'pending')])
+                ->orderBy('id')
+                ->get()
+            : collect();
+
+        $activeInvitations = [];
+        if ($canManage && $roles->isNotEmpty()) {
+            $invites = EventCommitteeInvitation::query()
+                ->whereIn('event_committee_role_id', $roles->pluck('id'))
+                ->whereNull('revoked_at')
+                ->where('expires_at', '>', now())
+                ->latest('id')
+                ->get()
+                ->unique('event_committee_role_id');
+
+            foreach ($invites as $invite) {
+                try {
+                    $token = (string) $invite->token;
+                    if ($token !== '') {
+                        $activeInvitations[(int) $invite->event_committee_role_id] = [
+                            'url' => route('committee-invitations.show', $token),
+                            'expires_at' => $invite->expires_at,
+                        ];
+                    }
+                } catch (DecryptException) {
+                    // Ignore invitations encrypted with a different APP_KEY
+                }
+            }
+        }
+
         $menuLinks = [];
         foreach (['teams.view' => 'teams.index', 'documents.manage' => 'documents.index', 'schedule.manage' => 'tournament.index', 'results.manage' => 'results.index'] as $cap => $route) {
             if ($access->allows($event, $user, $cap)) {
@@ -43,7 +76,7 @@ class EventCommitteeService
             }
         }
 
-        return compact('roles', 'members', 'canManage', 'menuLinks') + ['capabilities' => EventCommitteeAccess::CAPABILITIES, 'presets' => EventCommitteeAccess::PRESETS];
+        return compact('roles', 'members', 'canManage', 'menuLinks', 'activeInvitations') + ['capabilities' => EventCommitteeAccess::CAPABILITIES, 'presets' => EventCommitteeAccess::PRESETS];
     }
 
     public function saveRole(Event $event, array $data, ?EventCommitteeRole $role = null): EventCommitteeRole
@@ -78,12 +111,21 @@ class EventCommitteeService
             $role = $this->lockedRole($event, $role);
             abort_unless($role->is_active, 422, 'Aktifkan jabatan sebelum membuat undangan.');
             $invite = EventCommitteeInvitation::where('event_committee_role_id', $role->id)->whereNull('revoked_at')->where('expires_at', '>', now())->latest('id')->first();
-            if (! $invite) {
+            $token = null;
+            if ($invite) {
+                try {
+                    $token = (string) $invite->token;
+                } catch (DecryptException) {
+                    $invite->update(['revoked_at' => now()]);
+                    $invite = null;
+                }
+            }
+            if (! $invite || $token === null || $token === '') {
                 $token = Str::random(64);
                 $invite = EventCommitteeInvitation::create(['event_committee_role_id' => $role->id, 'token' => $token, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(14)]);
             }
 
-            return route('committee-invitations.show', $invite->token);
+            return route('committee-invitations.show', $token);
         });
     }
 

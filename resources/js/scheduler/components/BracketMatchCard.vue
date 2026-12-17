@@ -1,91 +1,92 @@
 <template>
   <div
     :id="'bracket-node-' + node.id"
-    class="bracket-match-card card border shadow-sm mb-3 position-relative"
+    class="bracket-match-card card border shadow-sm position-relative bg-body"
     :class="{
       'border-primary': isFinished,
       'border-warning': isLive,
       'opacity-75': isBye
     }"
-    style="width: 260px; min-height: 110px;"
+    style="width: 264px; min-height: 112px;"
   >
-    <!-- Card Header -->
-    <div class="card-header py-1 px-2 bg-light d-flex justify-content-between align-items-center fs--2 border-bottom">
+    <div class="card-header py-1 px-2 bg-body-tertiary d-flex justify-content-between align-items-center fs-11 border-bottom">
       <span class="fw-bold text-700 text-truncate me-1">
         {{ node.game?.match_label || `M#${node.match_order || node.id}` }}
       </span>
-      <div class="d-flex align-items-center gap-1">
-        <span v-if="isFinished" class="badge bg-success-subtle text-success py-0 px-1">Selesai</span>
-        <span v-else-if="isLive" class="badge bg-warning-subtle text-warning py-0 px-1">Live</span>
-        <span v-else-if="isBye" class="badge bg-secondary-subtle text-secondary py-0 px-1">BYE</span>
-        <span v-else class="badge bg-light text-secondary border py-0 px-1">Jadwal</span>
+      <div class="d-flex align-items-center gap-1 flex-shrink-0">
+        <span v-if="isFinished" class="badge rounded-pill badge-subtle-success py-0 px-2">Selesai</span>
+        <span v-else-if="isLive" class="badge rounded-pill badge-subtle-warning py-0 px-2">Live</span>
+        <span v-else-if="isBye" class="badge rounded-pill badge-subtle-secondary py-0 px-2">BYE</span>
+        <span v-else class="badge rounded-pill badge-subtle-primary py-0 px-2">Jadwal</span>
 
         <button
-          v-if="node.game?.team_a_id && node.game?.team_b_id && !isBye && node.game.game_status !== 'cancelled'"
+          v-if="canEditSchedule"
           type="button"
-          class="btn btn-falcon-default btn-sm py-0 px-1 fs--2 ms-1"
+          class="btn btn-falcon-default btn-xs py-0 px-1 fs-11 d-print-none"
+          title="Atur jadwal & lapangan"
+          aria-label="Atur jadwal & lapangan"
+          @click.stop="$emit('edit-game', node.game)"
+        >
+          <span class="fas fa-calendar-alt" aria-hidden="true"></span>
+        </button>
+
+        <button
+          v-if="canScore"
+          type="button"
+          class="btn btn-falcon-default btn-xs py-0 px-1 fs-11 d-print-none"
           title="Input atau edit skor"
+          aria-label="Input atau edit skor"
           @click.stop="$emit('open-score', node.game)"
         >
-          <span class="fas fa-edit"></span>
+          <span class="fas fa-edit" aria-hidden="true"></span>
         </button>
       </div>
     </div>
 
-    <!-- Card Body -->
-    <div class="card-body p-2 d-flex flex-column justify-content-center">
-      <!-- Team A Row -->
+    <div class="card-body p-2 d-flex flex-column justify-content-center gap-1">
       <div
-        class="d-flex justify-content-between align-items-center py-1 px-2 rounded mb-1"
-        :class="{
-          'bg-success-subtle fw-bold text-success': isTeamAWinner,
-          'bg-100': !isTeamAWinner
-        }"
+        class="d-flex justify-content-between align-items-center py-1 px-2 rounded"
+        :class="isTeamAWinner ? 'bg-success-subtle fw-bold text-success' : 'bg-body-tertiary text-900'"
       >
         <div class="d-flex align-items-center text-truncate me-2">
-          <span v-if="isTeamAWinner" class="fas fa-trophy text-warning fs--2 me-1"></span>
-          <span class="fs--1 text-truncate" :title="teamAName">
+          <span v-if="isTeamAWinner" class="fas fa-trophy text-warning fs-11 me-1" aria-hidden="true"></span>
+          <span class="fs-10 text-truncate" :title="teamAName">
             {{ teamAName }}
           </span>
         </div>
         <span
-          class="badge fs--1 px-2 py-1"
-          :class="isTeamAWinner ? 'bg-success text-white' : 'bg-200 text-dark'"
+          class="badge fs-10 px-2 py-1"
+          :class="isTeamAWinner ? 'bg-success text-white' : 'bg-200 text-900'"
         >
           {{ scoreADisplay }}
         </span>
       </div>
 
-      <!-- Team B Row -->
       <div
         class="d-flex justify-content-between align-items-center py-1 px-2 rounded"
-        :class="{
-          'bg-success-subtle fw-bold text-success': isTeamBWinner,
-          'bg-100': !isTeamBWinner
-        }"
+        :class="isTeamBWinner ? 'bg-success-subtle fw-bold text-success' : 'bg-body-tertiary text-900'"
       >
         <div class="d-flex align-items-center text-truncate me-2">
-          <span v-if="isTeamBWinner" class="fas fa-trophy text-warning fs--2 me-1"></span>
-          <span class="fs--1 text-truncate" :title="teamBName">
+          <span v-if="isTeamBWinner" class="fas fa-trophy text-warning fs-11 me-1" aria-hidden="true"></span>
+          <span class="fs-10 text-truncate" :title="teamBName">
             {{ teamBName }}
           </span>
         </div>
         <span
-          class="badge fs--1 px-2 py-1"
-          :class="isTeamBWinner ? 'bg-success text-white' : 'bg-200 text-dark'"
+          class="badge fs-10 px-2 py-1"
+          :class="isTeamBWinner ? 'bg-success text-white' : 'bg-200 text-900'"
         >
           {{ scoreBDisplay }}
         </span>
       </div>
     </div>
 
-    <!-- Card Footer (Venue / Time) -->
-    <div v-if="node.game?.game_time || node.game?.venue_court" class="card-footer py-1 px-2 bg-light border-top fs--2 text-muted d-flex justify-content-between">
-      <span v-if="node.game?.venue_court" class="text-truncate me-1">
-        <i class="fas fa-map-marker-alt me-1"></i>{{ node.game.venue_court.name }}
+    <div v-if="node.game?.game_time || node.game?.venue_court" class="card-footer py-1 px-2 bg-body-tertiary border-top fs-11 text-600 d-flex justify-content-between gap-2">
+      <span v-if="node.game?.venue_court" class="text-truncate">
+        <span class="fas fa-map-marker-alt me-1" aria-hidden="true"></span>{{ node.game.venue_court.name }}
       </span>
-      <span v-if="node.game?.game_time">
-        <i class="fas fa-clock me-1"></i>{{ formatTime(node.game.game_time) }}
+      <span v-if="node.game?.game_time" class="text-nowrap ms-auto">
+        <span class="fas fa-clock me-1" aria-hidden="true"></span>{{ formatDateTime(node.game.game_time) }}
       </span>
     </div>
   </div>
@@ -93,6 +94,7 @@
 
 <script setup>
 import { computed } from 'vue';
+import { movable } from '../schedule';
 
 const props = defineProps({
   node: {
@@ -101,13 +103,15 @@ const props = defineProps({
   },
 });
 
-defineEmits(['open-score']);
+defineEmits(['open-score', 'edit-game']);
 
 const game = computed(() => props.node.game || null);
 
 const isFinished = computed(() => game.value?.game_status === 'finished');
-const isLive = computed(() => game.value?.game_status === 'live');
-const isBye = computed(() => props.node.node_type === 'bye' || game.value?.is_bye);
+const isLive = computed(() => ['live', 'ongoing'].includes(game.value?.game_status));
+const isBye = computed(() => props.node.node_type === 'bye' || Boolean(game.value?.is_bye));
+const canEditSchedule = computed(() => Boolean(game.value) && movable(game.value));
+const canScore = computed(() => Boolean(game.value?.team_a_id && game.value?.team_b_id && !isBye.value && game.value?.game_status !== 'cancelled'));
 
 const teamAName = computed(() => {
   return game.value?.team_a?.team_name || game.value?.team_a_label || props.node.source_label || 'TBD (Slot A)';
@@ -118,17 +122,11 @@ const teamBName = computed(() => {
 });
 
 const scoreADisplay = computed(() => {
-  if (game.value?.score_a !== null && game.value?.score_a !== undefined) {
-    return game.value.score_a;
-  }
-  return '-';
+  return (game.value?.score_a !== null && game.value?.score_a !== undefined) ? game.value.score_a : '-';
 });
 
 const scoreBDisplay = computed(() => {
-  if (game.value?.score_b !== null && game.value?.score_b !== undefined) {
-    return game.value.score_b;
-  }
-  return '-';
+  return (game.value?.score_b !== null && game.value?.score_b !== undefined) ? game.value.score_b : '-';
 });
 
 const isTeamAWinner = computed(() => {
@@ -141,7 +139,19 @@ const isTeamBWinner = computed(() => {
   return game.value.score_b > game.value.score_a;
 });
 
-const formatTime = value => value.slice(11,16) + ' WIB';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const formatDateTime = (value) => {
+  if (!value || typeof value !== 'string') return '';
+  const datePart = value.slice(0, 10);
+  const timePart = value.length >= 16 ? value.slice(11, 16) : '';
+  const parts = datePart.split('-');
+  if (parts.length === 3) {
+    const monthLabel = MONTHS[Number(parts[1]) - 1] || parts[1];
+    const day = Number(parts[2]);
+    return timePart ? `${day} ${monthLabel} · ${timePart} WIB` : `${day} ${monthLabel}`;
+  }
+  return timePart ? `${timePart} WIB` : value;
+};
 </script>
 
 <style scoped>

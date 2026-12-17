@@ -1,0 +1,266 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\User;
+use App\Modules\Community\Models\Document;
+use App\Modules\Event\Models\Event;
+use App\Modules\Event\Models\EventCategory;
+use App\Modules\Event\Models\EventParticipant;
+use App\Modules\Event\Models\EventParticipantMember;
+use App\Modules\Event\Models\RegistrationDraft;
+use App\Modules\MasterData\Models\DocumentType;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Spatie\Permission\Models\Role;
+
+uses(DatabaseTransactions::class);
+
+test('organizer can export registered teams summary roster and print checklist plus drafts', function (): void {
+    $organizerRole = Role::firstOrCreate(['name' => 'organizer', 'guard_name' => 'web'], ['panel_access' => 'external']);
+    $memberRole = Role::firstOrCreate(['name' => 'member', 'guard_name' => 'web'], ['panel_access' => 'external']);
+
+    $owner = User::factory()->create(['is_active' => true]);
+    $owner->assignRole($organizerRole);
+
+    $stranger = User::factory()->create(['is_active' => true]);
+    $stranger->assignRole($organizerRole);
+
+    $athlete = User::factory()->create([
+        'name' => 'Raka Pratama Export',
+        'gender' => 'male',
+        'birth_date' => '2009-05-10',
+        'is_active' => true,
+    ]);
+    $athlete->assignRole($memberRole);
+
+    $event = Event::factory()->create([
+        'user_id' => $owner->id,
+        'title' => 'Kejuaraan Uji Export 2026',
+        'starts_at' => '2026-12-20 08:00:00',
+    ]);
+
+    $category = EventCategory::factory()->create([
+        'event_id' => $event->id,
+        'name' => 'SMA Putra',
+    ]);
+
+    $participant = EventParticipant::withoutEvents(function () use ($event, $category, $owner): EventParticipant {
+        return EventParticipant::create([
+            'event_id' => $event->id,
+            'event_category_id' => $category->id,
+            'registrant_type' => 'community',
+            'user_id' => $owner->id,
+            'team_name' => '=SMA Uji Export',
+            'contact_person' => 'Coach Uji',
+            'contact_phone' => '081234567890',
+            'status' => 'confirmed',
+            'registered_at' => now(),
+        ]);
+    });
+
+    EventParticipantMember::create([
+        'event_participant_id' => $participant->id,
+        'user_id' => $athlete->id,
+        'team_role' => 'player',
+        'jersey_number' => '11',
+        'is_captain' => true,
+        'position' => 'PG',
+    ]);
+
+    RegistrationDraft::create([
+        'id' => (string) Str::uuid(),
+        'event_id' => $event->id,
+        'event_category_id' => $category->id,
+        'community_id' => 999999,
+        'user_id' => $owner->id,
+        'payload' => [
+            'team_name' => 'Tim Draft Uji',
+            'contact_person' => 'PIC Draft',
+            'contact_phone' => '081299998888',
+            'members' => [
+                ['user_id' => $athlete->id],
+            ],
+        ],
+        'expires_at' => now()->addDays(2),
+    ]);
+
+    // Unauthorized organizer is blocked
+    $this->actingAs($stranger)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'registered']))
+        ->assertForbidden();
+
+    // Registered teams summary CSV
+    $summaryResponse = $this->actingAs($owner)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'registered', 'scope' => 'summary']));
+    $summaryResponse->assertOk();
+    $summaryCsv = $summaryResponse->streamedContent();
+    expect($summaryCsv)->toStartWith("\xEF\xBB\xBF")
+        ->and($summaryCsv)->toContain('Cek Hadir TM / Registrasi Ulang')
+        ->and($summaryCsv)->toContain("'=SMA Uji Export")
+        ->and($summaryCsv)->toContain('Coach Uji');
+
+    // Registered teams detail roster CSV
+    $rosterResponse = $this->actingAs($owner)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'registered', 'scope' => 'roster']));
+    $rosterResponse->assertOk();
+    $rosterCsv = $rosterResponse->streamedContent();
+    expect($rosterCsv)->toContain('Raka Pratama Export')
+        ->and($rosterCsv)->toContain('11')
+        ->and($rosterCsv)->toContain('PG');
+
+    // Print checklist view (registered)
+    $this->actingAs($owner)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'registered', 'scope' => 'print']))
+        ->assertOk()
+        ->assertSee('Daftar Hadir &amp; Checklist Registrasi Ulang Tim', false)
+        ->assertSee('=SMA Uji Export');
+
+    // Drafts CSV export
+    $draftResponse = $this->actingAs($owner)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'drafts', 'scope' => 'summary']));
+    $draftResponse->assertOk();
+    $draftCsv = $draftResponse->streamedContent();
+    expect($draftCsv)->toContain('Tim Draft Uji')
+        ->and($draftCsv)->toContain('PIC Draft')
+        ->and($draftCsv)->toContain('Catatan Follow-up Panitia');
+
+    // Print checklist view (drafts)
+    $this->actingAs($owner)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'drafts', 'scope' => 'print']))
+        ->assertOk()
+        ->assertSee('Daftar Follow-Up Draft Pendaftaran')
+        ->assertSee('Tim Draft Uji');
+});
+
+test('organizer complete ZIP export bundles teams rosters and only category-scoped documents', function (): void {
+    Storage::fake('local');
+
+    $organizerRole = Role::firstOrCreate(['name' => 'organizer', 'guard_name' => 'web'], ['panel_access' => 'external']);
+    $memberRole = Role::firstOrCreate(['name' => 'member', 'guard_name' => 'web'], ['panel_access' => 'external']);
+
+    $owner = User::factory()->create(['is_active' => true]);
+    $owner->assignRole($organizerRole);
+
+    $athlete = User::factory()->create([
+        'name' => 'Dimas Saputra ZIP',
+        'gender' => 'male',
+        'birth_date' => '2009-08-12',
+        'is_active' => true,
+    ]);
+    $athlete->assignRole($memberRole);
+
+    DocumentType::firstOrCreate(['code' => 'photo'], ['name' => 'Pasfoto', 'scope' => 'athlete']);
+    DocumentType::firstOrCreate(['code' => 'school_team_letter'], ['name' => 'Surat Tim', 'scope' => 'team']);
+    DocumentType::firstOrCreate(['code' => 'family_card'], ['name' => 'KK', 'scope' => 'athlete']);
+
+    $event = Event::factory()->create([
+        'user_id' => $owner->id,
+        'title' => 'Kejuaraan ZIP 2026',
+        'starts_at' => '2026-12-20 08:00:00',
+    ]);
+
+    $category = EventCategory::factory()->create([
+        'event_id' => $event->id,
+        'name' => 'SMA Putra',
+        'required_documents' => ['photo', 'school_team_letter'],
+    ]);
+
+    $participant = EventParticipant::withoutEvents(function () use ($event, $category, $owner): EventParticipant {
+        return EventParticipant::create([
+            'event_id' => $event->id,
+            'event_category_id' => $category->id,
+            'registrant_type' => 'community',
+            'user_id' => $owner->id,
+            'team_name' => 'SMAN 1 ZIP',
+            'contact_person' => 'Pembina ZIP',
+            'contact_phone' => '081200001111',
+            'status' => 'confirmed',
+            'registered_at' => now(),
+        ]);
+    });
+
+    EventParticipantMember::create([
+        'event_participant_id' => $participant->id,
+        'user_id' => $athlete->id,
+        'team_role' => 'player',
+        'jersey_number' => '7',
+        'is_captain' => true,
+        'position' => 'SG',
+    ]);
+
+    Storage::disk('local')->put('test_zip/surat.pdf', '%PDF-1.4 dummy');
+    Storage::disk('local')->put('test_zip/pasfoto.png', 'png-dummy');
+    Storage::disk('local')->put('test_zip/kk-private.pdf', 'secret-kk');
+
+    Document::create([
+        'documentable_type' => EventParticipant::class,
+        'documentable_id' => $participant->id,
+        'category' => 'school_team_letter',
+        'name' => 'Surat Tugas SMAN 1.pdf',
+        'file_path' => 'test_zip/surat.pdf',
+        'status' => 'verified',
+        'is_public' => false,
+    ]);
+
+    Document::create([
+        'documentable_type' => User::class,
+        'documentable_id' => $athlete->id,
+        'category' => 'photo',
+        'name' => 'Pasfoto Dimas.png',
+        'file_path' => 'test_zip/pasfoto.png',
+        'status' => 'verified',
+        'is_public' => false,
+    ]);
+
+    // Unrelated private vault document NOT in category required_documents
+    Document::create([
+        'documentable_type' => User::class,
+        'documentable_id' => $athlete->id,
+        'category' => 'family_card',
+        'name' => 'KK Rahasia.pdf',
+        'file_path' => 'test_zip/kk-private.pdf',
+        'status' => 'verified',
+        'is_public' => false,
+    ]);
+
+    $response = $this->actingAs($owner)
+        ->get(route('panel.organizer.teams.export', [
+            'event' => $event->id,
+            'tab' => 'registered',
+            'scope' => 'complete',
+        ]));
+
+    $response->assertOk();
+    $zipPath = $response->baseResponse->getFile()->getPathname();
+
+    $zip = new ZipArchive;
+    expect($zip->open($zipPath))->toBeTrue();
+
+    $entries = [];
+    for ($i = 0; $i < $zip->numFiles; $i++) {
+        $entries[] = $zip->getNameIndex($i);
+    }
+    $zip->close();
+
+    expect($entries)->toContain('01_Ringkasan_Tim.csv')
+        ->and($entries)->toContain('02_Detail_Roster_dan_Dokumen.csv')
+        ->and(collect($entries)->contains(fn ($e) => str_contains($e, 'school_team_letter_')))->toBeTrue()
+        ->and(collect($entries)->contains(fn ($e) => str_contains($e, 'photo_')))->toBeTrue()
+        ->and(collect($entries)->contains(fn ($e) => str_contains($e, 'family_card')))->toBeFalse();
+
+    // PDF Recapitulation table view (summary + per-team roster & document statuses)
+    $this->actingAs($owner)
+        ->get(route('panel.organizer.teams.export', [
+            'event' => $event->id,
+            'tab' => 'registered',
+            'scope' => 'recap',
+        ]))
+        ->assertOk()
+        ->assertSee('Rekapitulasi Peserta &amp; Registrasi Ulang Tim', false)
+        ->assertSee('SMAN 1 ZIP')
+        ->assertSee('Dimas Saputra ZIP')
+        ->assertSee('Pasfoto')
+        ->assertDontSee('KK Rahasia');
+});

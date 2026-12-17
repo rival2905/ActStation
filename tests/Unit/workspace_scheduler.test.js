@@ -2,7 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {filterGames, movable, gameTime} from '../../resources/js/scheduler/schedule.js';
+import {
+    buildDailySlots,
+    detectScheduleConflicts,
+    eventDays,
+    filterGames,
+    formatDayLabel,
+    formatTimeRange,
+    gameTime,
+    movable,
+    suggestNextSlot,
+} from '../../resources/js/scheduler/schedule.js';
 import {useScheduler} from '../../resources/js/scheduler/composables/useScheduler.js';
 
 test('search and schedule filters preserve locked games and event wall time', () => {
@@ -59,4 +69,45 @@ test('schedule recalculation requires explicit confirmation before mutation', as
         assert.equal(calls, accepted ? 1 : 0);
     }
     assert.match(source, /@click="confirmRecalculateSchedule"/);
+});
+
+test('eventDays and buildDailySlots generate chronological wall-clock slots skipping breaks', () => {
+    const days = eventDays({ starts_at: '2026-12-20T00:00:00+00:00', ends_at: '2026-12-22T00:00:00+00:00' });
+    assert.deepEqual(days, ['2026-12-20', '2026-12-21', '2026-12-22']);
+    assert.equal(formatDayLabel('2026-12-20'), 'Min, 20 Des');
+    assert.equal(formatTimeRange('2026-12-20T09:00:00+00:00', 60), '09:00–10:00 WIB');
+
+    const slots = buildDailySlots(
+        '2026-12-20',
+        { start_time: '08:00:00', end_time_daily: '13:00:00', break_between_games: 10 },
+        [{ id: 1, date: '2026-12-20', start_time: '10:15:00', end_time: '11:00:00', label: 'Istirahat' }],
+        60
+    );
+
+    assert.deepEqual(
+        slots.map(s => `${s.type}:${s.start}-${s.end}`),
+        ['slot:08:00-09:00', 'slot:09:10-10:10', 'break:10:15-11:00', 'slot:11:00-12:00']
+    );
+});
+
+test('detectScheduleConflicts flags court, team, and break overlaps and suggestNextSlot avoids occupied slots', () => {
+    const settings = { start_time: '08:00', end_time_daily: '12:00', break_between_games: 15, durations: { knockout: 60 } };
+    const phases = [{ id: 1, phase_type: 'knockout' }];
+    const breaks = [{ id: 1, date: '2026-12-20', start_time: '10:00', end_time: '10:30', label: 'Ishoma' }];
+    const games = [
+        { id: 1, tournament_phase_id: 1, venue_court_id: 1, game_status: 'scheduled', team_a_id: 10, team_b_id: 11, game_time: '2026-12-20T08:00:00+00:00' },
+        { id: 2, tournament_phase_id: 1, venue_court_id: 1, game_status: 'scheduled', team_a_id: 12, team_b_id: 13, game_time: '2026-12-20T09:05:00+00:00' },
+        { id: 3, tournament_phase_id: 1, venue_court_id: 2, game_status: 'scheduled', team_a_id: 10, team_b_id: 14, game_time: '2026-12-20T08:30:00+00:00' },
+        { id: 4, tournament_phase_id: 1, venue_court_id: 2, game_status: 'scheduled', team_a_id: 15, team_b_id: 16, game_time: '2026-12-20T09:50:00+00:00' },
+    ];
+
+    const conflicts = detectScheduleConflicts(games, phases, settings, breaks);
+    assert.ok(conflicts[1].some(c => c.code === 'court_overlap'));
+    assert.ok(conflicts[1].some(c => c.code === 'team_overlap'));
+    assert.ok(conflicts[2].some(c => c.code === 'court_overlap'));
+    assert.ok(conflicts[3].some(c => c.code === 'team_overlap'));
+    assert.ok(conflicts[4].some(c => c.code === 'break_overlap'));
+
+    const next = suggestNextSlot(1, games, phases, settings, breaks, { starts_at: '2026-12-20', ends_at: '2026-12-20' }, '2026-12-20', 60);
+    assert.deepEqual(next, { date: '2026-12-20', time: '10:30', datetime: '2026-12-20T10:30' });
 });

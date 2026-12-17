@@ -43,6 +43,73 @@
                     <p class="text-muted fs-10 mb-0">Verifikasi berkas &amp; kelayakan tim, minta revisi, konfirmasi pembayaran, dan kunci susunan pemain.</p>
                 </div>
             </div>
+            @php
+                $exportBaseQuery = array_filter([
+                    'event' => $event->id,
+                    'tab' => $activeTab,
+                    'category_id' => request('category_id'),
+                    'status' => request('status'),
+                    'search' => request('search'),
+                ], fn ($v) => $v !== null && $v !== '');
+            @endphp
+            <div class="dropdown flex-shrink-0">
+                <button
+                    class="btn btn-falcon-primary btn-sm dropdown-toggle"
+                    type="button"
+                    id="btnExportTeamsDropdown"
+                    data-bs-toggle="dropdown"
+                    aria-expanded="false"
+                >
+                    <span class="fas fa-file-export me-1"></span>Export Registrasi Ulang
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end fs-10" aria-labelledby="btnExportTeamsDropdown">
+                    @if($activeTab === 'drafts')
+                        <li>
+                            <a class="dropdown-item" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'summary']) }}">
+                                <span class="fas fa-file-excel text-success me-2"></span>Export Excel / CSV (Daftar Draft)
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item fw-semi-bold" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'complete']) }}">
+                                <span class="fas fa-file-archive text-warning me-2"></span>Paket Lengkap Draft + Dokumen Atlet (ZIP)
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <a class="dropdown-item" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'print']) }}">
+                                <span class="fas fa-print text-primary me-2"></span>Cetak Daftar Follow-Up Draft (PDF)
+                            </a>
+                        </li>
+                    @else
+                        <li>
+                            <a class="dropdown-item" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'summary']) }}">
+                                <span class="fas fa-file-excel text-success me-2"></span>Export Excel / CSV (Ringkasan Tim)
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'roster']) }}">
+                                <span class="fas fa-users text-info me-2"></span>Export Excel / CSV (Detail Roster Pemain)
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item fw-semi-bold" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'complete']) }}">
+                                <span class="fas fa-file-archive text-warning me-2"></span>Paket Lengkap Tim + Atlet + Dokumen (ZIP)
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <a class="dropdown-item fw-semi-bold" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'recap']) }}">
+                                <span class="fas fa-file-pdf text-danger me-2"></span>Rekapitulasi Lengkap Tim &amp; Atlet (PDF / Cetak)
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'print']) }}">
+                                <span class="fas fa-print text-primary me-2"></span>Cetak Daftar Hadir Ringkas TM (PDF)
+                            </a>
+                        </li>
+                    @endif
+                </ul>
+            </div>
         </div>
     </div>
 </div>

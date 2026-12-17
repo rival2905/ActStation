@@ -2,164 +2,126 @@
   <div
     id="bracket-canvas-container"
     ref="containerRef"
-    class="bracket-canvas-container card shadow-sm border mb-3 overflow-hidden position-relative bg-light"
+    class="bracket-canvas-container card shadow-sm border mb-3 overflow-hidden"
     :class="{ 'is-fullscreen': isFullscreen }"
-    style="min-height: 580px; height: 680px;"
   >
-    <!-- Canvas Floating Toolbar (Hidden on print) -->
-    <div class="canvas-toolbar d-print-none position-absolute top-0 end-0 m-3 d-flex align-items-center gap-2 p-1 bg-white rounded shadow-sm border" style="z-index: 20;">
-      <!-- Zoom Out -->
-      <button
-        type="button"
-        class="btn btn-falcon-default btn-sm px-2 py-1"
-        title="Perkecil (Zoom Out)"
-        @click="zoomOut"
-      >
-        <span class="fas fa-search-minus"></span>
-      </button>
+    <div class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none">
+      <div class="min-w-0">
+        <h6 class="mb-0 fw-bold text-900 d-flex align-items-center gap-2">
+          <span class="fas fa-sitemap text-primary" aria-hidden="true"></span>
+          <span>Bagan Pertandingan (Knockout Bracket)</span>
+        </h6>
+        <div class="text-600 fs-11">Seret area untuk menggeser · Ctrl + scroll atau tombol untuk zoom</div>
+      </div>
 
-      <!-- Zoom Level indicator -->
-      <span class="badge bg-light text-dark border fs--2 px-2 py-1" style="min-width: 48px; text-align: center;">
-        {{ Math.round(scale * 100) }}%
-      </span>
+      <div class="d-flex flex-wrap align-items-center gap-1">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Kontrol zoom bagan">
+          <button type="button" class="btn btn-falcon-default px-2" title="Perkecil (Zoom Out)" aria-label="Perkecil bagan" @click="zoomOut">
+            <span class="fas fa-search-minus" aria-hidden="true"></span>
+          </button>
+          <span class="btn btn-falcon-default disabled fw-semi-bold fs-11 px-2" style="min-width: 50px;">
+            {{ Math.round(scale * 100) }}%
+          </span>
+          <button type="button" class="btn btn-falcon-default px-2" title="Perbesar (Zoom In)" aria-label="Perbesar bagan" @click="zoomIn">
+            <span class="fas fa-search-plus" aria-hidden="true"></span>
+          </button>
+        </div>
 
-      <!-- Zoom In -->
-      <button
-        type="button"
-        class="btn btn-falcon-default btn-sm px-2 py-1"
-        title="Perbesar (Zoom In)"
-        @click="zoomIn"
-      >
-        <span class="fas fa-search-plus"></span>
-      </button>
+        <button type="button" class="btn btn-falcon-default btn-sm px-2" title="Sesuaikan ke layar" @click="fitToView">
+          <span class="fas fa-expand-arrows-alt me-1" aria-hidden="true"></span>
+          <span class="d-none d-md-inline fs-11">Sesuaikan</span>
+        </button>
 
-      <!-- Reset Zoom / Pan -->
-      <button
-        type="button"
-        class="btn btn-falcon-default btn-sm px-2 py-1"
-        title="Reset Posisi (100%)"
-        @click="resetTransform"
-      >
-        <span class="fas fa-compress-arrows-alt"></span>
-      </button>
+        <button type="button" class="btn btn-falcon-default btn-sm px-2" :title="isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh'" aria-label="Layar penuh" @click="toggleFullscreen">
+          <span :class="isFullscreen ? 'fas fa-compress' : 'fas fa-expand'" aria-hidden="true"></span>
+        </button>
 
-      <div class="vr my-1"></div>
-
-      <!-- Fullscreen Toggle -->
-      <button
-        type="button"
-        class="btn btn-falcon-default btn-sm px-2 py-1"
-        :title="isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh (Maximize)'"
-        @click="toggleFullscreen"
-      >
-        <span :class="isFullscreen ? 'fas fa-compress' : 'fas fa-expand'"></span>
-      </button>
-
-      <!-- Cetak Bracket Button -->
-      <button
-        type="button"
-        class="btn btn-sm btn-primary px-3 py-1 d-flex align-items-center gap-1"
-        title="Cetak Bracket (A4 Landscape)"
-        @click="printBracket"
-      >
-        <span class="fas fa-print"></span>
-        <span class="d-none d-sm-inline">Cetak Bracket</span>
-      </button>
+        <button type="button" class="btn btn-sm btn-primary px-2 px-sm-3 d-flex align-items-center gap-1" title="Cetak Bracket (A4 Landscape)" @click="printBracket">
+          <span class="fas fa-print" aria-hidden="true"></span>
+          <span class="d-none d-sm-inline">Cetak Bracket</span>
+        </button>
+      </div>
     </div>
 
-    <!-- Canvas Info Header -->
-    <div class="position-absolute top-0 start-0 m-3 d-print-none" style="z-index: 10;">
-      <h6 class="mb-0 fw-bold text-900 d-flex align-items-center gap-2">
-        <span class="fas fa-sitemap text-primary"></span>
-        <span>Bagan Pertandingan (Knockout Bracket)</span>
-      </h6>
-      <div class="text-muted fs--2">Gunakan mouse drag untuk menggeser & roda mouse / tombol untuk zoom</div>
-    </div>
-
-    <!-- Draggable & Zoomable Viewport -->
     <div
-      class="canvas-viewport w-100 h-100 position-relative"
-      :style="{ cursor: isPanning ? 'grabbing' : 'grab' }"
+      ref="viewportRef"
+      class="canvas-viewport w-100 position-relative bg-body-tertiary overflow-hidden"
+      :style="{ cursor: isPanning ? 'grabbing' : 'grab', height: isFullscreen ? 'calc(100vh - 58px)' : '640px' }"
       @mousedown="startPan"
       @mousemove="onPan"
       @mouseup="endPan"
       @mouseleave="endPan"
-      @wheel.prevent="onWheel"
+      @wheel="onWheel"
     >
-      <!-- Scaled / Translated Board Content -->
       <div
         ref="boardRef"
-        class="canvas-board position-absolute p-5 d-flex align-items-center gap-5"
+        class="canvas-board position-absolute p-4 d-flex align-items-stretch gap-5"
         :style="{
           transform: `translate(${panX}px, ${panY}px) scale(${scale})`,
           transformOrigin: '0 0',
         }"
       >
-        <!-- Dynamic SVG Connector Overlay -->
         <svg
-          class="connector-svg position-absolute top-0 start-0 w-100 h-100 pointer-events-none"
+          class="connector-svg position-absolute top-0 start-0 w-100 h-100"
           style="z-index: 1; pointer-events: none; overflow: visible;"
         >
           <path
             v-for="(path, idx) in connectorPaths"
             :key="idx"
             :d="path.d"
-            :stroke="path.highlight ? '#2c7be5' : '#cbd5e1'"
+            :stroke="path.highlight ? '#2c7be5' : '#94a3b8'"
             :stroke-width="path.highlight ? 2.5 : 2"
             fill="none"
             stroke-linecap="round"
           />
         </svg>
 
-        <!-- Round Columns -->
         <div
           v-for="round in roundColumns"
           :key="round.round"
-          class="round-column d-flex flex-column align-items-center justify-content-around h-100 position-relative"
-          style="z-index: 2; min-width: 280px;"
+          class="round-column d-flex flex-column align-items-center position-relative"
+          style="z-index: 2; min-width: 268px;"
         >
-          <!-- Round Header -->
-          <div class="round-header mb-4 text-center">
-            <span class="badge bg-200 text-800 fw-bold px-3 py-2 fs--1 rounded-pill shadow-sm border">
+          <div class="round-header mb-3 text-center">
+            <span class="badge bg-body text-800 fw-bold px-3 py-2 fs-10 rounded-pill shadow-sm border">
               {{ getRoundTitle(round.round, roundColumns.length) }}
             </span>
           </div>
 
-          <!-- Match Nodes in this Round -->
-          <div class="d-flex flex-column justify-content-around flex-grow-1 w-100 gap-4">
+          <div class="d-flex flex-column justify-content-around flex-grow-1 w-100 gap-3">
             <BracketMatchCard
               v-for="node in round.nodes"
               :key="node.id"
               :node="node"
               @open-score="$emit('open-score', $event)"
+              @edit-game="$emit('edit-game', $event)"
             />
           </div>
         </div>
 
-        <!-- Third Place Match Column (if exists) -->
         <div
           v-if="thirdPlaceNodes.length > 0"
-          class="round-column d-flex flex-column align-items-center justify-content-around h-100 position-relative ms-4"
-          style="z-index: 2; min-width: 280px;"
+          class="round-column d-flex flex-column align-items-center position-relative ms-4"
+          style="z-index: 2; min-width: 268px;"
         >
-          <div class="round-header mb-4 text-center">
-            <span class="badge bg-warning-subtle text-warning-emphasis fw-bold px-3 py-2 fs--1 rounded-pill shadow-sm border border-warning-subtle">
+          <div class="round-header mb-3 text-center">
+            <span class="badge badge-subtle-warning fw-bold px-3 py-2 fs-10 rounded-pill shadow-sm border border-warning-subtle">
               Perebutan Juara 3
             </span>
           </div>
-          <div class="d-flex flex-column justify-content-center flex-grow-1 w-100 gap-4">
+          <div class="d-flex flex-column justify-content-center flex-grow-1 w-100 gap-3">
             <BracketMatchCard
               v-for="node in thirdPlaceNodes"
               :key="node.id"
               :node="node"
               @open-score="$emit('open-score', $event)"
+              @edit-game="$emit('edit-game', $event)"
             />
           </div>
         </div>
 
-        <!-- Empty State -->
-        <div v-if="roundColumns.length === 0" class="text-center py-5 w-100 text-muted">
-          <span class="fas fa-sitemap fs-4 mb-2 d-block"></span>
+        <div v-if="roundColumns.length === 0" class="text-center py-5 w-100 text-600">
+          <span class="fas fa-sitemap fs-4 mb-2 d-block" aria-hidden="true"></span>
           Belum ada bagan pertandingan knockout yang digenerate.
         </div>
       </div>
@@ -178,15 +140,15 @@ const props = defineProps({
   },
 });
 
-defineEmits(['open-score']);
+defineEmits(['open-score', 'edit-game']);
 
 const containerRef = ref(null);
+const viewportRef = ref(null);
 const boardRef = ref(null);
 
-// Transform / Zoom / Pan state
-const scale = ref(0.95);
-const panX = ref(40);
-const panY = ref(60);
+const scale = ref(0.85);
+const panX = ref(24);
+const panY = ref(20);
 const isPanning = ref(false);
 const startMouseX = ref(0);
 const startMouseY = ref(0);
@@ -195,8 +157,8 @@ const startPanY = ref(0);
 
 const isFullscreen = ref(false);
 const connectorPaths = ref([]);
+let resizeObserver = null;
 
-// Organize nodes by round
 const roundColumns = computed(() => {
   const knockoutNodes = props.nodes.filter(n => n.phase === 'knockout' || !n.phase);
   if (knockoutNodes.length === 0) return [];
@@ -208,7 +170,6 @@ const roundColumns = computed(() => {
     grouped[r].push(node);
   });
 
-  // Sort rounds ascending
   return Object.keys(grouped)
     .sort((a, b) => Number(a) - Number(b))
     .map((r) => ({
@@ -217,9 +178,7 @@ const roundColumns = computed(() => {
     }));
 });
 
-const thirdPlaceNodes = computed(() => {
-  return props.nodes.filter(n => n.phase === 'third_place');
-});
+const thirdPlaceNodes = computed(() => props.nodes.filter(n => n.phase === 'third_place'));
 
 const getRoundTitle = (round, totalRounds) => {
   const diff = totalRounds - round;
@@ -230,33 +189,52 @@ const getRoundTitle = (round, totalRounds) => {
   return `Babak ${round}`;
 };
 
-// Pan & Zoom controls
 const zoomIn = () => {
-  scale.value = Math.min(2.0, Number((scale.value + 0.15).toFixed(2)));
+  scale.value = Math.min(2.0, Number((scale.value + 0.12).toFixed(2)));
 };
 
 const zoomOut = () => {
-  scale.value = Math.max(0.4, Number((scale.value - 0.15).toFixed(2)));
+  scale.value = Math.max(0.35, Number((scale.value - 0.12).toFixed(2)));
 };
 
-const resetTransform = () => {
-  scale.value = 0.95;
-  panX.value = 40;
-  panY.value = 60;
+const fitToView = () => {
+  if (!viewportRef.value || !boardRef.value || roundColumns.value.length === 0) {
+    scale.value = 0.9;
+    panX.value = 24;
+    panY.value = 20;
+    nextTick(calculateConnectors);
+    return;
+  }
+
+  const vw = viewportRef.value.clientWidth || 800;
+  const vh = viewportRef.value.clientHeight || 600;
+  const bw = boardRef.value.scrollWidth || 800;
+  const bh = boardRef.value.scrollHeight || 600;
+
+  const padding = 24;
+  const fitX = (vw - padding * 2) / bw;
+  const fitY = (vh - padding * 2) / bh;
+  const nextScale = Math.max(0.35, Math.min(1.0, Number(Math.min(fitX, fitY).toFixed(2))));
+
+  scale.value = nextScale;
+  panX.value = Math.max(16, Math.round((vw - bw * nextScale) / 2));
+  panY.value = Math.max(16, Math.round((vh - bh * nextScale) / 2));
+
   nextTick(calculateConnectors);
 };
 
 const onWheel = (e) => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
   const zoomFactor = 0.08;
   if (e.deltaY < 0) {
     scale.value = Math.min(2.0, Number((scale.value + zoomFactor).toFixed(2)));
   } else {
-    scale.value = Math.max(0.4, Number((scale.value - zoomFactor).toFixed(2)));
+    scale.value = Math.max(0.35, Number((scale.value - zoomFactor).toFixed(2)));
   }
 };
 
 const startPan = (e) => {
-  // Only start pan if clicking background / not on a button/input
   if (e.target.closest('button, input, select, a')) return;
   isPanning.value = true;
   startMouseX.value = e.clientX;
@@ -267,17 +245,14 @@ const startPan = (e) => {
 
 const onPan = (e) => {
   if (!isPanning.value) return;
-  const dx = e.clientX - startMouseX.value;
-  const dy = e.clientY - startMouseY.value;
-  panX.value = startPanX.value + dx;
-  panY.value = startPanY.value + dy;
+  panX.value = startPanX.value + (e.clientX - startMouseX.value);
+  panY.value = startPanY.value + (e.clientY - startMouseY.value);
 };
 
 const endPan = () => {
   isPanning.value = false;
 };
 
-// Native Fullscreen API
 const toggleFullscreen = async () => {
   if (!containerRef.value) return;
   try {
@@ -289,22 +264,26 @@ const toggleFullscreen = async () => {
       isFullscreen.value = false;
     }
   } catch {
-    // fallback or ignore permission error
+    // ignore permission denial
   }
 };
 
 const onFullscreenChange = () => {
   isFullscreen.value = !!document.fullscreenElement;
-  nextTick(calculateConnectors);
+  nextTick(() => fitToView());
 };
 
-// Cetak Bracket action
-// ponytail: window.print() + CSS @media print A4 landscape. Upgrade path: barryvdh/laravel-dompdf or headless Chromium server-side export for automated batch printing.
 const printBracket = () => {
+  document.body.classList.add('printing-bracket');
+  const cleanup = () => {
+    document.body.classList.remove('printing-bracket');
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
   window.print();
+  setTimeout(cleanup, 1000);
 };
 
-// Compute dynamic SVG bezier connectors between node cards
 const calculateConnectors = () => {
   if (!boardRef.value || props.nodes.length === 0) {
     connectorPaths.value = [];
@@ -312,7 +291,7 @@ const calculateConnectors = () => {
   }
 
   const boardRect = boardRef.value.getBoundingClientRect();
-  const currentScale = scale.value;
+  const currentScale = scale.value || 1;
   const paths = [];
 
   props.nodes.forEach((node) => {
@@ -325,16 +304,13 @@ const calculateConnectors = () => {
       const fromRect = fromEl.getBoundingClientRect();
       const toRect = toEl.getBoundingClientRect();
 
-      // Coordinates relative to unscaled board origin
       const x1 = (fromRect.right - boardRect.left) / currentScale;
       const y1 = (fromRect.top + fromRect.height / 2 - boardRect.top) / currentScale;
-
       const x2 = (toRect.left - boardRect.left) / currentScale;
       const y2 = (toRect.top + toRect.height / 2 - boardRect.top) / currentScale;
 
       const cx1 = x1 + (x2 - x1) * 0.55;
       const cx2 = x2 - (x2 - x1) * 0.45;
-
       const isCompleted = node.game?.game_status === 'finished';
 
       paths.push({
@@ -348,6 +324,13 @@ const calculateConnectors = () => {
 };
 
 watch(
+  () => props.nodes.length,
+  () => {
+    nextTick(() => fitToView());
+  }
+);
+
+watch(
   () => [props.nodes, scale.value],
   () => {
     nextTick(calculateConnectors);
@@ -358,14 +341,18 @@ watch(
 onMounted(() => {
   document.addEventListener('fullscreenchange', onFullscreenChange);
   window.addEventListener('resize', calculateConnectors);
-  nextTick(() => {
-    calculateConnectors();
-  });
+  if (typeof ResizeObserver !== 'undefined' && containerRef.value) {
+    resizeObserver = new ResizeObserver(() => nextTick(calculateConnectors));
+    resizeObserver.observe(containerRef.value);
+  }
+  nextTick(() => fitToView());
 });
 
 onUnmounted(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange);
   window.removeEventListener('resize', calculateConnectors);
+  resizeObserver?.disconnect();
+  document.body.classList.remove('printing-bracket');
 });
 </script>
 
@@ -381,23 +368,22 @@ onUnmounted(() => {
 </style>
 
 <style>
-/* Print CSS: A4 landscape, only BracketCanvas visible */
 @media print {
   @page {
     size: A4 landscape;
     margin: 8mm;
   }
 
-  body * {
+  body.printing-bracket * {
     visibility: hidden !important;
   }
 
-  #bracket-canvas-container,
-  #bracket-canvas-container * {
+  body.printing-bracket #bracket-canvas-container,
+  body.printing-bracket #bracket-canvas-container * {
     visibility: visible !important;
   }
 
-  #bracket-canvas-container {
+  body.printing-bracket #bracket-canvas-container {
     position: fixed !important;
     left: 0 !important;
     top: 0 !important;
@@ -409,11 +395,12 @@ onUnmounted(() => {
     overflow: visible !important;
   }
 
-  .canvas-viewport {
+  body.printing-bracket .canvas-viewport {
+    height: auto !important;
     overflow: visible !important;
   }
 
-  .canvas-board {
+  body.printing-bracket .canvas-board {
     transform: none !important;
     padding: 10px !important;
   }

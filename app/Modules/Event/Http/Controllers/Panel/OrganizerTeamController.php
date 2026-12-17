@@ -24,12 +24,15 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use ZipArchive;
 
 class OrganizerTeamController extends Controller
 {
@@ -902,6 +905,852 @@ class OrganizerTeamController extends Controller
         });
 
         return back()->with('success', "Tim [{$teamName}] berhasil dihapus dari daftar peserta.");
+    }
+
+    public function export(Request $request, Event $event): StreamedResponse|BinaryFileResponse|View
+    {
+        $this->authorizeOrganizer($event);
+
+        $activeTab = (string) $request->input('tab', 'registered');
+        if (! in_array($activeTab, ['registered', 'drafts'], true)) {
+            $activeTab = 'registered';
+        }
+
+        $scope = (string) $request->input('scope', 'summary');
+        if (! in_array($scope, ['summary', 'roster', 'print', 'complete', 'recap'], true)) {
+            $scope = 'summary';
+        }
+        if ($activeTab === 'drafts' && $scope === 'roster') {
+            $scope = 'summary';
+        }
+
+        $search = trim((string) $request->input('search', ''));
+        $statusLabels = [
+            'registered' => 'Menunggu Pemeriksaan',
+            'revision_needed' => 'Perlu Revisi',
+            'pending_payment' => 'Menunggu Pembayaran',
+            'verified' => 'Lolos Pemeriksaan',
+            'confirmed' => 'Terkonfirmasi',
+            'attended' => 'Hadir / Terkunci',
+            'waiting_list' => 'Daftar Tunggu',
+            'rejected' => 'Ditolak',
+            'cancelled' => 'Dibatalkan',
+        ];
+
+        $eventSlug = Str::slug($event->title) ?: 'event-'.$event->id;
+        $timestamp = now()->format('Ymd-His');
+
+        if ($activeTab === 'drafts') {
+            $draftsQuery = RegistrationDraft::query()
+                ->where('event_id', $event->id)
+                ->whereNull('participant_id')
+                ->with(['user', 'category'])
+                ->latest('created_at');
+
+            if ($request->filled('category_id')) {
+                $draftsQuery->where('event_category_id', $request->input('category_id'));
+            }
+            if ($request->input('status') === 'draft_expired') {
+                $draftsQuery->where('expires_at', '<=', now());
+            } elseif ($request->input('status') === 'draft_active') {
+                $draftsQuery->unexpired();
+            }
+
+            $allDrafts = $draftsQuery->get();
+            $draftCommunities = [];
+            foreach ($allDrafts->pluck('community_id')->filter()->unique() as $cid) {
+                $draftCommunities[$cid] = $this->communityLookup->find((int) $cid);
+            }
+
+            if ($search !== '') {
+                $needle = mb_strtolower($search);
+                $allDrafts = $allDrafts->filter(function (RegistrationDraft $d) use ($needle, $draftCommunities): bool {
+                    $payload = $d->safePayload();
+                    $haystack = mb_strtolower(implode(' ', [
+                        (string) $d->id,
+                        (string) ($payload['team_name'] ?? ''),
+                        (string) ($payload['contact_person'] ?? $d->user?->name ?? ''),
+                        (string) ($payload['contact_phone'] ?? $d->user?->phone_number ?? ''),
+                        (string) ($draftCommunities[$d->community_id]?->name ?? ''),
+                        (string) ($d->category?->name ?? ''),
+                        (string) ($d->user?->name ?? ''),
+                        (string) ($d->user?->email ?? ''),
+                    ]));
+
+                    return str_contains($haystack, $needle);
+                })->values();
+            }
+
+            $draftRows = $allDrafts->values()->map(function (RegistrationDraft $d, int $idx) use ($draftCommunities): array {
+                $payload = $d->safePayload();
+                $comm = $draftCommunities[$d->community_id] ?? null;
+
+                return [
+                    'no' => $idx + 1,
+                    'draft_id' => substr((string) $d->id, 0, 8),
+                    'team_name' => (string) ($payload['team_name'] ?? 'Tanpa Nama'),
+                    'category' => (string) ($d->category?->name ?? '-'),
+                    'community' => $comm ? (string) $comm->name : 'Komunitas #'.$d->community_id.' (Tidak ditemukan)',
+                    'account_name' => (string) ($d->user?->name ?? '-'),
+                    'account_email' => (string) ($d->user?->email ?? '-'),
+                    'contact_person' => (string) ($payload['contact_person'] ?? $d->user?->name ?? '-'),
+                    'contact_phone' => (string) ($payload['contact_phone'] ?? $d->user?->phone_number ?? '-'),
+                    'members_count' => count((array) ($payload['members'] ?? [])),
+                    'status' => $d->isExpired() ? 'Kedaluwarsa' : 'Sedang Mengisi',
+                    'updated_at' => $d->updated_at?->format('d/m/Y H:i') ?? '-',
+                    'expires_at' => $d->expires_at?->format('d/m/Y H:i') ?? '-',
+                ];
+            });
+
+            if ($scope === 'print' || $scope === 'recap') {
+                return view('panel.organizer.teams.export-print', [
+                    'event' => $event,
+                    'activeTab' => 'drafts',
+                    'rows' => $draftRows,
+                    'generatedAt' => now(),
+                ]);
+            }
+
+            if ($scope === 'complete') {
+                return $this->exportDraftsCompleteZip($event, $allDrafts, $draftRows, $draftCommunities, $eventSlug, $timestamp);
+            }
+
+            $filename = "draft-tim-{$eventSlug}-{$timestamp}.csv";
+
+            return response()->streamDownload(function () use ($draftRows): void {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, [
+                    'No',
+                    'ID Draft',
+                    'Nama Tim (Draft)',
+                    'Kategori',
+                    'Komunitas / Sekolah',
+                    'Akun Pendaftar',
+                    'Email Pendaftar',
+                    'Kontak PIC',
+                    'No. HP / WhatsApp',
+                    'Jumlah Atlet di Draft',
+                    'Status Draft',
+                    'Terakhir Diperbarui',
+                    'Kedaluwarsa',
+                    'Catatan Follow-up Panitia',
+                ]);
+
+                foreach ($draftRows as $row) {
+                    fputcsv($out, array_map(fn ($v) => $this->sanitizeCsvCell($v), [
+                        $row['no'],
+                        $row['draft_id'],
+                        $row['team_name'],
+                        $row['category'],
+                        $row['community'],
+                        $row['account_name'],
+                        $row['account_email'],
+                        $row['contact_person'],
+                        $row['contact_phone'],
+                        $row['members_count'],
+                        $row['status'],
+                        $row['updated_at'],
+                        $row['expires_at'],
+                        '',
+                    ]));
+                }
+                fclose($out);
+            }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+
+        // Registered teams export
+        $query = EventParticipant::query()
+            ->where('event_id', $event->id)
+            ->with(['category', 'members.user', 'personnel.user'])
+            ->orderBy('event_category_id')
+            ->orderBy('team_name');
+
+        if ($request->filled('category_id')) {
+            $query->where('event_category_id', $request->input('category_id'));
+        }
+        if ($request->filled('status')) {
+            $query->where('status', $request->input('status'));
+        }
+        if ($search !== '') {
+            $query->where(function ($q) use ($search): void {
+                $q->where('team_name', 'like', '%'.$search.'%')
+                    ->orWhere('contact_person', 'like', '%'.$search.'%')
+                    ->orWhere('contact_phone', 'like', '%'.$search.'%')
+                    ->orWhereHas('category', fn ($cq) => $cq->where('name', 'like', '%'.$search.'%'));
+            });
+        }
+
+        $participants = $query->get();
+
+        $communities = [];
+        foreach ($participants->pluck('community_id')->filter()->unique() as $cid) {
+            $communities[$cid] = $this->communityLookup->find((int) $cid);
+        }
+
+        $paidIds = DB::table('transactions')
+            ->where('payable_type', 'event_participant')
+            ->where('status', 'paid')
+            ->whereIn('payable_id', $participants->pluck('id'))
+            ->pluck('payable_id')
+            ->all();
+
+        $teamRows = $participants->values()->map(function (EventParticipant $p, int $idx) use ($communities, $paidIds, $statusLabels): array {
+            $fee = (float) ($p->category?->registration_fee ?? 0);
+            $paymentStatus = $fee <= 0
+                ? 'Gratis'
+                : (in_array($p->id, $paidIds, true) || $p->payment_verified_at !== null ? 'Lunas' : 'Belum Lunas');
+
+            $personnelNames = $p->personnel
+                ->map(fn ($person): string => trim(($person->user?->name ?? 'Ofisial').' ('.($person->role_name ?: 'Ofisial').')'))
+                ->implode('; ');
+
+            return [
+                'no' => $idx + 1,
+                'team_name' => (string) $p->team_name,
+                'category' => (string) ($p->category?->name ?? '-'),
+                'community' => $p->community_id ? (string) ($communities[$p->community_id]?->name ?? 'Komunitas #'.$p->community_id) : 'Mandiri',
+                'status' => $statusLabels[$p->status] ?? ucfirst((string) $p->status),
+                'contact_person' => (string) ($p->contact_person ?? '-'),
+                'contact_phone' => (string) ($p->contact_phone ?? '-'),
+                'members_count' => $p->members->count(),
+                'personnel_count' => $p->personnel->count(),
+                'personnel_list' => $personnelNames !== '' ? $personnelNames : '-',
+                'payment_status' => $paymentStatus,
+                'registered_at' => $p->registered_at?->format('d/m/Y H:i') ?? '-',
+                'revision_notes' => (string) ($p->revision_notes ?? ''),
+            ];
+        });
+
+        if ($scope === 'print') {
+            return view('panel.organizer.teams.export-print', [
+                'event' => $event,
+                'activeTab' => 'registered',
+                'rows' => $teamRows,
+                'generatedAt' => now(),
+            ]);
+        }
+
+        if ($scope === 'recap') {
+            return $this->exportRegisteredRecapPdf($event, $participants, $teamRows, $communities, $statusLabels);
+        }
+
+        if ($scope === 'complete') {
+            return $this->exportRegisteredCompleteZip($event, $participants, $teamRows, $communities, $statusLabels, $eventSlug, $timestamp);
+        }
+
+        if ($scope === 'roster') {
+            $filename = "roster-registrasi-ulang-{$eventSlug}-{$timestamp}.csv";
+
+            return response()->streamDownload(function () use ($participants, $event, $statusLabels): void {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, [
+                    'No',
+                    'Nama Tim',
+                    'Kategori',
+                    'Status Tim',
+                    'Nama Atlet',
+                    'No. Punggung',
+                    'Posisi',
+                    'Kapten',
+                    'Jenis Kelamin',
+                    'Tanggal Lahir',
+                    'Usia saat Event',
+                    'Kontak PIC Tim',
+                    'No. HP PIC',
+                    'Cek Hadir / Berkas Fisik',
+                ]);
+
+                $no = 1;
+                foreach ($participants as $p) {
+                    $statusLabel = $statusLabels[$p->status] ?? ucfirst((string) $p->status);
+                    foreach ($p->members as $member) {
+                        $u = $member->user;
+                        $dob = $u?->birth_date;
+                        $age = ($dob && $event->starts_at) ? $dob->diffInYears($event->starts_at) : null;
+                        $genderLabel = match ($u?->gender) {
+                            'male' => 'Putra',
+                            'female' => 'Putri',
+                            default => '-',
+                        };
+
+                        fputcsv($out, array_map(fn ($v) => $this->sanitizeCsvCell($v), [
+                            $no++,
+                            $p->team_name,
+                            $p->category?->name ?? '-',
+                            $statusLabel,
+                            $u?->name ?? 'Atlet #'.$member->user_id,
+                            $member->jersey_number ?? '-',
+                            $member->position ?? '-',
+                            $member->is_captain ? 'Ya' : 'Tidak',
+                            $genderLabel,
+                            $dob ? $dob->format('d/m/Y') : '-',
+                            $age !== null ? (string) $age : '-',
+                            $p->contact_person ?? '-',
+                            $p->contact_phone ?? '-',
+                            '',
+                        ]));
+                    }
+                }
+                fclose($out);
+            }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+
+        $filename = "tim-registrasi-ulang-{$eventSlug}-{$timestamp}.csv";
+
+        return response()->streamDownload(function () use ($teamRows): void {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, [
+                'No',
+                'Nama Tim',
+                'Kategori',
+                'Komunitas / Sekolah',
+                'Status Tim',
+                'Kontak PIC',
+                'No. HP / WhatsApp',
+                'Jumlah Atlet',
+                'Jumlah Pelatih / Ofisial',
+                'Daftar Pelatih / Ofisial',
+                'Status Pembayaran',
+                'Tanggal Daftar',
+                'Catatan Revisi',
+                'Cek Hadir TM / Registrasi Ulang',
+                'Cek Berkas Fisik',
+                'Paraf PIC',
+            ]);
+
+            foreach ($teamRows as $row) {
+                fputcsv($out, array_map(fn ($v) => $this->sanitizeCsvCell($v), [
+                    $row['no'],
+                    $row['team_name'],
+                    $row['category'],
+                    $row['community'],
+                    $row['status'],
+                    $row['contact_person'],
+                    $row['contact_phone'],
+                    $row['members_count'],
+                    $row['personnel_count'],
+                    $row['personnel_list'],
+                    $row['payment_status'],
+                    $row['registered_at'],
+                    $row['revision_notes'],
+                    '',
+                    '',
+                    '',
+                ]));
+            }
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    private function exportRegisteredRecapPdf(
+        Event $event,
+        Collection $participants,
+        Collection $teamRows,
+        array $communities,
+        array $statusLabels,
+    ): View {
+        $allRequiredCodes = $participants
+            ->flatMap(fn (EventParticipant $p): array => (array) ($p->category?->required_documents ?? []))
+            ->unique()
+            ->values()
+            ->all();
+
+        $docTypes = DocumentType::query()
+            ->whereIn('code', $allRequiredCodes ?: ['__none__'])
+            ->get()
+            ->keyBy('code');
+
+        $participantIds = $participants->pluck('id')->all();
+        $allMemberIds = $participants->flatMap(fn (EventParticipant $p) => $p->members->pluck('user_id'))->unique()->values()->all();
+
+        $docs = Document::query()
+            ->where('is_public', false)
+            ->whereIn('category', $allRequiredCodes ?: ['__none__'])
+            ->where(function ($q) use ($participantIds, $allMemberIds): void {
+                $q->where(function ($tq) use ($participantIds): void {
+                    $tq->where('documentable_type', EventParticipant::class)
+                        ->whereIn('documentable_id', $participantIds ?: [-1]);
+                })->orWhere(function ($aq) use ($allMemberIds): void {
+                    $aq->where('documentable_type', User::class)
+                        ->whereIn('documentable_id', $allMemberIds ?: [-1]);
+                });
+            })
+            ->latest('id')
+            ->get();
+
+        $teamDocsByParticipant = $docs
+            ->where('documentable_type', EventParticipant::class)
+            ->groupBy('documentable_id');
+
+        $athleteDocsByUser = $docs
+            ->where('documentable_type', User::class)
+            ->groupBy('documentable_id');
+
+        $teamDetails = $participants->values()->map(function (EventParticipant $p, int $idx) use (
+            $event,
+            $communities,
+            $statusLabels,
+            $docTypes,
+            $teamDocsByParticipant,
+            $athleteDocsByUser
+        ): array {
+            $actualSubtype = $p->community_id ? (string) ($communities[$p->community_id]?->subtype ?? '') : '';
+            $teamDocCols = [];
+            $athleteDocCols = [];
+
+            foreach ((array) ($p->category?->required_documents ?? []) as $code) {
+                $dt = $docTypes->get($code);
+                if ($dt && ($actualSubtype === '' || $dt->appliesToEntity($actualSubtype))) {
+                    if ($dt->scope === 'team') {
+                        $teamDocCols[$code] = $dt->name;
+                    } elseif ($dt->scope === 'athlete') {
+                        $athleteDocCols[$code] = $dt->name;
+                    }
+                }
+            }
+
+            $pTeamDocs = collect($teamDocsByParticipant->get($p->id, []))->unique('category');
+            $teamDocStatuses = [];
+            foreach ($teamDocCols as $code => $label) {
+                $doc = $pTeamDocs->firstWhere('category', $code);
+                $teamDocStatuses[] = [
+                    'code' => $code,
+                    'label' => $label,
+                    'status' => $doc?->status ?? 'missing',
+                ];
+            }
+
+            $athletes = $p->members->values()->map(function ($member, int $mIdx) use ($event, $athleteDocCols, $athleteDocsByUser): array {
+                $u = $member->user;
+                $dob = $u?->birth_date;
+                $age = ($dob && $event->starts_at) ? $dob->diffInYears($event->starts_at) : null;
+                $uDocs = collect($athleteDocsByUser->get($member->user_id, []))->unique('category');
+
+                $docStates = [];
+                $missing = 0;
+                foreach ($athleteDocCols as $code => $label) {
+                    $doc = $uDocs->firstWhere('category', $code);
+                    $state = $doc?->status ?? 'missing';
+                    if ($state === 'missing' || $state === 'rejected') {
+                        $missing++;
+                    }
+                    $docStates[$code] = $state;
+                }
+
+                return [
+                    'no' => $mIdx + 1,
+                    'name' => $u?->name ?? 'Atlet #'.$member->user_id,
+                    'jersey' => $member->jersey_number ?? '-',
+                    'position' => $member->position ?? '-',
+                    'is_captain' => (bool) $member->is_captain,
+                    'gender' => match ($u?->gender) {
+                        'male' => 'Putra',
+                        'female' => 'Putri',
+                        default => '-',
+                    },
+                    'birth_date' => $dob ? $dob->format('d/m/Y') : '-',
+                    'age' => $age !== null ? (string) $age : '-',
+                    'doc_states' => $docStates,
+                    'missing_count' => $missing,
+                ];
+            });
+
+            $personnel = $p->personnel->map(fn ($person): string => trim(($person->user?->name ?? 'Ofisial').' ('.($person->role_name ?: 'Ofisial').')'))->implode(', ');
+
+            return [
+                'no' => $idx + 1,
+                'team_name' => (string) $p->team_name,
+                'community' => $p->community_id ? (string) ($communities[$p->community_id]?->name ?? 'Komunitas #'.$p->community_id) : 'Mandiri',
+                'category' => (string) ($p->category?->name ?? '-'),
+                'status' => $statusLabels[$p->status] ?? ucfirst((string) $p->status),
+                'contact_person' => (string) ($p->contact_person ?? '-'),
+                'contact_phone' => (string) ($p->contact_phone ?? '-'),
+                'personnel_list' => $personnel !== '' ? $personnel : '-',
+                'team_docs' => $teamDocStatuses,
+                'athlete_doc_cols' => $athleteDocCols,
+                'athletes' => $athletes,
+                'complete_athletes_count' => $athletes->where('missing_count', 0)->count(),
+            ];
+        });
+
+        return view('panel.organizer.teams.export-recap-pdf', [
+            'event' => $event,
+            'teamRows' => $teamRows,
+            'teamDetails' => $teamDetails,
+            'totalAthletes' => $teamDetails->sum(fn (array $t): int => $t['athletes']->count()),
+            'totalOfficials' => $participants->sum(fn (EventParticipant $p): int => $p->personnel->count()),
+            'generatedAt' => now(),
+        ]);
+    }
+
+    private function exportRegisteredCompleteZip(
+        Event $event,
+        Collection $participants,
+        Collection $teamRows,
+        array $communities,
+        array $statusLabels,
+        string $eventSlug,
+        string $timestamp,
+    ): BinaryFileResponse {
+        abort_unless(class_exists(ZipArchive::class), 500, 'Ekstensi ZIP tidak tersedia di server.');
+
+        $allRequiredCodes = $participants
+            ->flatMap(fn (EventParticipant $p): array => (array) ($p->category?->required_documents ?? []))
+            ->unique()
+            ->values()
+            ->all();
+
+        $docTypes = DocumentType::query()
+            ->whereIn('code', $allRequiredCodes)
+            ->get()
+            ->keyBy('code');
+
+        $participantIds = $participants->pluck('id')->all();
+        $allMemberIds = $participants->flatMap(fn (EventParticipant $p) => $p->members->pluck('user_id'))->unique()->values()->all();
+
+        $docs = Document::query()
+            ->where('is_public', false)
+            ->whereIn('category', $allRequiredCodes)
+            ->where(function ($q) use ($participantIds, $allMemberIds): void {
+                $q->where(function ($tq) use ($participantIds): void {
+                    $tq->where('documentable_type', EventParticipant::class)
+                        ->whereIn('documentable_id', $participantIds ?: [-1]);
+                })->orWhere(function ($aq) use ($allMemberIds): void {
+                    $aq->where('documentable_type', User::class)
+                        ->whereIn('documentable_id', $allMemberIds ?: [-1]);
+                });
+            })
+            ->latest('id')
+            ->get();
+
+        $teamDocsByParticipant = $docs
+            ->where('documentable_type', EventParticipant::class)
+            ->groupBy('documentable_id');
+
+        $athleteDocsByUser = $docs
+            ->where('documentable_type', User::class)
+            ->groupBy('documentable_id');
+
+        $tmpZip = tempnam(sys_get_temp_dir(), 'actstation_reg_');
+        $zip = new ZipArchive;
+        abort_unless($zip->open($tmpZip, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true, 500, 'Gagal membuat arsip ZIP.');
+
+        // 1. 01_Ringkasan_Tim.csv
+        $summaryCsv = $this->buildCsvString([
+            'No', 'Nama Tim', 'Kategori', 'Komunitas / Sekolah', 'Status Tim',
+            'Kontak PIC', 'No. HP / WhatsApp', 'Jumlah Atlet', 'Jumlah Ofisial',
+            'Daftar Ofisial', 'Status Pembayaran', 'Tanggal Daftar', 'Catatan Revisi',
+            'Cek Hadir TM', 'Cek Berkas Fisik', 'Paraf PIC',
+        ], $teamRows->map(fn (array $row): array => [
+            $row['no'], $row['team_name'], $row['category'], $row['community'], $row['status'],
+            $row['contact_person'], $row['contact_phone'], $row['members_count'], $row['personnel_count'],
+            $row['personnel_list'], $row['payment_status'], $row['registered_at'], $row['revision_notes'],
+            '', '', '',
+        ])->all());
+        $zip->addFromString('01_Ringkasan_Tim.csv', $summaryCsv);
+
+        // 2. Build roster + document status CSV & bundle actual scoped files
+        $rosterRows = [];
+        $rowNo = 1;
+
+        foreach ($participants->values() as $teamIdx => $p) {
+            $teamNum = str_pad((string) ($teamIdx + 1), 2, '0', STR_PAD_LEFT);
+            $teamFolder = 'berkas/'.$teamNum.'_'.$this->sanitizeZipSegment((string) $p->team_name, 50);
+            $statusLabel = $statusLabels[$p->status] ?? ucfirst((string) $p->status);
+            $actualSubtype = $p->community_id ? (string) ($communities[$p->community_id]?->subtype ?? '') : '';
+
+            $applicableTeamCodes = [];
+            $applicableAthleteCodes = [];
+            foreach ((array) ($p->category?->required_documents ?? []) as $code) {
+                $dt = $docTypes->get($code);
+                if ($dt && ($actualSubtype === '' || $dt->appliesToEntity($actualSubtype))) {
+                    if ($dt->scope === 'team') {
+                        $applicableTeamCodes[] = $code;
+                    } elseif ($dt->scope === 'athlete') {
+                        $applicableAthleteCodes[] = $code;
+                    }
+                }
+            }
+
+            // Bundle scoped team documents
+            $pTeamDocs = collect($teamDocsByParticipant->get($p->id, []))
+                ->filter(fn (Document $d): bool => in_array($d->category, $applicableTeamCodes, true))
+                ->unique('category');
+
+            $teamDocSummaryParts = [];
+            foreach ($applicableTeamCodes as $code) {
+                $doc = $pTeamDocs->firstWhere('category', $code);
+                $label = $docTypes->get($code)?->name ?? $code;
+                if ($doc && $this->addDocumentToZip($zip, $doc, $teamFolder.'/00_Dokumen_Tim', $code)) {
+                    $teamDocSummaryParts[] = "{$label}: Ada ({$doc->status})";
+                } else {
+                    $teamDocSummaryParts[] = "{$label}: Belum Ada";
+                }
+            }
+            $teamDocSummary = implode('; ', $teamDocSummaryParts) ?: '-';
+
+            // Bundle scoped athlete documents
+            foreach ($p->members as $memberIdx => $member) {
+                $u = $member->user;
+                $athleteName = $u?->name ?? 'Atlet_'.$member->user_id;
+                $jersey = $member->jersey_number ? str_pad((string) $member->jersey_number, 2, '0', STR_PAD_LEFT) : str_pad((string) ($memberIdx + 1), 2, '0', STR_PAD_LEFT);
+                $athleteFolder = $teamFolder.'/'.$jersey.'_'.$this->sanitizeZipSegment($athleteName, 40);
+
+                $uDocs = collect($athleteDocsByUser->get($member->user_id, []))
+                    ->filter(fn (Document $d): bool => in_array($d->category, $applicableAthleteCodes, true))
+                    ->unique('category');
+
+                $athleteDocParts = [];
+                $missingCount = 0;
+                foreach ($applicableAthleteCodes as $code) {
+                    $doc = $uDocs->firstWhere('category', $code);
+                    $label = $docTypes->get($code)?->name ?? $code;
+                    if ($doc && $this->addDocumentToZip($zip, $doc, $athleteFolder, $code)) {
+                        $athleteDocParts[] = "{$label}: Ada ({$doc->status})";
+                    } else {
+                        $athleteDocParts[] = "{$label}: Belum Ada";
+                        $missingCount++;
+                    }
+                }
+
+                $dob = $u?->birth_date;
+                $age = ($dob && $event->starts_at) ? $dob->diffInYears($event->starts_at) : null;
+                $genderLabel = match ($u?->gender) {
+                    'male' => 'Putra',
+                    'female' => 'Putri',
+                    default => '-',
+                };
+
+                $rosterRows[] = [
+                    $rowNo++,
+                    $p->team_name,
+                    $p->category?->name ?? '-',
+                    $statusLabel,
+                    $athleteName,
+                    $member->jersey_number ?? '-',
+                    $member->position ?? '-',
+                    $member->is_captain ? 'Ya' : 'Tidak',
+                    $genderLabel,
+                    $dob ? $dob->format('d/m/Y') : '-',
+                    $age !== null ? (string) $age : '-',
+                    $missingCount === 0 ? 'Lengkap' : "Kurang {$missingCount} berkas",
+                    implode('; ', $athleteDocParts) ?: '-',
+                    $teamDocSummary,
+                    $athleteFolder,
+                    '',
+                ];
+            }
+        }
+
+        $rosterCsv = $this->buildCsvString([
+            'No', 'Nama Tim', 'Kategori', 'Status Tim', 'Nama Atlet', 'No. Punggung',
+            'Posisi', 'Kapten', 'Jenis Kelamin', 'Tanggal Lahir', 'Usia saat Event',
+            'Kelengkapan Dokumen Atlet', 'Rincian Dokumen Atlet', 'Dokumen Tim',
+            'Folder Berkas di ZIP', 'Cek Fisik TM',
+        ], $rosterRows);
+        $zip->addFromString('02_Detail_Roster_dan_Dokumen.csv', $rosterCsv);
+
+        $zip->close();
+
+        $filename = "paket-lengkap-registrasi-ulang-{$eventSlug}-{$timestamp}.zip";
+
+        return response()->download($tmpZip, $filename, [
+            'Content-Type' => 'application/zip',
+        ])->deleteFileAfterSend(true);
+    }
+
+    private function exportDraftsCompleteZip(
+        Event $event,
+        Collection $drafts,
+        Collection $draftRows,
+        array $draftCommunities,
+        string $eventSlug,
+        string $timestamp,
+    ): BinaryFileResponse {
+        abort_unless(class_exists(ZipArchive::class), 500, 'Ekstensi ZIP tidak tersedia di server.');
+
+        $allRequiredCodes = $drafts
+            ->flatMap(fn (RegistrationDraft $d): array => (array) ($d->category?->required_documents ?? []))
+            ->unique()
+            ->values()
+            ->all();
+
+        $docTypes = DocumentType::query()
+            ->whereIn('code', $allRequiredCodes)
+            ->get()
+            ->keyBy('code');
+
+        $allMemberIds = $drafts
+            ->flatMap(fn (RegistrationDraft $d): array => collect((array) ($d->safePayload()['members'] ?? []))->pluck('user_id')->filter()->all())
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $usersById = User::whereIn('id', $allMemberIds ?: [-1])->get()->keyBy('id');
+
+        $athleteDocsByUser = Document::query()
+            ->where('is_public', false)
+            ->where('documentable_type', User::class)
+            ->whereIn('documentable_id', $allMemberIds ?: [-1])
+            ->whereIn('category', $allRequiredCodes ?: ['__none__'])
+            ->latest('id')
+            ->get()
+            ->groupBy('documentable_id');
+
+        $tmpZip = tempnam(sys_get_temp_dir(), 'actstation_draft_');
+        $zip = new ZipArchive;
+        abort_unless($zip->open($tmpZip, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true, 500, 'Gagal membuat arsip ZIP.');
+
+        $draftCsv = $this->buildCsvString([
+            'No', 'ID Draft', 'Nama Tim (Draft)', 'Kategori', 'Komunitas / Sekolah',
+            'Akun Pendaftar', 'Email Pendaftar', 'Kontak PIC', 'No. HP / WhatsApp',
+            'Jumlah Atlet di Draft', 'Status Draft', 'Terakhir Diperbarui', 'Kedaluwarsa',
+        ], $draftRows->map(fn (array $row): array => [
+            $row['no'], $row['draft_id'], $row['team_name'], $row['category'], $row['community'],
+            $row['account_name'], $row['account_email'], $row['contact_person'], $row['contact_phone'],
+            $row['members_count'], $row['status'], $row['updated_at'], $row['expires_at'],
+        ])->all());
+        $zip->addFromString('01_Daftar_Draft_Tim.csv', $draftCsv);
+
+        $rosterRows = [];
+        $rowNo = 1;
+
+        foreach ($drafts->values() as $idx => $d) {
+            $payload = $d->safePayload();
+            $teamName = (string) ($payload['team_name'] ?? 'Draft_'.substr((string) $d->id, 0, 8));
+            $teamNum = str_pad((string) ($idx + 1), 2, '0', STR_PAD_LEFT);
+            $teamFolder = 'berkas_draft/'.$teamNum.'_'.$this->sanitizeZipSegment($teamName, 50);
+            $actualSubtype = (string) ($draftCommunities[$d->community_id]?->subtype ?? '');
+
+            $applicableAthleteCodes = [];
+            foreach ((array) ($d->category?->required_documents ?? []) as $code) {
+                $dt = $docTypes->get($code);
+                if ($dt && $dt->scope === 'athlete' && ($actualSubtype === '' || $dt->appliesToEntity($actualSubtype))) {
+                    $applicableAthleteCodes[] = $code;
+                }
+            }
+
+            foreach ((array) ($payload['members'] ?? []) as $mIdx => $m) {
+                $uid = (int) ($m['user_id'] ?? 0);
+                if ($uid <= 0) {
+                    continue;
+                }
+                $u = $usersById->get($uid);
+                $athleteName = $u?->name ?? 'Atlet_'.$uid;
+                $jersey = ! empty($m['jersey_number']) ? str_pad((string) $m['jersey_number'], 2, '0', STR_PAD_LEFT) : str_pad((string) ($mIdx + 1), 2, '0', STR_PAD_LEFT);
+                $athleteFolder = $teamFolder.'/'.$jersey.'_'.$this->sanitizeZipSegment($athleteName, 40);
+
+                $uDocs = collect($athleteDocsByUser->get($uid, []))
+                    ->filter(fn (Document $doc): bool => in_array($doc->category, $applicableAthleteCodes, true))
+                    ->unique('category');
+
+                $parts = [];
+                $missing = 0;
+                foreach ($applicableAthleteCodes as $code) {
+                    $doc = $uDocs->firstWhere('category', $code);
+                    $label = $docTypes->get($code)?->name ?? $code;
+                    if ($doc && $this->addDocumentToZip($zip, $doc, $athleteFolder, $code)) {
+                        $parts[] = "{$label}: Ada ({$doc->status})";
+                    } else {
+                        $parts[] = "{$label}: Belum Ada";
+                        $missing++;
+                    }
+                }
+
+                $rosterRows[] = [
+                    $rowNo++,
+                    substr((string) $d->id, 0, 8),
+                    $teamName,
+                    $d->category?->name ?? '-',
+                    $athleteName,
+                    $m['jersey_number'] ?? '-',
+                    $m['position'] ?? '-',
+                    $missing === 0 ? 'Lengkap' : "Kurang {$missing} berkas",
+                    implode('; ', $parts) ?: '-',
+                    $athleteFolder,
+                ];
+            }
+        }
+
+        $rosterCsv = $this->buildCsvString([
+            'No', 'ID Draft', 'Nama Tim (Draft)', 'Kategori', 'Nama Atlet', 'No. Punggung',
+            'Posisi', 'Kelengkapan Dokumen', 'Rincian Dokumen', 'Folder Berkas di ZIP',
+        ], $rosterRows);
+        $zip->addFromString('02_Detail_Roster_Draft_dan_Dokumen.csv', $rosterCsv);
+
+        $zip->close();
+
+        $filename = "paket-lengkap-draft-{$eventSlug}-{$timestamp}.zip";
+
+        return response()->download($tmpZip, $filename, [
+            'Content-Type' => 'application/zip',
+        ])->deleteFileAfterSend(true);
+    }
+
+    private function addDocumentToZip(ZipArchive $zip, Document $doc, string $folder, string $code): bool
+    {
+        $filePath = (string) $doc->file_path;
+        if ($filePath === '') {
+            return false;
+        }
+
+        $disk = null;
+        if (Storage::disk('local')->exists($filePath)) {
+            $disk = 'local';
+        } elseif (Storage::disk('public')->exists($filePath)) {
+            $disk = 'public';
+        }
+
+        if ($disk === null) {
+            return false;
+        }
+
+        $ext = pathinfo($filePath, PATHINFO_EXTENSION) ?: pathinfo((string) $doc->name, PATHINFO_EXTENSION) ?: 'bin';
+        $baseName = $this->sanitizeZipSegment(pathinfo((string) ($doc->name ?: $code), PATHINFO_FILENAME), 50);
+        $entryName = "{$folder}/{$code}_{$baseName}.{$ext}";
+
+        return $zip->addFile(Storage::disk($disk)->path($filePath), $entryName);
+    }
+
+    private function sanitizeZipSegment(string $name, int $maxLength = 50): string
+    {
+        $clean = preg_replace('/[^A-Za-z0-9._-]+/', '_', trim($name)) ?: 'item';
+        $clean = trim($clean, '._-');
+
+        return substr($clean !== '' ? $clean : 'item', 0, $maxLength);
+    }
+
+    /**
+     * @param  list<string>  $headers
+     * @param  list<list<mixed>>  $rows
+     */
+    private function buildCsvString(array $headers, array $rows): string
+    {
+        $stream = fopen('php://temp', 'r+');
+        fwrite($stream, "\xEF\xBB\xBF");
+        fputcsv($stream, $headers);
+        foreach ($rows as $row) {
+            fputcsv($stream, array_map(fn ($v) => $this->sanitizeCsvCell($v), $row));
+        }
+        rewind($stream);
+        $csv = (string) stream_get_contents($stream);
+        fclose($stream);
+
+        return $csv;
+    }
+
+    private function sanitizeCsvCell(mixed $value): string
+    {
+        $str = (string) ($value ?? '');
+        if ($str !== '' && in_array($str[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'".$str;
+        }
+
+        return $str;
     }
 
     private function authorizeOrganizer(Event $event): void

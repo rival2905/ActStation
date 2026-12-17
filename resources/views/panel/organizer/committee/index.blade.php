@@ -78,16 +78,29 @@
 
     {{-- Invitation URL Alert (Session) --}}
     @if($activeInviteUrl)
+    @php
+        $sessionWaText = urlencode("Halo, Anda diundang bergabung sebagai panitia {$event->title}" . (!empty($invitationRoleName) ? " pada jabatan {$invitationRoleName}" : '') . ". Silakan buka tautan berikut untuk mendaftar/masuk: {$activeInviteUrl}");
+    @endphp
     <div class="card mb-3 border-primary shadow-sm">
         <div class="card-body p-3">
-            <div class="d-flex align-items-center mb-2 text-primary">
-                <span class="fas fa-link me-2 fs-8"></span>
-                <h6 class="mb-0 fw-bold">Tautan Undangan Kepanitiaan Siap Digunakan</h6>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <div class="d-flex align-items-center text-primary">
+                    <span class="fas fa-link me-2 fs-8"></span>
+                    <h6 class="mb-0 fw-bold">
+                        Tautan Undangan Siap Dibagikan
+                        @if(!empty($invitationRoleName))
+                            <span class="badge bg-primary ms-1">{{ $invitationRoleName }}</span>
+                        @endif
+                    </h6>
+                </div>
+                <a href="https://wa.me/?text={{ $sessionWaText }}" target="_blank" rel="noopener" class="btn btn-success btn-sm">
+                    <span class="fab fa-whatsapp me-1"></span>Bagikan ke WhatsApp
+                </a>
             </div>
-            <p class="fs-10 text-600 mb-2">Bagikan tautan berikut kepada calon panitia. Calon panitia harus menyetujui komitmen dan menunggu persetujuan Anda sebelum hak akses aktif.</p>
-            <div class="input-group">
+            <p class="fs-10 text-600 mb-2">Bagikan tautan ini khusus kepada calon panitia untuk jabatan tersebut. Calon panitia tetap menunggu persetujuan Anda di tabel anggota sebelum hak akses aktif.</p>
+            <div class="input-group input-group-sm">
                 <input type="text" id="sessionInvitationUrl" class="form-control font-sans-serif fs-10" value="{{ $activeInviteUrl }}" readonly>
-                <button class="btn btn-primary btn-sm" type="button" id="btnCopySessionUrl" onclick="copyToClipboard('sessionInvitationUrl', 'btnCopySessionUrl')">
+                <button class="btn btn-primary" type="button" id="btnCopySessionUrl" onclick="copyToClipboard('sessionInvitationUrl', 'btnCopySessionUrl')">
                     <span class="fas fa-copy me-1"></span>Salin Tautan
                 </button>
             </div>
@@ -124,16 +137,28 @@
                     @foreach($roles as $role)
                         @php
                             $roleCaps = $role->capabilities;
+                            $roleInvite = $activeInvitations[$role->id] ?? null;
+                            $roleWaText = $roleInvite
+                                ? urlencode("Halo, Anda diundang menjadi panitia {$event->title} untuk jabatan {$role->name}. Silakan buka tautan berikut untuk bergabung: {$roleInvite['url']}")
+                                : '';
                         @endphp
                         <div class="col-md-6 col-xxl-4">
                             <div class="card h-100 border shadow-none bg-body">
                                 <div class="card-body d-flex flex-column p-3">
-                                    <div class="d-flex justify-content-between align-items-start mb-2">
-                                        <h6 class="fw-bold mb-0 text-1000">{{ $role->name }}</h6>
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                        <div>
+                                            <h6 class="fw-bold mb-1 text-1000">{{ $role->name }}</h6>
+                                            <div class="d-flex flex-wrap gap-1">
+                                                <span class="badge badge-subtle-primary fs-11">{{ (int) ($role->approved_members_count ?? 0) }} Aktif</span>
+                                                @if((int) ($role->pending_members_count ?? 0) > 0)
+                                                    <span class="badge badge-subtle-warning fs-11">{{ (int) $role->pending_members_count }} Menunggu ACC</span>
+                                                @endif
+                                            </div>
+                                        </div>
                                         @if($role->is_active)
-                                            <span class="badge badge-subtle-success fs-11">Aktif</span>
+                                            <span class="badge badge-subtle-success fs-11 flex-shrink-0">Aktif</span>
                                         @else
-                                            <span class="badge badge-subtle-secondary fs-11">Nonaktif</span>
+                                            <span class="badge badge-subtle-secondary fs-11 flex-shrink-0">Nonaktif</span>
                                         @endif
                                     </div>
                                     <p class="fs-10 text-muted mb-3 flex-grow-0">{{ $role->description ?: 'Tidak ada deskripsi jabatan.' }}</p>
@@ -159,24 +184,65 @@
                                         @endif
                                     </div>
 
-                                    <div class="border-top pt-2 d-flex flex-wrap align-items-center justify-content-between gap-1 mt-auto">
-                                        <div class="d-flex gap-1">
-                                            <form method="POST" action="{{ route('panel.organizer.committee.invitations.store', [$event, $role]) }}" class="d-inline">
-                                                @csrf
-                                                <button type="submit" class="btn btn-falcon-default btn-sm fs-11" title="Tampilkan kembali link aktif atau buat link baru bila kedaluwarsa">
-                                                    <span class="fas fa-link me-1 text-primary"></span>Tautan Undangan
+                                    {{-- Invitation Box per Role --}}
+                                    <div class="border rounded-2 p-2 bg-body-tertiary mb-2">
+                                        @if($roleInvite && $role->is_active)
+                                            <div class="d-flex align-items-center justify-content-between gap-1 mb-2">
+                                                <span class="badge badge-subtle-success fs-11">
+                                                    <span class="fas fa-link me-1"></span>Link Undangan Aktif
+                                                </span>
+                                                <span class="fs-11 text-muted">s/d {{ $roleInvite['expires_at']?->format('d M Y') }}</span>
+                                            </div>
+                                            <div class="input-group input-group-sm mb-2">
+                                                <input
+                                                    type="text"
+                                                    id="roleInviteUrl-{{ $role->id }}"
+                                                    class="form-control fs-11 bg-body"
+                                                    value="{{ $roleInvite['url'] }}"
+                                                    readonly
+                                                    aria-label="Link undangan jabatan {{ $role->name }}"
+                                                >
+                                                <button
+                                                    type="button"
+                                                    id="btnCopyRoleInvite-{{ $role->id }}"
+                                                    class="btn btn-primary fs-11"
+                                                    onclick="copyToClipboard('roleInviteUrl-{{ $role->id }}', 'btnCopyRoleInvite-{{ $role->id }}')"
+                                                >
+                                                    <span class="fas fa-copy me-1"></span>Salin
                                                 </button>
-                                            </form>
-                                            <form method="POST" action="{{ route('panel.organizer.committee.invitations.destroy', [$event, $role]) }}" class="d-inline">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-falcon-default btn-sm fs-11 text-danger" title="Cabut seluruh tautan undangan aktif untuk jabatan ini" onclick="return confirm('Cabut tautan undangan aktif untuk jabatan ini?')">
-                                                    <span class="fas fa-trash-alt"></span>
-                                                </button>
-                                            </form>
-                                        </div>
-                                        <button type="button" class="btn btn-falcon-primary btn-sm fs-11" data-bs-toggle="modal" data-bs-target="#modalEditRole-{{ $role->id }}">
-                                            <span class="fas fa-pencil-alt me-1"></span>Edit
+                                            </div>
+                                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-1">
+                                                <a href="https://wa.me/?text={{ $roleWaText }}" target="_blank" rel="noopener" class="btn btn-outline-success btn-xs fs-11">
+                                                    <span class="fab fa-whatsapp me-1"></span>Bagikan WA
+                                                </a>
+                                                <form method="POST" action="{{ route('panel.organizer.committee.invitations.destroy', [$event, $role]) }}" class="d-inline">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn-link btn-xs text-danger text-decoration-none p-0 fs-11" onclick="return confirm('Cabut link undangan untuk jabatan {{ addslashes($role->name) }}? Panitia yang sudah disetujui tetap aktif.')">
+                                                        <span class="fas fa-unlink me-1"></span>Cabut Link
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        @elseif($role->is_active)
+                                            <div class="d-flex align-items-center justify-content-between gap-2">
+                                                <span class="fs-11 text-muted">Belum ada link undangan aktif.</span>
+                                                <form method="POST" action="{{ route('panel.organizer.committee.invitations.store', [$event, $role]) }}" class="d-inline flex-shrink-0">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn-outline-primary btn-xs fs-11">
+                                                        <span class="fas fa-link me-1"></span>Buat Link
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        @else
+                                            <div class="fs-11 text-muted">
+                                                <span class="fas fa-lock me-1"></span>Aktifkan jabatan di menu Edit untuk membuat link undangan.
+                                            </div>
+                                        @endif
+                                    </div>
+
+                                    <div class="border-top pt-2 d-flex justify-content-end mt-auto">
+                                        <button type="button" class="btn btn-falcon-default btn-sm fs-11 w-100" data-bs-toggle="modal" data-bs-target="#modalEditRole-{{ $role->id }}">
+                                            <span class="fas fa-sliders-h me-1"></span>Edit Jabatan &amp; Hak Akses
                                         </button>
                                     </div>
                                 </div>

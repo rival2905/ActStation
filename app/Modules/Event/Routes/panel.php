@@ -164,6 +164,7 @@ Route::middleware(['auth', 'EnsurePanelAccess'])->group(function (): void {
 
         // Tim & Roster
         Route::get('events/{event}/teams', [OrganizerTeamController::class, 'index'])->name('teams.index');
+        Route::get('events/{event}/teams/export', [OrganizerTeamController::class, 'export'])->name('teams.export');
         Route::get('events/{event}/teams/{participant}/documents/{document}/download', [OrganizerTeamController::class, 'downloadDocument'])->name('teams.documents.download');
         Route::post('events/{event}/teams/{participant}/verify', [OrganizerTeamController::class, 'verify'])->name('teams.verify');
         Route::post('events/{event}/teams/{participant}/request-revision', [OrganizerTeamController::class, 'requestRevision'])->name('teams.requestRevision');

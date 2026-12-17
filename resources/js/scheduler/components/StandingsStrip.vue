@@ -1,51 +1,46 @@
 <template>
-  <div v-if="hasData" class="card shadow-sm border-0 mb-3 bg-light overflow-hidden">
+  <div v-if="hasData" class="card shadow-sm border mb-3 bg-body-tertiary overflow-hidden">
     <div class="card-body p-3">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-        <!-- Title & Live badge -->
         <div class="d-flex align-items-center gap-2">
-          <div class="bg-primary text-white rounded p-2 d-flex align-items-center justify-content-center" style="width: 36px; height: 36px;">
-            <span class="fas fa-medal"></span>
+          <div class="bg-primary text-white rounded d-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px;">
+            <span class="fas fa-medal" aria-hidden="true"></span>
           </div>
           <div>
             <div class="d-flex align-items-center gap-2">
-              <h6 class="mb-0 fw-bold text-900">Klasemen & Podium</h6>
-              <span class="badge bg-success-subtle text-success border border-success-subtle fs--2">Live</span>
+              <h6 class="mb-0 fw-bold text-900">Klasemen &amp; Podium</h6>
+              <span class="badge rounded-pill badge-subtle-success fs-11">Live</span>
             </div>
-            <div class="fs--2 text-600">Peringkat akumulatif performa turnamen</div>
+            <div class="fs-11 text-600">Peringkat akumulatif performa turnamen</div>
           </div>
         </div>
 
-        <!-- Podium Items -->
         <div class="d-flex flex-wrap align-items-center gap-2">
-          <!-- 1st Place -->
-          <div v-if="firstPlace" class="d-flex align-items-center bg-white px-3 py-1 rounded shadow-sm border">
-            <span class="fas fa-trophy text-warning fs-0 me-2" title="Juara 1"></span>
+          <div v-if="firstPlace" class="d-flex align-items-center bg-body px-3 py-1 rounded shadow-sm border">
+            <span class="fas fa-trophy text-warning fs-9 me-2" title="Juara 1" aria-hidden="true"></span>
             <div>
-              <div class="fs--2 text-muted fw-bold text-uppercase">Juara 1</div>
-              <div class="fw-bold fs--1 text-dark text-truncate" style="max-width: 140px;" :title="firstPlace.team_name || firstPlace.name">
+              <div class="fs-11 text-600 fw-bold text-uppercase">Juara 1</div>
+              <div class="fw-bold fs-10 text-900 text-truncate" style="max-width: 150px;" :title="firstPlace.team_name || firstPlace.name">
                 {{ firstPlace.team_name || firstPlace.name }}
               </div>
             </div>
           </div>
 
-          <!-- 2nd Place -->
-          <div v-if="secondPlace" class="d-flex align-items-center bg-white px-3 py-1 rounded shadow-sm border">
-            <span class="fas fa-medal text-secondary fs-0 me-2" title="Juara 2"></span>
+          <div v-if="secondPlace" class="d-flex align-items-center bg-body px-3 py-1 rounded shadow-sm border">
+            <span class="fas fa-medal text-secondary fs-9 me-2" title="Juara 2" aria-hidden="true"></span>
             <div>
-              <div class="fs--2 text-muted fw-bold text-uppercase">Juara 2</div>
-              <div class="fw-bold fs--1 text-dark text-truncate" style="max-width: 140px;" :title="secondPlace.team_name || secondPlace.name">
+              <div class="fs-11 text-600 fw-bold text-uppercase">Juara 2</div>
+              <div class="fw-bold fs-10 text-900 text-truncate" style="max-width: 150px;" :title="secondPlace.team_name || secondPlace.name">
                 {{ secondPlace.team_name || secondPlace.name }}
               </div>
             </div>
           </div>
 
-          <!-- 3rd Place -->
-          <div v-if="thirdPlace" class="d-flex align-items-center bg-white px-3 py-1 rounded shadow-sm border">
-            <span class="fas fa-medal text-warning-emphasis fs-0 me-2" style="color: #cd7f32 !important;" title="Juara 3"></span>
+          <div v-if="thirdPlace" class="d-flex align-items-center bg-body px-3 py-1 rounded shadow-sm border">
+            <span class="fas fa-medal fs-9 me-2" style="color: #cd7f32;" title="Juara 3" aria-hidden="true"></span>
             <div>
-              <div class="fs--2 text-muted fw-bold text-uppercase">Juara 3</div>
-              <div class="fw-bold fs--1 text-dark text-truncate" style="max-width: 140px;" :title="thirdPlace.team_name || thirdPlace.name">
+              <div class="fs-11 text-600 fw-bold text-uppercase">Juara 3</div>
+              <div class="fw-bold fs-10 text-900 text-truncate" style="max-width: 150px;" :title="thirdPlace.team_name || thirdPlace.name">
                 {{ thirdPlace.team_name || thirdPlace.name }}
               </div>
             </div>
@@ -53,17 +48,16 @@
         </div>
       </div>
 
-      <!-- Pool Leaders Preview -->
-      <div v-if="poolLeaders.length > 0" class="d-flex flex-wrap gap-2 mt-2 pt-2 border-top fs--2">
-        <span class="text-600 fw-bold align-self-center me-1">Pemuncak Pool:</span>
+      <div v-if="poolLeaders.length > 0" class="d-flex flex-wrap gap-2 mt-2 pt-2 border-top fs-11">
+        <span class="text-600 fw-bold align-self-center me-1">Pemuncak Grup:</span>
         <span
           v-for="leader in poolLeaders"
           :key="leader.pool_name"
-          class="badge bg-white text-dark border px-2 py-1 shadow-sm d-flex align-items-center gap-1"
+          class="badge bg-body text-900 border px-2 py-1 shadow-sm d-inline-flex align-items-center gap-1"
         >
           <span class="text-primary fw-bold">{{ leader.pool_name }}:</span>
-          <span class="text-truncate" style="max-width: 120px;">{{ leader.team_name }}</span>
-          <span class="text-muted">({{ leader.points }} pts)</span>
+          <span class="text-truncate" style="max-width: 130px;">{{ leader.team_name }}</span>
+          <span class="text-600">({{ leader.points }} pts)</span>
         </span>
       </div>
     </div>
@@ -93,7 +87,6 @@ const props = defineProps({
 });
 
 const firstPlace = computed(() => {
-  // Check final match if finished
   if (props.finalNode?.game?.game_status === 'finished') {
     const g = props.finalNode.game;
     if (g.score_a > g.score_b) return g.team_a;
@@ -139,6 +132,6 @@ const poolLeaders = computed(() => {
 });
 
 const hasData = computed(() => {
-  return firstPlace.value || secondPlace.value || thirdPlace.value || poolLeaders.value.length > 0;
+  return Boolean(firstPlace.value || secondPlace.value || thirdPlace.value || poolLeaders.value.length > 0);
 });
 </script>

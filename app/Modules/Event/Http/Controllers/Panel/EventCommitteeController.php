@@ -27,7 +27,12 @@ class EventCommitteeController extends Controller
 
     public function index(Request $request, Event $event): View
     {
-        return view('panel.organizer.committee.index', $this->committee->listing($event, $request->user()) + ['event' => $event, 'workspace' => 'organizer', 'invitationUrl' => session('committee_invitation_url')]);
+        return view('panel.organizer.committee.index', $this->committee->listing($event, $request->user()) + [
+            'event' => $event,
+            'workspace' => 'organizer',
+            'invitationUrl' => session('committee_invitation_url'),
+            'invitationRoleName' => session('committee_invitation_role_name'),
+        ]);
     }
 
     public function store(CommitteeRoleRequest $request, Event $event): RedirectResponse
@@ -56,7 +61,10 @@ class EventCommitteeController extends Controller
     {
         app(EventCommitteeAccess::class)->authorize($event);
 
-        return back()->with('committee_invitation_url', $this->committee->invite($event, $role))->with('success', 'Link berlaku 14 hari sejak dibuat. Calon panitia tetap menunggu persetujuan.');
+        return back()
+            ->with('committee_invitation_url', $this->committee->invite($event, $role))
+            ->with('committee_invitation_role_name', $role->name)
+            ->with('success', "Link undangan jabatan {$role->name} aktif selama 14 hari. Calon panitia tetap menunggu persetujuan Anda.");
     }
 
     public function revoke(Event $event, EventCommitteeRole $role): RedirectResponse
