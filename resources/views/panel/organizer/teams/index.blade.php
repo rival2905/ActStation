@@ -332,6 +332,11 @@
                         </td>
                         <td class="align-middle text-end pe-3 text-nowrap">
                             <div class="d-inline-flex gap-1 align-items-center">
+                                @if($canCancelDraft)
+                                    <a href="{{ route($workspaceRoutePrefix.'teams.drafts.assist.show', ['event' => $event->id, 'draft' => $d->id]) }}" class="btn btn-xs btn-falcon-primary" title="Bantu lengkapi data, berkas, roster & daftarkan tim">
+                                        <span class="fas fa-hands-helping me-1"></span>Bantu Lengkapi
+                                    </a>
+                                @endif
                                 <a href="{{ route($workspaceRoutePrefix.'teams.inspection.show', ['event' => $event->id, 'kind' => 'draft', 'id' => $d->id]) }}" class="btn btn-xs btn-falcon-default">
                                     <span class="fas fa-eye me-1"></span>Lihat
                                 </a>
@@ -895,6 +900,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 : '';
 
             const followUpHtml = [
+                (d.can_assist && d.assist_url)
+                    ? `<a href="${escapeHtml(d.assist_url)}" class="btn btn-xs btn-falcon-primary" title="Bantu lengkapi data, berkas, roster & daftarkan tim"><span class="fas fa-hands-helping me-1"></span>Bantu Lengkapi</a>`
+                    : '',
                 `<a href="${escapeHtml(d.inspection_url)}" class="btn btn-xs btn-falcon-default"><span class="fas fa-eye me-1"></span>Lihat</a>`,
                 d.wa_follow_up_url
                     ? `<a href="${escapeHtml(d.wa_follow_up_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-falcon-default text-success" title="Hubungi PIC via WhatsApp"><span class="fab fa-whatsapp me-1"></span>Hubungi PIC</a>`

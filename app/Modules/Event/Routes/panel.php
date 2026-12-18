@@ -16,6 +16,7 @@ use App\Modules\Event\Http\Controllers\Panel\EventPersonnelSettingsController;
 use App\Modules\Event\Http\Controllers\Panel\EventVenueController;
 use App\Modules\Event\Http\Controllers\Panel\OrganizerCategoryController;
 use App\Modules\Event\Http\Controllers\Panel\OrganizerDocumentController;
+use App\Modules\Event\Http\Controllers\Panel\OrganizerDraftAssistController;
 use App\Modules\Event\Http\Controllers\Panel\OrganizerEventController;
 use App\Modules\Event\Http\Controllers\Panel\OrganizerGateScannerController;
 use App\Modules\Event\Http\Controllers\Panel\OrganizerKycController;
@@ -170,6 +171,16 @@ Route::middleware(['auth', 'EnsurePanelAccess'])->group(function (): void {
         Route::post('events/{event}/teams/{participant}/request-revision', [OrganizerTeamController::class, 'requestRevision'])->name('teams.requestRevision');
         Route::post('events/{event}/teams/{participant}/confirm-manual-payment', [OrganizerTeamController::class, 'confirmManualPayment'])->name('teams.confirmManualPayment');
         Route::delete('events/{event}/teams/drafts/{draft}', [OrganizerTeamController::class, 'destroyDraft'])->name('teams.drafts.destroy');
+        Route::get('events/{event}/teams/drafts/{draft}/assist', [OrganizerDraftAssistController::class, 'show'])->name('teams.drafts.assist.show');
+        Route::put('events/{event}/teams/drafts/{draft}/assist/info', [OrganizerDraftAssistController::class, 'updateInfo'])->name('teams.drafts.assist.info');
+        Route::post('events/{event}/teams/drafts/{draft}/assist/team-document', [OrganizerDraftAssistController::class, 'uploadTeamDocument'])->name('teams.drafts.assist.team-document');
+        Route::post('events/{event}/teams/drafts/{draft}/assist/athlete-document', [OrganizerDraftAssistController::class, 'uploadAthleteDocument'])->name('teams.drafts.assist.athlete-document');
+        Route::post('events/{event}/teams/drafts/{draft}/assist/members', [OrganizerDraftAssistController::class, 'addMember'])->name('teams.drafts.assist.members.add');
+        Route::put('events/{event}/teams/drafts/{draft}/assist/members/{userId}', [OrganizerDraftAssistController::class, 'updateMember'])->whereNumber('userId')->name('teams.drafts.assist.members.update');
+        Route::delete('events/{event}/teams/drafts/{draft}/assist/members/{userId}', [OrganizerDraftAssistController::class, 'removeMember'])->whereNumber('userId')->name('teams.drafts.assist.members.remove');
+        Route::post('events/{event}/teams/drafts/{draft}/assist/personnel', [OrganizerDraftAssistController::class, 'addPersonnel'])->name('teams.drafts.assist.personnel.add');
+        Route::delete('events/{event}/teams/drafts/{draft}/assist/personnel/{index}', [OrganizerDraftAssistController::class, 'removePersonnel'])->whereNumber('index')->name('teams.drafts.assist.personnel.remove');
+        Route::post('events/{event}/teams/drafts/{draft}/assist/submit', [OrganizerDraftAssistController::class, 'submitDraft'])->name('teams.drafts.assist.submit');
         Route::delete('events/{event}/teams/{participant}', [OrganizerTeamController::class, 'destroy'])->name('teams.destroy');
 
         // Scheduling

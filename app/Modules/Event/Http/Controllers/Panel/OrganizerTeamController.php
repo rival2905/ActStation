@@ -189,6 +189,11 @@ class OrganizerTeamController extends Controller
                             'kind' => 'draft',
                             'id' => $d->id,
                         ]),
+                        'assist_url' => $canCancelDrafts ? route($workspaceRoutePrefix.'teams.drafts.assist.show', [
+                            'event' => $event->id,
+                            'draft' => $d->id,
+                        ]) : null,
+                        'can_assist' => $canCancelDrafts,
                         'cancel_url' => $canCancelDrafts ? route($workspaceRoutePrefix.'teams.drafts.destroy', [
                             'event' => $event->id,
                             'draft' => $d->id,
