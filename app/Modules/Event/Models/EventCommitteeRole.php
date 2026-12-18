@@ -6,6 +6,7 @@ namespace App\Modules\Event\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class EventCommitteeRole extends Model
 {
@@ -19,5 +20,10 @@ class EventCommitteeRole extends Model
     public function event(): BelongsTo
     {
         return $this->belongsTo(Event::class);
+    }
+
+    public function members(): HasMany
+    {
+        return $this->hasMany(EventCommitteeMember::class, 'event_committee_role_id');
     }
 }
