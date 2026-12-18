@@ -958,7 +958,8 @@ class OrganizerTeamController extends Controller
 
             $allDrafts = $draftsQuery->get();
             $draftCommunities = [];
-            foreach ($allDrafts->pluck('community_id')->filter()->unique() as $cid) {
+            $draftCommunityIds = $allDrafts->pluck('community_id')->filter()->unique()->values()->all();
+            foreach ($draftCommunityIds as $cid) {
                 $draftCommunities[$cid] = $this->communityLookup->find((int) $cid);
             }
 
@@ -981,24 +982,154 @@ class OrganizerTeamController extends Controller
                 })->values();
             }
 
-            $draftRows = $allDrafts->values()->map(function (RegistrationDraft $d, int $idx) use ($draftCommunities): array {
+            // Preload data to compute exact missing items ("Yang Harus Dilengkapi") per draft
+            $draftRequiredCodes = $allDrafts
+                ->flatMap(fn (RegistrationDraft $d): array => (array) ($d->category?->required_documents ?? []))
+                ->unique()
+                ->values()
+                ->all();
+
+            $draftDocTypes = DocumentType::query()
+                ->whereIn('code', $draftRequiredCodes ?: ['__none__'])
+                ->get()
+                ->keyBy('code');
+
+            $draftMemberIds = $allDrafts
+                ->flatMap(fn (RegistrationDraft $d): array => collect((array) ($d->safePayload()['members'] ?? []))->pluck('user_id')->filter()->all())
+                ->map(fn ($id): int => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+
+            $draftAthleteVaultDocs = Document::query()
+                ->where('is_public', false)
+                ->where('documentable_type', User::class)
+                ->whereIn('documentable_id', $draftMemberIds ?: [-1])
+                ->whereIn('category', $draftRequiredCodes ?: ['__none__'])
+                ->get(['documentable_id', 'category'])
+                ->groupBy('documentable_id')
+                ->map(fn ($items) => $items->pluck('category')->unique()->all());
+
+            $draftRows = $allDrafts->values()->map(function (RegistrationDraft $d, int $idx) use (
+                $draftCommunities,
+                $draftDocTypes,
+                $draftAthleteVaultDocs
+            ): array {
                 $payload = $d->safePayload();
                 $comm = $draftCommunities[$d->community_id] ?? null;
+                $teamName = trim((string) ($payload['team_name'] ?? ''));
+                $members = (array) ($payload['members'] ?? []);
+                $membersCount = count($members);
+                $personnelCount = count((array) ($payload['personnel'] ?? []));
+                $minRoster = (int) ($d->category?->min_roster ?? 0);
+
+                $draftFiles = [];
+                try {
+                    $rawFiles = $d->files;
+                    if (is_array($rawFiles)) {
+                        $draftFiles = $rawFiles;
+                    }
+                } catch (DecryptException) {
+                    $draftFiles = [];
+                }
+
+                $missingItems = [];
+
+                if ($teamName === '' || mb_strtolower($teamName) === 'tanpa nama') {
+                    $missingItems[] = 'Isi nama tim';
+                }
+
+                if ($minRoster > 0 && $membersCount < $minRoster) {
+                    if ($membersCount === 0) {
+                        $missingItems[] = "Belum ada atlet di roster (minimal {$minRoster} atlet)";
+                    } else {
+                        $shortBy = $minRoster - $membersCount;
+                        $missingItems[] = "Tambah minimal {$shortBy} atlet lagi ({$membersCount}/{$minRoster})";
+                    }
+                } elseif ($membersCount === 0) {
+                    $missingItems[] = 'Belum ada atlet di roster';
+                }
+
+                // Required team & athlete documents check
+                $actualSubtype = (string) ($comm?->subtype ?? '');
+                $applicableTeamCodes = [];
+                $applicableAthleteCodes = [];
+                foreach ((array) ($d->category?->required_documents ?? []) as $code) {
+                    $dt = $draftDocTypes->get($code);
+                    if ($dt && ($actualSubtype === '' || $dt->appliesToEntity($actualSubtype))) {
+                        if ($dt->scope === 'team') {
+                            $applicableTeamCodes[] = $code;
+                        } elseif ($dt->scope === 'athlete') {
+                            $applicableAthleteCodes[] = $code;
+                        }
+                    }
+                }
+
+                $stagedTeamDocs = (array) ($draftFiles['team_documents'] ?? []);
+                foreach ($applicableTeamCodes as $code) {
+                    if (empty($stagedTeamDocs[$code])) {
+                        $label = $draftDocTypes->get($code)?->name ?? $code;
+                        $missingItems[] = "Unggah dokumen tim: {$label}";
+                    }
+                }
+
+                if ($membersCount > 0 && ! empty($applicableAthleteCodes)) {
+                    $stagedAthleteDocs = (array) ($draftFiles['athlete_documents'] ?? []);
+                    $incompleteAthletes = 0;
+                    $missingDocLabels = [];
+
+                    foreach ($members as $member) {
+                        $uid = (int) ($member['user_id'] ?? 0);
+                        if ($uid <= 0) {
+                            continue;
+                        }
+                        $vaultCats = (array) ($draftAthleteVaultDocs->get($uid) ?? []);
+                        $stagedCats = array_keys((array) ($stagedAthleteDocs[$uid] ?? $stagedAthleteDocs[(string) $uid] ?? []));
+                        $haveCats = array_unique(array_merge($vaultCats, $stagedCats));
+
+                        $athleteMissing = false;
+                        foreach ($applicableAthleteCodes as $code) {
+                            if (! in_array($code, $haveCats, true)) {
+                                $athleteMissing = true;
+                                $missingDocLabels[$code] = $draftDocTypes->get($code)?->name ?? $code;
+                            }
+                        }
+                        if ($athleteMissing) {
+                            $incompleteAthletes++;
+                        }
+                    }
+
+                    if ($incompleteAthletes > 0) {
+                        $labelList = implode(', ', array_values($missingDocLabels));
+                        $missingItems[] = "{$incompleteAthletes} atlet belum lengkap berkas ({$labelList})";
+                    }
+                }
+
+                if ($personnelCount === 0) {
+                    $missingItems[] = 'Tambahkan pelatih / ofisial tim';
+                }
+
+                if ($d->isExpired()) {
+                    $missingItems[] = 'Draft kedaluwarsa (perlu perbarui / buat ulang)';
+                }
 
                 return [
                     'no' => $idx + 1,
                     'draft_id' => substr((string) $d->id, 0, 8),
-                    'team_name' => (string) ($payload['team_name'] ?? 'Tanpa Nama'),
+                    'team_name' => $teamName !== '' ? $teamName : 'Tanpa Nama',
                     'category' => (string) ($d->category?->name ?? '-'),
                     'community' => $comm ? (string) $comm->name : 'Komunitas #'.$d->community_id.' (Tidak ditemukan)',
                     'account_name' => (string) ($d->user?->name ?? '-'),
                     'account_email' => (string) ($d->user?->email ?? '-'),
                     'contact_person' => (string) ($payload['contact_person'] ?? $d->user?->name ?? '-'),
                     'contact_phone' => (string) ($payload['contact_phone'] ?? $d->user?->phone_number ?? '-'),
-                    'members_count' => count((array) ($payload['members'] ?? [])),
+                    'members_count' => $membersCount,
+                    'min_roster' => $minRoster,
                     'status' => $d->isExpired() ? 'Kedaluwarsa' : 'Sedang Mengisi',
                     'updated_at' => $d->updated_at?->format('d/m/Y H:i') ?? '-',
                     'expires_at' => $d->expires_at?->format('d/m/Y H:i') ?? '-',
+                    'missing_items' => $missingItems,
+                    'missing_summary' => empty($missingItems) ? 'Lengkap — tinggal klik Daftarkan Tim' : implode('; ', $missingItems),
                 ];
             });
 
@@ -1032,6 +1163,7 @@ class OrganizerTeamController extends Controller
                     'No. HP / WhatsApp',
                     'Jumlah Atlet di Draft',
                     'Status Draft',
+                    'Yang Harus Dilengkapi',
                     'Terakhir Diperbarui',
                     'Kedaluwarsa',
                     'Catatan Follow-up Panitia',
@@ -1050,6 +1182,7 @@ class OrganizerTeamController extends Controller
                         $row['contact_phone'],
                         $row['members_count'],
                         $row['status'],
+                        $row['missing_summary'],
                         $row['updated_at'],
                         $row['expires_at'],
                         '',
@@ -1608,11 +1741,11 @@ class OrganizerTeamController extends Controller
         $draftCsv = $this->buildCsvString([
             'No', 'ID Draft', 'Nama Tim (Draft)', 'Kategori', 'Komunitas / Sekolah',
             'Akun Pendaftar', 'Email Pendaftar', 'Kontak PIC', 'No. HP / WhatsApp',
-            'Jumlah Atlet di Draft', 'Status Draft', 'Terakhir Diperbarui', 'Kedaluwarsa',
+            'Jumlah Atlet di Draft', 'Status Draft', 'Yang Harus Dilengkapi', 'Terakhir Diperbarui', 'Kedaluwarsa',
         ], $draftRows->map(fn (array $row): array => [
             $row['no'], $row['draft_id'], $row['team_name'], $row['category'], $row['community'],
             $row['account_name'], $row['account_email'], $row['contact_person'], $row['contact_phone'],
-            $row['members_count'], $row['status'], $row['updated_at'], $row['expires_at'],
+            $row['members_count'], $row['status'], $row['missing_summary'], $row['updated_at'], $row['expires_at'],
         ])->all());
         $zip->addFromString('01_Daftar_Draft_Tim.csv', $draftCsv);
 

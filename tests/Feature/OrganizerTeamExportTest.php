@@ -124,6 +124,7 @@ test('organizer can export registered teams summary roster and print checklist p
     $draftCsv = $draftResponse->streamedContent();
     expect($draftCsv)->toContain('Tim Draft Uji')
         ->and($draftCsv)->toContain('PIC Draft')
+        ->and($draftCsv)->toContain('Yang Harus Dilengkapi')
         ->and($draftCsv)->toContain('Catatan Follow-up Panitia');
 
     // Print checklist view (drafts)
@@ -131,7 +132,9 @@ test('organizer can export registered teams summary roster and print checklist p
         ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'drafts', 'scope' => 'print']))
         ->assertOk()
         ->assertSee('Daftar Follow-Up Draft Pendaftaran')
-        ->assertSee('Tim Draft Uji');
+        ->assertSee('Yang Harus Dilengkapi')
+        ->assertSee('Tim Draft Uji')
+        ->assertSee('Tambahkan pelatih / ofisial tim');
 });
 
 test('organizer complete ZIP export bundles teams rosters and only category-scoped documents', function (): void {

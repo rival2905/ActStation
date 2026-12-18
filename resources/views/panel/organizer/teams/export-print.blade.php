@@ -126,14 +126,13 @@
         <table>
             <thead>
                 <tr>
-                    <th class="text-center" style="width: 30px;">No</th>
-                    <th>Nama Tim (Draft)</th>
-                    <th>Kategori</th>
-                    <th>Komunitas / Sekolah</th>
-                    <th>Kontak PIC &amp; WA</th>
+                    <th class="text-center" style="width: 26px;">No</th>
+                    <th style="width: 150px;">Nama Tim &amp; Kategori</th>
+                    <th style="width: 150px;">Komunitas / Sekolah</th>
+                    <th style="width: 130px;">Kontak PIC &amp; WA</th>
                     <th class="text-center" style="width: 55px;">Atlet</th>
-                    <th style="width: 95px;">Status Draft</th>
-                    <th style="width: 150px;">Catatan Follow-Up Panitia</th>
+                    <th>Yang Harus Dilengkapi</th>
+                    <th style="width: 115px;">Catatan Follow-Up</th>
                 </tr>
             </thead>
             <tbody>
@@ -142,9 +141,9 @@
                         <td class="text-center">{{ $row['no'] }}</td>
                         <td>
                             <strong>{{ $row['team_name'] }}</strong><br>
-                            <span style="color:#64748b;font-size:10px;">#{{ $row['draft_id'] }}</span>
+                            <span style="color:#475569;font-size:10px;">{{ $row['category'] }}</span><br>
+                            <span style="color:#64748b;font-size:10px;">#{{ $row['draft_id'] }} &bull; {{ $row['status'] }}</span>
                         </td>
-                        <td>{{ $row['category'] }}</td>
                         <td>
                             {{ $row['community'] }}<br>
                             <span style="color:#64748b;font-size:10px;">{{ $row['account_email'] }}</span>
@@ -153,13 +152,27 @@
                             {{ $row['contact_person'] }}<br>
                             <strong>{{ $row['contact_phone'] }}</strong>
                         </td>
-                        <td class="text-center">{{ $row['members_count'] }}</td>
-                        <td>{{ $row['status'] }}</td>
+                        <td class="text-center">
+                            <strong>{{ $row['members_count'] }}</strong>@if(!empty($row['min_roster']))/{{ $row['min_roster'] }}@endif
+                        </td>
+                        <td>
+                            @if(empty($row['missing_items']))
+                                <span style="display:inline-block;padding:2px 6px;border-radius:3px;background:#dcfce7;color:#166534;font-weight:700;font-size:10px;">
+                                    ✓ Lengkap — Tinggal klik "Daftarkan Tim"
+                                </span>
+                            @else
+                                <ul style="margin:0;padding-left:15px;line-height:1.45;">
+                                    @foreach($row['missing_items'] as $item)
+                                        <li>{{ $item }}</li>
+                                    @endforeach
+                                </ul>
+                            @endif
+                        </td>
                         <td class="sign-cell"></td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="text-center" style="padding: 18px; color: #64748b;">Tidak ada draft yang sesuai filter.</td>
+                        <td colspan="7" class="text-center" style="padding: 18px; color: #64748b;">Tidak ada draft yang sesuai filter.</td>
                     </tr>
                 @endforelse
             </tbody>
