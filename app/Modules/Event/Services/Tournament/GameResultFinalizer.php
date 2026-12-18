@@ -66,6 +66,10 @@ class GameResultFinalizer
                 || ($gameModel->phase?->phase_type === 'knockout')
                 || ($gameModel->phase?->phase_type === 'placement');
 
+            if ($gameModel->is_bye || $gameModel->game_status === 'bye') {
+                throw new InvalidArgumentException('Pertandingan BYE lolos otomatis dan tidak memerlukan input skor.');
+            }
+
             if ($isKnockout) {
                 if ($scoreA === $scoreB) {
                     throw new InvalidArgumentException('Skor seri tidak diperbolehkan pada babak knockout.');

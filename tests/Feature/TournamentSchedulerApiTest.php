@@ -489,3 +489,77 @@ test('storePhase idempoten dan tidak melempar 1062 duplicate entry saat dipanggi
     expect($phases->count())->toBe(1)
         ->and($phases->first()->name)->toBe('Babak Knockout Terupdate');
 });
+
+test('API bagan gugur menerima peserta ganjil (11 tim), mendukung reseeding ke 12 tim, dan menjadwalkan laga aktif saja', function (): void {
+    $this->actingAs($this->admin);
+    $base = '/admin/events/'.$this->event->id.'/scheduler/api';
+
+    $venue = DB::table('venues')->insertGetId(['name' => 'GOR Odd Test', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+    $court = DB::table('venue_courts')->insertGetId(['venue_id' => $venue, 'name' => 'Lap A', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+    app(EventVenueService::class)->sync($this->event, [$venue], [$court]);
+    $this->postJson($base.'/schedule-settings', [
+        'start_time' => '08:00',
+        'end_time_daily' => '22:00',
+        'break_between_games' => 0,
+        'durations' => ['knockout' => 60],
+        'venue_court_ids' => [$court],
+    ])->assertSuccessful();
+
+    $teams = EventParticipant::factory()->count(12)->create([
+        'event_id' => $this->event->id,
+        'event_category_id' => $this->category->id,
+        'status' => 'confirmed',
+    ])->pluck('id')->all();
+
+    // Generate bagan untuk 11 tim (ganjil) + perebutan juara 3 -> struktur 16 slot (5 BYE)
+    $phaseRes = $this->postJson($base.'/phases', [
+        'event_category_id' => $this->category->id,
+        'name' => 'Babak Gugur 11 Tim',
+        'phase_type' => 'knockout',
+        'generate' => true,
+        'config' => [
+            'bracket_size' => 11,
+            'team_count' => 11,
+            'third_place_match' => true,
+        ],
+    ])->assertSuccessful();
+
+    $phaseId = $phaseRes->json('data.id');
+    expect($phaseRes->json('data.config.team_count'))->toBe(11)
+        ->and($phaseRes->json('data.config.bracket_size'))->toBe(16);
+
+    // Seed 11 tim via assign-teams
+    $this->postJson($base.'/assign-teams', [
+        'phase_id' => $phaseId,
+        'teams' => array_slice($teams, 0, 11),
+    ])->assertOk();
+
+    expect(Game::where('tournament_phase_id', $phaseId)->where('is_bye', true)->count())->toBe(5)
+        ->and(Game::where('tournament_phase_id', $phaseId)->where('is_bye', false)->count())->toBe(11);
+
+    // Seed #5 mendapat BYE saat 11 tim (lawan slot #12), cek masuk QF lalu reseed ke 12 tim
+    $seed5ByePresent = Game::where('tournament_phase_id', $phaseId)
+        ->where('is_bye', true)
+        ->where('team_a_id', $teams[4])
+        ->exists();
+    expect($seed5ByePresent)->toBeTrue();
+
+    // Re-seed ke 12 tim: BYE turun menjadi 4, laga aktif 12 (11 knockout + 3rd place)
+    $this->postJson($base.'/assign-teams', [
+        'phase_id' => $phaseId,
+        'teams' => $teams,
+    ])->assertOk();
+
+    expect(TournamentPhase::findOrFail($phaseId)->config['team_count'])->toBe(12)
+        ->and(Game::where('tournament_phase_id', $phaseId)->where('is_bye', true)->count())->toBe(4)
+        ->and(Game::where('tournament_phase_id', $phaseId)->where('is_bye', false)->count())->toBe(12);
+
+    // Recalculate schedule hanya mengisi game non-BYE
+    $this->postJson($base.'/schedule/recalculate', ['category_id' => $this->category->id])->assertOk();
+
+    $byeScheduled = Game::where('tournament_phase_id', $phaseId)->where('is_bye', true)->whereNotNull('game_time')->count();
+    $playableScheduled = Game::where('tournament_phase_id', $phaseId)->where('is_bye', false)->whereNotNull('game_time')->count();
+
+    expect($byeScheduled)->toBe(0)
+        ->and($playableScheduled)->toBe(12);
+});

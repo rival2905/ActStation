@@ -552,3 +552,88 @@ test('ScheduleCalculator tidak menaruh dua game di court yang sama pada slot sam
         expect($secondGameStart->gte($firstGameEnd->copy()->addMinutes(60)))->toBeTrue();
     }
 });
+
+test('BracketGenerator dan BracketSeeder mendukung jumlah tim ganjil (3 dan 11 tim) serta BYE otomatis', function (): void {
+    $user = User::factory()->create();
+    $event = Event::factory()->create(['user_id' => $user->id]);
+    $category = EventCategory::factory()->create(['event_id' => $event->id]);
+
+    // Case 1: 3 tim (1 BYE, tanpa 3rd place match meski requested=true karena tim < 4)
+    $phaseThree = TournamentPhase::create([
+        'event_id' => $event->id,
+        'event_category_id' => $category->id,
+        'name' => 'Gugur 3 Tim',
+        'phase_type' => 'knockout',
+        'phase_order' => 1,
+        'status' => 'draft',
+        'config' => ['bracket_size' => 3, 'third_place_match' => true],
+    ]);
+
+    $gen = new BracketGenerator;
+    $gen->generate($phaseThree);
+    $phaseThree->refresh();
+
+    expect($phaseThree->config['team_count'])->toBe(3)
+        ->and($phaseThree->config['bracket_size'])->toBe(4)
+        ->and(BracketNode::where('tournament_phase_id', $phaseThree->id)->where('phase', 'knockout')->count())->toBe(3)
+        ->and(BracketNode::where('tournament_phase_id', $phaseThree->id)->where('phase', 'third_place')->count())->toBe(0)
+        ->and(Game::where('tournament_phase_id', $phaseThree->id)->where('is_bye', true)->count())->toBe(1);
+
+    // Case 2: 11 tim (struktur 16 slot -> 5 BYE ronde 1, 10 laga aktif)
+    $category11 = EventCategory::factory()->create(['event_id' => $event->id]);
+    $phaseEleven = TournamentPhase::create([
+        'event_id' => $event->id,
+        'event_category_id' => $category11->id,
+        'name' => 'Gugur 11 Tim',
+        'phase_type' => 'knockout',
+        'phase_order' => 1,
+        'status' => 'draft',
+        'config' => ['bracket_size' => 11, 'third_place_match' => false],
+    ]);
+
+    $gen->generate($phaseEleven);
+    $phaseEleven->refresh();
+
+    expect($phaseEleven->config['team_count'])->toBe(11)
+        ->and($phaseEleven->config['bracket_size'])->toBe(16);
+
+    $r1ByesBeforeSeed = Game::where('tournament_phase_id', $phaseEleven->id)->where('is_bye', true)->get();
+    expect($r1ByesBeforeSeed)->toHaveCount(5);
+
+    $teams = EventParticipant::factory()->count(11)->create([
+        'event_id' => $event->id,
+        'event_category_id' => $category11->id,
+    ]);
+    $teamIds = $teams->pluck('id')->all();
+
+    $seeder = new BracketSeeder;
+    $seeder->seed($phaseEleven, $teamIds, crossPool: false);
+
+    // Seed #1..#5 otomatis lolos ke Quarterfinals (round 2)
+    $qfGames = Game::query()
+        ->where('tournament_phase_id', $phaseEleven->id)
+        ->where('round_label', 'Quarterfinals')
+        ->get();
+
+    $qfTeams = $qfGames->pluck('team_a_id')->merge($qfGames->pluck('team_b_id'))->filter()->all();
+    foreach (array_slice($teamIds, 0, 5) as $topSeedId) {
+        expect($qfTeams)->toContain($topSeedId);
+    }
+
+    // Input skor BYE harus ditolak
+    $byeGame = Game::where('tournament_phase_id', $phaseEleven->id)->where('is_bye', true)->firstOrFail();
+    $finalizer = new GameResultFinalizer;
+    expect(fn () => $finalizer->finalize($byeGame->id, 20, 0))
+        ->toThrow(InvalidArgumentException::class, 'BYE');
+
+    // Finalize laga aktif ronde 1 memajukan pemenang ke Quarterfinals
+    $activeR1Game = Game::where('tournament_phase_id', $phaseEleven->id)
+        ->where('round_label', 'Round of 16')
+        ->where('is_bye', false)
+        ->firstOrFail();
+    $finalizer->finalize($activeR1Game->id, 68, 54);
+    $r1Node = BracketNode::where('game_id', $activeR1Game->id)->firstOrFail();
+    $nextQfGame = Game::findOrFail(BracketNode::findOrFail($r1Node->next_node_id)->game_id);
+    $slotField = $r1Node->next_slot === 'b' ? 'team_b_id' : 'team_a_id';
+    expect($nextQfGame->{$slotField})->toBe($activeR1Game->team_a_id);
+});

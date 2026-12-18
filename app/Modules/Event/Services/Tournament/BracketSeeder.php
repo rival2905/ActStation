@@ -28,6 +28,7 @@ class BracketSeeder
             }
 
             $bracketSize = $nodes->count() * 2;
+            $slots = $this->getSeedSlots($bracketSize);
             $pairings = [];
 
             $isPoolStructure = $this->isPoolStructure($standingsOrTeams);
@@ -36,7 +37,7 @@ class BracketSeeder
                 $pairings = $this->buildCrossPoolPairings($standingsOrTeams, $nodes->count());
             } else {
                 $teamList = $this->normalizeTeamsList($standingsOrTeams);
-                $pairings = $this->buildStandardPairings($teamList, $bracketSize);
+                $pairings = $this->buildStandardPairings($teamList, $slots);
             }
 
             foreach ($nodes as $index => $node) {
@@ -53,7 +54,7 @@ class BracketSeeder
                 $byeTeamId = $teamA ?? $teamB;
 
                 // Remove an earlier automatic advance before re-seeding an unplayed bracket.
-                if ($game->is_bye && $node->next_node_id) {
+                if ($game->is_bye && $node->next_node_id && $game->team_a_id !== null) {
                     $next = BracketNode::with('game')->find($node->next_node_id);
                     $slot = $node->next_slot === 'b' ? 'team_b_id' : 'team_a_id';
                     if ($next?->game && $next->game->game_status === 'scheduled' && $next->game->{$slot} === $game->team_a_id) {
@@ -64,8 +65,11 @@ class BracketSeeder
                     $game->update([
                         'team_a_id' => $byeTeamId,
                         'team_b_id' => null,
+                        'team_b_label' => 'BYE',
                         'is_bye' => true,
                         'game_status' => 'bye',
+                        'game_time' => null,
+                        'venue_court_id' => null,
                     ]);
 
                     $node->update(['node_type' => 'bye']);
@@ -79,12 +83,19 @@ class BracketSeeder
                         }
                     }
                 } else {
-                    $game->update([
+                    $updateData = [
                         'team_a_id' => $teamA,
                         'team_b_id' => $teamB,
                         'is_bye' => false,
                         'game_status' => 'scheduled',
-                    ]);
+                    ];
+                    if ($game->team_b_label === 'BYE') {
+                        $seedB = $slots[($index * 2) + 1] ?? null;
+                        if ($seedB !== null) {
+                            $updateData['team_b_label'] = "Seed {$seedB}";
+                        }
+                    }
+                    $game->update($updateData);
 
                     $node->update(['node_type' => 'match']);
                 }
@@ -235,13 +246,9 @@ class BracketSeeder
     }
 
     /**
-     * Standard seeding bracket slot assignment.
-     * Generates: M1: [1, 8], M2: [4, 5], M3: [2, 7], M4: [3, 6] for size 8.
-     *
-     * @param  array<int, ?int>  $teamList
-     * @return array<int, array{0: ?int, 1: ?int}>
+     * @return array<int, int>
      */
-    private function buildStandardPairings(array $teamList, int $bracketSize): array
+    private function getSeedSlots(int $bracketSize): array
     {
         $slots = [1, 2];
         while (count($slots) < $bracketSize) {
@@ -254,8 +261,21 @@ class BracketSeeder
             $slots = $newSlots;
         }
 
+        return $slots;
+    }
+
+    /**
+     * Standard seeding bracket slot assignment.
+     * Generates: M1: [1, 8], M2: [4, 5], M3: [2, 7], M4: [3, 6] for size 8.
+     *
+     * @param  array<int, ?int>  $teamList
+     * @param  array<int, int>  $slots
+     * @return array<int, array{0: ?int, 1: ?int}>
+     */
+    private function buildStandardPairings(array $teamList, array $slots): array
+    {
         $pairings = [];
-        $totalMatches = (int) ($bracketSize / 2);
+        $totalMatches = intdiv(count($slots), 2);
 
         for ($m = 0; $m < $totalMatches; $m++) {
             $seedA = $slots[$m * 2];

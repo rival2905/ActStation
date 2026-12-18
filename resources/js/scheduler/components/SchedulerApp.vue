@@ -177,10 +177,14 @@
       </div>
 
       <!-- Bracket Capacity Mismatch Banner -->
-      <div v-if="tab === 'bracket' && bracketOversized && !knockoutLocked" class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3 fs-10 d-print-none" role="alert">
-        <div>
+      <div v-if="tab === 'bracket' && (bracketOversized || bracketUndersized) && !knockoutLocked" class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 px-3 mb-3 fs-10 d-print-none" role="alert">
+        <div v-if="bracketOversized">
           <span class="fas fa-exclamation-triangle me-1" aria-hidden="true"></span>
-          Kapasitas bagan saat ini <strong>{{ bracketCapacity }} tim</strong> (membutuhkan minimal <strong>{{ Math.floor(bracketCapacity / 2) + 1 }}</strong> tim untuk ditempatkan), sedangkan tim tersedia berjumlah <strong>{{ eligible.length }}</strong>. Sesuaikan kapasitas ke <strong>{{ recommendedKnockoutSize }} tim</strong> agar semua tim dapat ditempatkan.
+          Struktur bagan saat ini <strong>{{ bracketCapacity }} slot</strong> (membutuhkan minimal <strong>{{ Math.floor(bracketCapacity / 2) + 1 }}</strong> tim untuk ditempatkan), sedangkan tim tersedia berjumlah <strong>{{ eligible.length }}</strong>. Sesuaikan bagan ke <strong>{{ recommendedKnockoutSize }} tim</strong> agar semua tim dapat ditempatkan.
+        </div>
+        <div v-else>
+          <span class="fas fa-exclamation-triangle me-1" aria-hidden="true"></span>
+          Kapasitas bagan saat ini hanya menampung <strong>{{ bracketCapacity }} tim</strong>, sedangkan kategori ini memiliki <strong>{{ eligible.length }} tim</strong> siap bertanding. Perbesar bagan ke <strong>{{ recommendedKnockoutSize }} tim</strong>.
         </div>
         <button type="button" class="btn btn-xs btn-warning text-dark fw-bold flex-shrink-0" :disabled="busy" @click="resizeKnockoutBracket">
           Sesuaikan ke {{ recommendedKnockoutSize }} tim
@@ -237,7 +241,7 @@
         </div>
       </div>
 
-      <BracketCanvas v-else-if="tab === 'bracket' && bracketNodes.length" :nodes="bracketNodes" @open-score="openScore" @edit-game="editGame" />
+      <BracketCanvas v-else-if="tab === 'bracket' && bracketNodes.length" :nodes="bracketNodes" :phase="knockoutPhase" @open-score="openScore" @edit-game="editGame" />
 
       <PoolStage
         v-else-if="tab === 'pools' && pools.length"
@@ -384,11 +388,11 @@
 
           <!-- Modal: Tempatkan Tim (Seeding) -->
           <div v-if="modal === 'seed'">
-            <div v-if="eligible.length <= Math.floor(seeds.length / 2)" class="alert alert-warning py-2 px-3 mb-3 fs-10">
+            <div v-if="eligible.length <= Math.floor(bracketCapacity / 2)" class="alert alert-warning py-2 px-3 mb-3 fs-10">
               <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div>
                   <span class="fas fa-exclamation-triangle me-1" aria-hidden="true"></span>
-                  Bagan ini berkapasitas <strong>{{ seeds.length }} slot</strong> sehingga wajib terisi minimal <strong>{{ Math.floor(seeds.length / 2) + 1 }}</strong> tim. Tim tersedia saat ini hanya <strong>{{ eligible.length }}</strong>.
+                  Bagan ini berkapasitas <strong>{{ bracketCapacity }} slot</strong> sehingga wajib terisi minimal <strong>{{ minSeedCount }}</strong> tim. Tim tersedia saat ini hanya <strong>{{ eligible.length }}</strong>.
                 </div>
                 <button v-if="eligible.length >= 2 && !knockoutLocked" type="button" class="btn btn-xs btn-warning text-dark fw-bold" @click="resizeFromSeedModal">
                   Ubah ke {{ recommendedKnockoutSize }} tim
@@ -397,9 +401,18 @@
             </div>
 
             <div class="border rounded p-2 px-3 bg-body-tertiary mb-3">
-              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <div class="fs-11 text-700">
-                  Terisi: <strong>{{ seeds.filter(Boolean).length }} / {{ seeds.length }}</strong> (min. {{ Math.floor(seeds.length / 2) + 1 }} berurutan; kosong di akhir jadi bye).
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <span class="fs-11 fw-semi-bold text-800">Jumlah Slot Tim:</span>
+                  <div class="btn-group btn-group-sm" role="group" aria-label="Atur jumlah tim bagan">
+                    <button type="button" class="btn btn-falcon-default px-2" :disabled="seeds.length <= minSeedCount" @click="removeSeedSlot" title="Kurangi 1 tim" aria-label="Kurangi jumlah tim">
+                      <span class="fas fa-minus" aria-hidden="true"></span>
+                    </button>
+                    <span class="btn btn-falcon-default disabled fw-bold fs-11 px-2 text-900">{{ seeds.length }} tim</span>
+                    <button type="button" class="btn btn-falcon-default px-2" :disabled="seeds.length >= maxSeedCount" @click="addSeedSlot" title="Tambah 1 tim" aria-label="Tambah jumlah tim">
+                      <span class="fas fa-plus" aria-hidden="true"></span>
+                    </button>
+                  </div>
                 </div>
                 <div class="d-flex flex-wrap gap-1">
                   <button type="button" class="btn btn-xs btn-falcon-primary" :disabled="!eligible.length" @click="autoFillSeeds">
@@ -413,16 +426,28 @@
                   </button>
                 </div>
               </div>
+              <div class="fs-11 text-700">
+                <template v-if="activeSeedByes > 0">
+                  <strong>{{ activeSeedByes }} unggulan teratas (#1–#{{ activeSeedByes }})</strong> langsung lolos ke babak berikutnya (<strong>BYE</strong>). Rentang: {{ minSeedCount }}–{{ maxSeedCount }} tim (boleh ganjil).
+                </template>
+                <template v-else>
+                  Semua <strong>{{ seeds.length }} tim</strong> bertanding sejak babak pertama tanpa BYE.
+                </template>
+              </div>
             </div>
 
             <div class="row g-2">
               <div v-for="(_, i) in seeds" :key="i" class="col-12 col-sm-6">
-                <div class="d-flex gap-2 align-items-center border rounded p-2 bg-body">
-                  <label :for="'seed-' + i" class="badge bg-200 text-900 mb-0 flex-shrink-0" style="min-width: 34px;">#{{ i + 1 }}</label>
+                <div
+                  class="d-flex gap-2 align-items-center border rounded p-2"
+                  :class="i < activeSeedByes ? 'bg-info-subtle border-info-subtle' : 'bg-body'"
+                >
+                  <label :for="'seed-' + i" class="badge mb-0 flex-shrink-0" :class="seeds[i] ? 'bg-200 text-900' : 'badge-subtle-secondary'" style="min-width: 34px;">#{{ i + 1 }}</label>
                   <select class="form-select form-select-sm border-0 bg-transparent shadow-none" :id="'seed-' + i" v-model="seeds[i]">
-                    <option :value="null">— Kosong (BYE) —</option>
+                    <option :value="null">— Pilih tim —</option>
                     <option v-for="p in eligible" :key="p.id" :value="p.id" :disabled="seeds.includes(p.id) && seeds[i] !== p.id">{{ p.team_name }}</option>
                   </select>
+                  <span v-if="i < activeSeedByes" class="badge badge-subtle-info fs-11 flex-shrink-0">Unggulan BYE</span>
                 </div>
               </div>
             </div>
@@ -671,8 +696,13 @@ const finalNode = computed(() => bracketNodes.value.find(n => n.phase === 'knock
 const thirdPlaceNode = computed(() => bracketNodes.value.find(n => n.phase === 'third_place'));
 
 const bracketCapacity = computed(() => bracketNodes.value.filter(n => n.phase === 'knockout' && n.round === 1).length * 2);
-const recommendedKnockoutSize = computed(() => [2, 4, 8, 16, 32, 64, 128].find(n => n >= eligible.value.length) || 2);
+const targetTeamCount = computed(() => Number(knockoutPhase.value?.config?.team_count || bracketCapacity.value || 0));
+const minSeedCount = computed(() => (bracketCapacity.value > 0 ? Math.floor(bracketCapacity.value / 2) + 1 : 2));
+const maxSeedCount = computed(() => bracketCapacity.value);
+const activeSeedByes = computed(() => Math.max(0, bracketCapacity.value - seeds.value.length));
+const recommendedKnockoutSize = computed(() => Math.max(2, Math.min(128, eligible.value.length || 2)));
 const bracketOversized = computed(() => bracketCapacity.value > 0 && eligible.value.length >= 2 && eligible.value.length <= Math.floor(bracketCapacity.value / 2));
+const bracketUndersized = computed(() => bracketCapacity.value > 0 && !pools.value.length && eligible.value.length > bracketCapacity.value);
 
 const dialogTitle = computed(() => ({
   settings: 'Lapangan & waktu event',
@@ -755,6 +785,7 @@ async function resizeKnockoutBracket() {
     name: knockoutPhase.value.name || 'Gugur',
     config: {
       bracket_size: targetSize,
+      team_count: targetSize,
       third_place_match: targetSize >= 4 && Boolean(knockoutPhase.value.config?.third_place_match),
     },
   });
@@ -769,6 +800,7 @@ async function resizeFromSeedModal() {
     name: knockoutPhase.value.name || 'Gugur',
     config: {
       bracket_size: targetSize,
+      team_count: targetSize,
       third_place_match: targetSize >= 4 && Boolean(knockoutPhase.value.config?.third_place_match),
     },
   });
@@ -879,26 +911,53 @@ function removeBreak(b) {
 
 function openSeed() {
   const count = bracketNodes.value.filter(n => n.phase === 'knockout' && n.round === 1).length * 2;
-  seeds.value = Array(count).fill(null);
+  const fullSeeds = Array(count).fill(null);
   const ordered = bracketNodes.value.filter(n => n.phase === 'knockout' && n.round === 1).sort((a, b) => a.match_order - b.match_order);
   let slots = [1, 2];
   while (slots.length < count) slots = slots.flatMap(n => [n, slots.length * 2 + 1 - n]);
   ordered.forEach((node, i) => {
-    seeds.value[slots[i * 2] - 1] = node.game?.team_a_id ?? null;
-    seeds.value[slots[i * 2 + 1] - 1] = node.game?.team_b_id ?? null;
+    fullSeeds[slots[i * 2] - 1] = node.game?.team_a_id ?? null;
+    fullSeeds[slots[i * 2 + 1] - 1] = node.game?.team_b_id ?? null;
   });
-  if (!seeds.value.some(Boolean) && !pools.value.length && eligible.value.length <= count) {
-    eligible.value.forEach((team, i) => { seeds.value[i] = team.id; });
-  }
-  if (!seeds.value.some(Boolean) && pools.value.length * 2 === count && poolPhase.value?.games?.every(g => g.game_status === 'finished')) {
+
+  const poolReady = !fullSeeds.some(Boolean) && pools.value.length * 2 === count && poolPhase.value?.games?.every(g => g.game_status === 'finished');
+  if (poolReady) {
     const teams = pools.value.map(pool => pool.teams.slice().sort((a, b) => a.rank - b.rank));
     ordered.forEach((_, i) => {
       const opposite = i % 2 ? i - 1 : i + 1;
-      seeds.value[slots[i * 2] - 1] = teams[i]?.[0]?.event_participant_id ?? null;
-      seeds.value[slots[i * 2 + 1] - 1] = teams[opposite]?.[1]?.event_participant_id ?? null;
+      fullSeeds[slots[i * 2] - 1] = teams[i]?.[0]?.event_participant_id ?? null;
+      fullSeeds[slots[i * 2 + 1] - 1] = teams[opposite]?.[1]?.event_participant_id ?? null;
     });
   }
+
+  const minCount = Math.floor(count / 2) + 1;
+  let desiredCount;
+  if (fullSeeds.some(Boolean)) {
+    const lastFilled = fullSeeds.reduce((acc, v, idx) => (v ? idx + 1 : acc), 0);
+    desiredCount = Math.max(minCount, Math.min(count, lastFilled));
+  } else {
+    const fallbackCount = targetTeamCount.value || eligible.value.length || minCount;
+    desiredCount = Math.max(minCount, Math.min(count, fallbackCount));
+  }
+
+  const activeSeeds = fullSeeds.slice(0, desiredCount);
+  if (!activeSeeds.some(Boolean) && !pools.value.length && eligible.value.length <= count) {
+    eligible.value.slice(0, desiredCount).forEach((team, i) => { activeSeeds[i] = team.id; });
+  }
+  seeds.value = activeSeeds;
   open('seed');
+}
+
+function addSeedSlot() {
+  if (seeds.value.length < maxSeedCount.value) {
+    seeds.value.push(null);
+  }
+}
+
+function removeSeedSlot() {
+  if (seeds.value.length > minSeedCount.value) {
+    seeds.value.pop();
+  }
 }
 
 function autoFillSeeds() {
@@ -928,8 +987,8 @@ async function submitDialog() {
   if (busy.value) return;
   if (modal.value === 'seed') {
     const chosen = seeds.value.filter(Boolean);
-    if (chosen.length <= seeds.value.length / 2 || seeds.value.slice(0, chosen.length).includes(null)) {
-      state.error = 'Isi unggulan secara berurutan hingga lebih dari setengah kapasitas bagan.';
+    if (chosen.length < minSeedCount.value || seeds.value.slice(0, chosen.length).includes(null)) {
+      state.error = `Isi minimal ${minSeedCount.value} tim secara berurutan tanpa slot kosong di tengah.`;
       return;
     }
     if (!confirm('Terapkan urutan unggulan ke babak pertama?')) return;

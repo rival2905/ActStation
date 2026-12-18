@@ -20,10 +20,14 @@ class BracketGenerator
             $phaseModel = $phase instanceof TournamentPhase ? $phase : TournamentPhase::findOrFail($phase);
 
             $mergedConfig = array_merge($phaseModel->config ?? [], $config);
-            $rawSize = (int) ($mergedConfig['bracket_size'] ?? 8);
-            if ($rawSize < 2) {
-                $rawSize = 2;
+            if (array_key_exists('team_count', $config)) {
+                $rawSize = (int) $config['team_count'];
+            } elseif (array_key_exists('bracket_size', $config)) {
+                $rawSize = (int) $config['bracket_size'];
+            } else {
+                $rawSize = (int) ($mergedConfig['team_count'] ?? $mergedConfig['bracket_size'] ?? 8);
             }
+            $rawSize = max(2, min(128, $rawSize));
 
             // Ensure bracket size is a power of 2
             $bracketSize = 1;
@@ -33,6 +37,7 @@ class BracketGenerator
 
             $thirdPlaceMatch = (bool) ($mergedConfig['third_place_match'] ?? false);
             $totalRounds = (int) log($bracketSize, 2);
+            $seedPairs = $this->getSeedPairs($bracketSize);
 
             // Clean up old nodes and games for idempotency
             $oldNodeGameIds = BracketNode::query()
@@ -64,12 +69,13 @@ class BracketGenerator
 
                     $teamALabel = null;
                     $teamBLabel = null;
+                    $isByeMatch = false;
 
                     if ($r === 1) {
-                        if ($poolPhase && $matchCount === 2) {
+                        if ($poolPhase && $rawSize === $bracketSize && $matchCount === 2) {
                             $teamALabel = $m === 1 ? 'Juara Pool A' : 'Juara Pool B';
                             $teamBLabel = $m === 1 ? 'Runner-up Pool B' : 'Runner-up Pool A';
-                        } elseif ($poolPhase && $matchCount === 4) {
+                        } elseif ($poolPhase && $rawSize === $bracketSize && $matchCount === 4) {
                             $pairLabels = [
                                 1 => ['Juara Pool A', 'Runner-up Pool B'],
                                 2 => ['Juara Pool C', 'Runner-up Pool D'],
@@ -79,10 +85,10 @@ class BracketGenerator
                             $teamALabel = $pairLabels[$m][0] ?? "Seed {$m}";
                             $teamBLabel = $pairLabels[$m][1] ?? 'Seed '.($bracketSize - $m + 1);
                         } else {
-                            $seedPairs = $this->getSeedPairs($bracketSize);
                             $pair = $seedPairs[$m - 1] ?? [$m, $bracketSize - $m + 1];
-                            $teamALabel = "Seed {$pair[0]}";
-                            $teamBLabel = "Seed {$pair[1]}";
+                            $isByeMatch = $pair[1] > $rawSize || $pair[0] > $rawSize;
+                            $teamALabel = $pair[0] <= $rawSize ? "Seed {$pair[0]}" : 'BYE';
+                            $teamBLabel = $pair[1] <= $rawSize ? "Seed {$pair[1]}" : 'BYE';
                         }
                     } else {
                         $prevDiff = $totalRounds - ($r - 1);
@@ -90,6 +96,9 @@ class BracketGenerator
                             1 => 'SF',
                             2 => 'QF',
                             3 => 'R16',
+                            4 => 'R32',
+                            5 => 'R64',
+                            6 => 'R128',
                             default => 'R'.($r - 1),
                         };
                         $feederA = ($m - 1) * 2 + 1;
@@ -106,8 +115,8 @@ class BracketGenerator
                         'team_b_label' => $teamBLabel,
                         'match_label' => $matchLabel,
                         'round_label' => $roundLabel,
-                        'game_status' => 'scheduled',
-                        'is_bye' => false,
+                        'game_status' => $isByeMatch ? 'bye' : 'scheduled',
+                        'is_bye' => $isByeMatch,
                         'sort_order' => $sortOrder++,
                     ]);
                     $nextNodeId = null;
@@ -129,7 +138,7 @@ class BracketGenerator
                         'phase' => 'knockout',
                         'round' => $r,
                         'match_order' => $m,
-                        'node_type' => 'match',
+                        'node_type' => $isByeMatch ? 'bye' : 'match',
                         'game_id' => $game->id,
                         'next_node_id' => $nextNodeId,
                         'next_slot' => $nextSlot,
@@ -143,7 +152,7 @@ class BracketGenerator
             }
 
             // Create third place match if required
-            if ($thirdPlaceMatch && $totalRounds >= 2) {
+            if ($thirdPlaceMatch && $totalRounds >= 2 && $rawSize >= 4) {
                 $tpGame = Game::create([
                     'event_id' => $phaseModel->event_id,
                     'event_category_id' => $phaseModel->event_category_id,
@@ -188,6 +197,7 @@ class BracketGenerator
                 }
             }
 
+            $mergedConfig['team_count'] = $rawSize;
             $mergedConfig['bracket_size'] = $bracketSize;
             $phaseModel->update([
                 'status' => 'generated',
@@ -208,29 +218,32 @@ class BracketGenerator
             2 => 'Quarterfinals',
             3 => 'Round of 16',
             4 => 'Round of 32',
+            5 => 'Round of 64',
+            6 => 'Round of 128',
             default => "Round {$round}",
         };
     }
 
+    /**
+     * @return array<int, array{0: int, 1: int}>
+     */
     private function getSeedPairs(int $size): array
     {
-        if ($size === 4) {
-            return [[1, 4], [2, 3]];
-        }
-        if ($size === 8) {
-            return [[1, 8], [4, 5], [2, 7], [3, 6]];
-        }
-        if ($size === 16) {
-            return [
-                [1, 16], [8, 9], [4, 13], [5, 12],
-                [2, 15], [7, 10], [3, 14], [6, 11],
-            ];
+        $slots = [1, 2];
+        while (count($slots) < $size) {
+            $nextSize = count($slots) * 2;
+            $newSlots = [];
+            foreach ($slots as $seed) {
+                $newSlots[] = $seed;
+                $newSlots[] = $nextSize + 1 - $seed;
+            }
+            $slots = $newSlots;
         }
 
         $pairs = [];
         $matches = (int) ($size / 2);
-        for ($i = 1; $i <= $matches; $i++) {
-            $pairs[] = [$i, $size - $i + 1];
+        for ($i = 0; $i < $matches; $i++) {
+            $pairs[] = [$slots[$i * 2], $slots[$i * 2 + 1]];
         }
 
         return $pairs;

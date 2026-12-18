@@ -7,14 +7,34 @@
   >
     <div class="card-header bg-body-tertiary py-2 px-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2 d-print-none">
       <div class="min-w-0">
-        <h6 class="mb-0 fw-bold text-900 d-flex align-items-center gap-2">
-          <span class="fas fa-sitemap text-primary" aria-hidden="true"></span>
-          <span>Bagan Pertandingan (Knockout Bracket)</span>
-        </h6>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <h6 class="mb-0 fw-bold text-900 d-flex align-items-center gap-2">
+            <span class="fas fa-sitemap text-primary" aria-hidden="true"></span>
+            <span>Bagan Pertandingan (Knockout Bracket)</span>
+          </h6>
+          <div v-if="slotCapacity > 0" class="d-flex flex-wrap gap-1">
+            <span class="badge rounded-pill badge-subtle-primary fs-11">{{ participantCount }} Tim</span>
+            <span v-if="byeCount > 0" class="badge rounded-pill badge-subtle-info fs-11">{{ byeCount }} BYE</span>
+            <span class="badge rounded-pill badge-subtle-secondary fs-11">{{ playableMatches }} Laga aktif</span>
+          </div>
+        </div>
         <div class="text-600 fs-11">Seret area untuk menggeser · Ctrl + scroll atau tombol untuk zoom</div>
       </div>
 
       <div class="d-flex flex-wrap align-items-center gap-1">
+        <button
+          v-if="byeCount > 0"
+          type="button"
+          class="btn btn-sm px-2"
+          :class="showByeCards ? 'btn-falcon-primary' : 'btn-falcon-default'"
+          :aria-pressed="showByeCards"
+          title="Tampilkan atau sembunyikan kartu BYE babak awal"
+          @click="toggleByeCards"
+        >
+          <span class="fas me-1" :class="showByeCards ? 'fa-eye-slash' : 'fa-eye'" aria-hidden="true"></span>
+          <span class="fs-11">{{ showByeCards ? 'Sembunyikan BYE' : `Tampilkan BYE (${byeCount})` }}</span>
+        </button>
+
         <div class="btn-group btn-group-sm" role="group" aria-label="Kontrol zoom bagan">
           <button type="button" class="btn btn-falcon-default px-2" title="Perkecil (Zoom Out)" aria-label="Perkecil bagan" @click="zoomOut">
             <span class="fas fa-search-minus" aria-hidden="true"></span>
@@ -69,8 +89,9 @@
             v-for="(path, idx) in connectorPaths"
             :key="idx"
             :d="path.d"
-            :stroke="path.highlight ? '#2c7be5' : '#94a3b8'"
+            :stroke="path.highlight ? '#2c7be5' : (path.isBye ? '#27bcfd' : '#94a3b8')"
             :stroke-width="path.highlight ? 2.5 : 2"
+            :stroke-dasharray="path.isBye ? '5 4' : undefined"
             fill="none"
             stroke-linecap="round"
           />
@@ -84,18 +105,27 @@
         >
           <div class="round-header mb-3 text-center">
             <span class="badge bg-body text-800 fw-bold px-3 py-2 fs-10 rounded-pill shadow-sm border">
-              {{ getRoundTitle(round.round, roundColumns.length) }}
+              {{ (round.round === 1 && byeCount > 0 && !showByeCards) ? 'Babak Awal (Play-In)' : getRoundTitle(round.round, roundColumns.length) }}
             </span>
           </div>
 
           <div class="d-flex flex-column justify-content-around flex-grow-1 w-100 gap-3">
-            <BracketMatchCard
-              v-for="node in round.nodes"
-              :key="node.id"
-              :node="node"
-              @open-score="$emit('open-score', $event)"
-              @edit-game="$emit('edit-game', $event)"
-            />
+            <template v-for="node in round.nodes" :key="node.id">
+              <div
+                v-if="!showByeCards && isByeNode(node)"
+                class="bracket-bye-spacer"
+                style="width: 264px; min-height: 112px; visibility: hidden; pointer-events: none;"
+                aria-hidden="true"
+              ></div>
+              <BracketMatchCard
+                v-else
+                :node="node"
+                :bye-label-a="byeFeederLabels[`${node.id}:a`] || ''"
+                :bye-label-b="byeFeederLabels[`${node.id}:b`] || ''"
+                @open-score="$emit('open-score', $event)"
+                @edit-game="$emit('edit-game', $event)"
+              />
+            </template>
           </div>
         </div>
 
@@ -138,6 +168,10 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  phase: {
+    type: Object,
+    default: null,
+  },
 });
 
 defineEmits(['open-score', 'edit-game']);
@@ -156,8 +190,11 @@ const startPanX = ref(0);
 const startPanY = ref(0);
 
 const isFullscreen = ref(false);
+const showByeCards = ref(false);
 const connectorPaths = ref([]);
 let resizeObserver = null;
+
+const isByeNode = (node) => node.node_type === 'bye' || Boolean(node.game?.is_bye) || node.game?.game_status === 'bye';
 
 const roundColumns = computed(() => {
   const knockoutNodes = props.nodes.filter(n => n.phase === 'knockout' || !n.phase);
@@ -179,6 +216,27 @@ const roundColumns = computed(() => {
 });
 
 const thirdPlaceNodes = computed(() => props.nodes.filter(n => n.phase === 'third_place'));
+const roundOneNodes = computed(() => props.nodes.filter(n => (n.phase === 'knockout' || !n.phase) && n.round === 1));
+const slotCapacity = computed(() => roundOneNodes.value.length * 2);
+const byeCount = computed(() => roundOneNodes.value.filter(isByeNode).length);
+const participantCount = computed(() => Number(props.phase?.config?.team_count) || Math.max(0, slotCapacity.value - byeCount.value));
+const playableMatches = computed(() => props.nodes.filter(n => !isByeNode(n)).length);
+const byeFeederLabels = computed(() => {
+  const labels = {};
+  roundOneNodes.value.forEach((feeder) => {
+    if (!isByeNode(feeder) || !feeder.next_node_id) return;
+    const slot = feeder.next_slot === 'b' ? 'b' : 'a';
+    const label = feeder.game?.team_a?.team_name
+      || (feeder.game?.team_a_label ? `${feeder.game.team_a_label} (BYE)` : 'Unggulan (BYE)');
+    labels[`${feeder.next_node_id}:${slot}`] = label;
+  });
+  return labels;
+});
+
+const toggleByeCards = () => {
+  showByeCards.value = !showByeCards.value;
+  nextTick(() => fitToView());
+};
 
 const getRoundTitle = (round, totalRounds) => {
   const diff = totalRounds - round;
@@ -186,6 +244,9 @@ const getRoundTitle = (round, totalRounds) => {
   if (diff === 1) return 'Semifinal';
   if (diff === 2) return 'Perempat Final (QF)';
   if (diff === 3) return 'Babak 16 Besar';
+  if (diff === 4) return 'Babak 32 Besar';
+  if (diff === 5) return 'Babak 64 Besar';
+  if (diff === 6) return 'Babak 128 Besar';
   return `Babak ${round}`;
 };
 
@@ -296,6 +357,7 @@ const calculateConnectors = () => {
 
   props.nodes.forEach((node) => {
     if (!node.next_node_id) return;
+    if (!showByeCards.value && isByeNode(node)) return;
 
     const fromEl = document.getElementById(`bracket-node-${node.id}`);
     const toEl = document.getElementById(`bracket-node-${node.next_node_id}`);
@@ -311,11 +373,13 @@ const calculateConnectors = () => {
 
       const cx1 = x1 + (x2 - x1) * 0.55;
       const cx2 = x2 - (x2 - x1) * 0.45;
-      const isCompleted = node.game?.game_status === 'finished';
+      const isByeNode = node.node_type === 'bye' || Boolean(node.game?.is_bye) || node.game?.game_status === 'bye';
+      const isCompleted = node.game?.game_status === 'finished' || (isByeNode && Boolean(node.game?.team_a_id));
 
       paths.push({
         d: `M ${x1} ${y1} C ${cx1} ${y1}, ${cx2} ${y2}, ${x2} ${y2}`,
         highlight: isCompleted,
+        isBye: isByeNode,
       });
     }
   });
@@ -331,7 +395,7 @@ watch(
 );
 
 watch(
-  () => [props.nodes, scale.value],
+  () => [props.nodes, scale.value, showByeCards.value],
   () => {
     nextTick(calculateConnectors);
   },

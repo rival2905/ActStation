@@ -100,6 +100,9 @@ class TournamentWorkspace
                     throw ValidationException::withMessages(['teams' => 'Jumlah tim tidak sesuai kapasitas bagan.']);
                 }
                 app(BracketSeeder::class)->seed($phase, $teams, $input['cross_pool'] ?? true);
+                $phaseConfig = $phase->config ?? [];
+                $phaseConfig['team_count'] = $ids->count();
+                $phase->update(['config' => $phaseConfig]);
             }
 
             return $phase->fresh(['bracketNodes.game', 'games', 'pools.teams.participant']);
@@ -112,7 +115,11 @@ class TournamentWorkspace
             $event = Event::lockForUpdate()->findOrFail($event->id);
             $phase = $event->tournamentPhases()->lockForUpdate()->findOrFail($phase->id);
             $this->assertEditable($event, [$phase->id]);
-            $config = array_replace($phase->config ?? [], $input['config'] ?? []);
+            $inputConfig = $input['config'] ?? [];
+            if (isset($inputConfig['bracket_size']) && ! isset($inputConfig['team_count'])) {
+                $inputConfig['team_count'] = $inputConfig['bracket_size'];
+            }
+            $config = array_replace($phase->config ?? [], $inputConfig);
             if ($phase->phase_type === 'pool') {
                 $eligible = $event->participants()->where('event_category_id', $phase->event_category_id)
                     ->whereNotIn('status', ['cancelled', 'rejected', 'waiting_list', 'revision_needed'])
