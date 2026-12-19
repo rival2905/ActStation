@@ -34,9 +34,19 @@ class SchoolOnboardingService implements \App\Contracts\SchoolOnboardingService
                 $freshRequester = User::whereKey($requester->id)->lockForUpdate()->firstOrFail();
                 abort_unless((bool) $freshRequester->is_active, 403);
 
+                // Auto-release NPSN from any legacy soft-deleted community before checking duplicates
+                $trashedDuplicates = Community::onlyTrashed()->where('npsn', $data['npsn'])->lockForUpdate()->get();
+                foreach ($trashedDuplicates as $trashed) {
+                    app(CommunityCleanupService::class)->cleanupDeletedCommunity($trashed);
+                }
+
                 if (
                     Community::withTrashed()->where('npsn', $data['npsn'])->lockForUpdate()->exists()
-                    || SchoolRegistration::where('npsn', $data['npsn'])->whereIn('status', ['pending', 'approved'])->lockForUpdate()->exists()
+                    || SchoolRegistration::where('npsn', $data['npsn'])
+                        ->whereIn('status', ['pending', 'approved'])
+                        ->whereHas('community', fn ($q) => $q->whereNull('deleted_at'))
+                        ->lockForUpdate()
+                        ->exists()
                 ) {
                     throw ValidationException::withMessages([
                         'npsn' => 'Sekolah sudah terdaftar. Hubungi pengurus atau admin untuk pemulihan akses.',

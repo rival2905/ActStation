@@ -87,7 +87,7 @@ class StoreCommunityRequest extends FormRequest
                 Rule::requiredIf(fn () => in_array($this->input('subtype'), ['school', 'school_sd', 'school_smp', 'school_sma'], true)),
                 'string',
                 'max:20',
-                Rule::unique('communities', 'npsn'),
+                Rule::unique('communities', 'npsn')->whereNull('deleted_at'),
             ],
             'description' => ['nullable', 'string', 'max:2000'],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],

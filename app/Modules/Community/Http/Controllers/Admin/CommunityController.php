@@ -121,11 +121,22 @@ class CommunityController extends Controller
 
     public function destroy(Community $community, CommunityCleanupService $cleanupService): RedirectResponse
     {
+        $activeTeamsCount = DB::table('event_participants')
+            ->where('community_id', $community->id)
+            ->whereNotIn('status', ['cancelled', 'rejected'])
+            ->count();
+
+        if ($activeTeamsCount > 0) {
+            return redirect()
+                ->route('admin.communities.index')
+                ->with('error', "Komunitas [{$community->name}] tidak dapat dihapus karena masih memiliki {$activeTeamsCount} tim aktif terdaftar di event. Batalkan atau keluarkan tim tersebut dari event terlebih dahulu.");
+        }
+
         $cleanupService->cleanupDeletedCommunity($community);
 
         return redirect()
             ->route('admin.communities.index')
-            ->with('success', 'Komunitas berhasil dihapus beserta pembersihan draft, keanggotaan, dan tautan undangan aktif.');
+            ->with('success', "Komunitas [{$community->name}] berhasil dihapus. NPSN, slug, keanggotaan, draft, dan tautan undangan telah dibersihkan sehingga dapat didaftarkan ulang dari awal.");
     }
 
     public function verify(Request $request, Community $community, CommunityLifecycle $lifecycle): RedirectResponse

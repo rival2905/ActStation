@@ -44,9 +44,10 @@ class ProfileController extends PanelBaseController
                 ->with('info', 'Anda sudah terdaftar sebagai pengurus aktif komunitas.');
         }
 
-        // ponytail: pending/rejected school registration resumes existing flow
+        // ponytail: pending/rejected school registration resumes existing flow (only if community still exists & active)
         $pendingSchool = SchoolRegistration::where('user_id', $user->id)
             ->whereIn('status', ['pending', 'rejected'])
+            ->whereHas('community', fn ($q) => $q->where('is_active', true)->where('subtype', 'school'))
             ->latest()
             ->first();
 
@@ -123,7 +124,7 @@ class ProfileController extends PanelBaseController
                 $slug = Str::slug($data['name']);
                 $originalSlug = $slug;
                 $count = 1;
-                while (Community::where('slug', $slug)->exists()) {
+                while (Community::withTrashed()->where('slug', $slug)->exists()) {
                     $slug = "{$originalSlug}-{$count}";
                     $count++;
                 }
