@@ -64,24 +64,32 @@
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end fs-10" aria-labelledby="btnExportTeamsDropdown">
                     @if($activeTab === 'drafts')
+                        <li class="px-3 py-2 border-bottom bg-body-tertiary" onclick="event.stopPropagation();">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" id="exportExcludeExpired">
+                                <label class="form-check-label fs-11 fw-semi-bold text-800" for="exportExcludeExpired">
+                                    Kecualikan draft kedaluwarsa
+                                </label>
+                            </div>
+                        </li>
                         <li>
-                            <a class="dropdown-item" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'summary']) }}">
+                            <a class="dropdown-item draft-export-link" data-export-scope="summary" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'summary']) }}">
                                 <span class="fas fa-file-excel text-success me-2"></span>Export Excel / CSV (Daftar Draft)
                             </a>
                         </li>
                         <li>
-                            <a class="dropdown-item fw-semi-bold" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'complete']) }}">
+                            <a class="dropdown-item fw-semi-bold draft-export-link" data-export-scope="complete" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'complete']) }}">
                                 <span class="fas fa-file-archive text-warning me-2"></span>Paket Lengkap Draft + Dokumen Atlet (ZIP)
                             </a>
                         </li>
                         <li><hr class="dropdown-divider"></li>
                         <li>
-                            <a class="dropdown-item fw-semi-bold" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'recap']) }}">
+                            <a class="dropdown-item fw-semi-bold draft-export-link" data-export-scope="recap" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'recap']) }}">
                                 <span class="fas fa-file-pdf text-danger me-2"></span>Rekapitulasi Lengkap Draft &amp; Atlet (PDF / Cetak)
                             </a>
                         </li>
                         <li>
-                            <a class="dropdown-item" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'print']) }}">
+                            <a class="dropdown-item draft-export-link" data-export-scope="print" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'print']) }}">
                                 <span class="fas fa-print text-primary me-2"></span>Cetak Daftar Follow-Up Draft (PDF)
                             </a>
                         </li>
@@ -1228,7 +1236,27 @@ document.addEventListener('DOMContentLoaded', function () {
         }).join('');
     }
 
+    function syncDraftExportLinks() {
+        const excludeExpiredEl = document.getElementById('exportExcludeExpired');
+        const excludeExpired = excludeExpiredEl ? excludeExpiredEl.checked : false;
+        document.querySelectorAll('.draft-export-link').forEach(function (link) {
+            const url = new URL(link.href, window.location.origin);
+            url.searchParams.set('tab', 'drafts');
+            if (state.search) url.searchParams.set('search', state.search); else url.searchParams.delete('search');
+            if (state.category_id) url.searchParams.set('category_id', state.category_id); else url.searchParams.delete('category_id');
+            if (state.status) url.searchParams.set('status', state.status); else url.searchParams.delete('status');
+            if (excludeExpired) url.searchParams.set('exclude_expired', '1'); else url.searchParams.delete('exclude_expired');
+            link.href = url.toString();
+        });
+    }
+
+    const exportExcludeExpiredEl = document.getElementById('exportExcludeExpired');
+    if (exportExcludeExpiredEl) {
+        exportExcludeExpiredEl.addEventListener('change', syncDraftExportLinks);
+    }
+
     function syncBrowserUrl() {
+        syncDraftExportLinks();
         const url = new URL(window.location.href);
         url.searchParams.set('tab', 'drafts');
         if (state.search) url.searchParams.set('search', state.search); else url.searchParams.delete('search');

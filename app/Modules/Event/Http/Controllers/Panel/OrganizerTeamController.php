@@ -955,7 +955,9 @@ class OrganizerTeamController extends Controller
             if ($request->filled('category_id')) {
                 $draftsQuery->where('event_category_id', $request->input('category_id'));
             }
-            if ($request->input('status') === 'draft_expired') {
+            if ($request->boolean('exclude_expired')) {
+                $draftsQuery->unexpired();
+            } elseif ($request->input('status') === 'draft_expired') {
                 $draftsQuery->where('expires_at', '<=', now());
             } elseif ($request->input('status') === 'draft_active') {
                 $draftsQuery->unexpired();

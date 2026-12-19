@@ -335,6 +335,21 @@ test('approved committee with teams.view can export full PDF recap for registere
         'expires_at' => now()->addDays(3),
     ]);
 
+    RegistrationDraft::create([
+        'id' => (string) Str::uuid(),
+        'event_id' => $event->id,
+        'event_category_id' => $category->id,
+        'community_id' => 0,
+        'user_id' => $owner->id,
+        'payload' => [
+            'team_name' => 'Draft Kedaluwarsa Uji',
+            'contact_person' => 'PIC Lama',
+            'contact_phone' => '081200000000',
+            'members' => [],
+        ],
+        'expires_at' => now()->subDay(),
+    ]);
+
     // Committee without teams.view is forbidden
     $this->actingAs($dokumentasi)
         ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'registered', 'scope' => 'recap']))
@@ -347,9 +362,16 @@ test('approved committee with teams.view can export full PDF recap for registere
         ->assertSee('Rekapitulasi Peserta &amp; Registrasi Ulang Tim', false);
 
     $this->actingAs($verifikator)
-        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'drafts', 'scope' => 'recap']))
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'drafts', 'scope' => 'recap', 'exclude_expired' => 1]))
         ->assertOk()
         ->assertSee('Rekapitulasi Lengkap Draft Pendaftaran &amp; Roster Atlet', false)
         ->assertSee('Draft Uji Rekap Panitia')
-        ->assertSee('Atlet Draft Panitia');
+        ->assertSee('Atlet Draft Panitia')
+        ->assertDontSee('Draft Kedaluwarsa Uji');
+
+    // Without exclude_expired, expired draft is included
+    $this->actingAs($verifikator)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'drafts', 'scope' => 'recap']))
+        ->assertOk()
+        ->assertSee('Draft Kedaluwarsa Uji');
 });
