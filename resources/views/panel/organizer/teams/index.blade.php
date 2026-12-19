@@ -84,6 +84,11 @@
                         </li>
                         <li><hr class="dropdown-divider"></li>
                         <li>
+                            <a class="dropdown-item fw-semi-bold draft-export-link" data-export-scope="prepare" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'prepare']) }}">
+                                <span class="fas fa-clipboard-check text-success me-2"></span>Lembar Prepare &amp; Absensi Pemain (PDF)
+                            </a>
+                        </li>
+                        <li>
                             <a class="dropdown-item fw-semi-bold draft-export-link" data-export-scope="recap" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'recap']) }}">
                                 <span class="fas fa-file-pdf text-danger me-2"></span>Rekapitulasi Lengkap Draft &amp; Atlet (PDF / Cetak)
                             </a>
@@ -110,6 +115,11 @@
                             </a>
                         </li>
                         <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <a class="dropdown-item fw-semi-bold" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'prepare']) }}">
+                                <span class="fas fa-clipboard-check text-success me-2"></span>Lembar Prepare &amp; Absensi Pemain (PDF)
+                            </a>
+                        </li>
                         <li>
                             <a class="dropdown-item fw-semi-bold" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'recap']) }}">
                                 <span class="fas fa-file-pdf text-danger me-2"></span>Rekapitulasi Lengkap Tim &amp; Atlet (PDF / Cetak)

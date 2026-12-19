@@ -922,7 +922,7 @@ class OrganizerTeamController extends Controller
         }
 
         $scope = (string) $request->input('scope', 'summary');
-        if (! in_array($scope, ['summary', 'roster', 'print', 'complete', 'recap'], true)) {
+        if (! in_array($scope, ['summary', 'roster', 'print', 'complete', 'recap', 'prepare'], true)) {
             $scope = 'summary';
         }
         if ($activeTab === 'drafts' && $scope === 'roster') {
@@ -1149,8 +1149,15 @@ class OrganizerTeamController extends Controller
                 ]);
             }
 
-            if ($scope === 'recap') {
-                return $this->exportDraftsRecapPdf($event, $allDrafts, $draftRows, $draftCommunities, $draftDocTypes);
+            if ($scope === 'recap' || $scope === 'prepare') {
+                return $this->exportDraftsRecapPdf(
+                    $event,
+                    $allDrafts,
+                    $draftRows,
+                    $draftCommunities,
+                    $draftDocTypes,
+                    $scope === 'prepare' ? 'panel.organizer.teams.export-prepare-pdf' : 'panel.organizer.teams.export-recap-pdf'
+                );
             }
 
             if ($scope === 'complete') {
@@ -1275,8 +1282,15 @@ class OrganizerTeamController extends Controller
             ]);
         }
 
-        if ($scope === 'recap') {
-            return $this->exportRegisteredRecapPdf($event, $participants, $teamRows, $communities, $statusLabels);
+        if ($scope === 'recap' || $scope === 'prepare') {
+            return $this->exportRegisteredRecapPdf(
+                $event,
+                $participants,
+                $teamRows,
+                $communities,
+                $statusLabels,
+                $scope === 'prepare' ? 'panel.organizer.teams.export-prepare-pdf' : 'panel.organizer.teams.export-recap-pdf'
+            );
         }
 
         if ($scope === 'complete') {
@@ -1312,7 +1326,7 @@ class OrganizerTeamController extends Controller
                     foreach ($p->members as $member) {
                         $u = $member->user;
                         $dob = $u?->birth_date;
-                        $age = ($dob && $event->starts_at) ? $dob->diffInYears($event->starts_at) : null;
+                        $age = ($dob && $event->starts_at) ? (int) floor($dob->diffInYears($event->starts_at)) : null;
                         $genderLabel = match ($u?->gender) {
                             'male' => 'Putra',
                             'female' => 'Putri',
@@ -1395,6 +1409,7 @@ class OrganizerTeamController extends Controller
         Collection $teamRows,
         array $communities,
         array $statusLabels,
+        string $viewName = 'panel.organizer.teams.export-recap-pdf',
     ): View {
         $allRequiredCodes = $participants
             ->flatMap(fn (EventParticipant $p): array => (array) ($p->category?->required_documents ?? []))
@@ -1470,7 +1485,7 @@ class OrganizerTeamController extends Controller
             $athletes = $p->members->values()->map(function ($member, int $mIdx) use ($event, $athleteDocCols, $athleteDocsByUser): array {
                 $u = $member->user;
                 $dob = $u?->birth_date;
-                $age = ($dob && $event->starts_at) ? $dob->diffInYears($event->starts_at) : null;
+                $age = ($dob && $event->starts_at) ? (int) floor($dob->diffInYears($event->starts_at)) : null;
                 $uDocs = collect($athleteDocsByUser->get($member->user_id, []))->unique('category');
 
                 $docStates = [];
@@ -1520,7 +1535,7 @@ class OrganizerTeamController extends Controller
             ];
         });
 
-        return view('panel.organizer.teams.export-recap-pdf', [
+        return view($viewName, [
             'event' => $event,
             'activeTab' => 'registered',
             'teamRows' => $teamRows,
@@ -1537,6 +1552,7 @@ class OrganizerTeamController extends Controller
         Collection $draftRows,
         array $draftCommunities,
         Collection $docTypes,
+        string $viewName = 'panel.organizer.teams.export-recap-pdf',
     ): View {
         $allMemberIds = $drafts
             ->flatMap(fn (RegistrationDraft $d): array => collect((array) ($d->safePayload()['members'] ?? []))->pluck('user_id')->filter()->all())
@@ -1632,7 +1648,7 @@ class OrganizerTeamController extends Controller
                 $uid = (int) ($m['user_id'] ?? 0);
                 $u = $usersById->get($uid);
                 $dob = $u?->birth_date;
-                $age = ($dob && $event->starts_at) ? $dob->diffInYears($event->starts_at) : null;
+                $age = ($dob && $event->starts_at) ? (int) floor($dob->diffInYears($event->starts_at)) : null;
                 $uDocs = collect($athleteDocsByUser->get($uid, []))->unique('category');
                 $uStaged = (array) ($stagedAthleteDocs[$uid] ?? $stagedAthleteDocs[(string) $uid] ?? []);
 
@@ -1697,7 +1713,7 @@ class OrganizerTeamController extends Controller
             ];
         });
 
-        return view('panel.organizer.teams.export-recap-pdf', [
+        return view($viewName, [
             'event' => $event,
             'activeTab' => 'drafts',
             'teamRows' => $draftRows,
@@ -1839,7 +1855,7 @@ class OrganizerTeamController extends Controller
                 }
 
                 $dob = $u?->birth_date;
-                $age = ($dob && $event->starts_at) ? $dob->diffInYears($event->starts_at) : null;
+                $age = ($dob && $event->starts_at) ? (int) floor($dob->diffInYears($event->starts_at)) : null;
                 $genderLabel = match ($u?->gender) {
                     'male' => 'Putra',
                     'female' => 'Putri',

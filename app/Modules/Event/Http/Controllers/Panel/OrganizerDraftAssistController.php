@@ -102,7 +102,7 @@ class OrganizerDraftAssistController extends Controller
             }
 
             $dob = $u?->birth_date;
-            $age = ($dob && $event->starts_at) ? $dob->diffInYears($event->starts_at) : null;
+            $age = ($dob && $event->starts_at) ? (int) floor($dob->diffInYears($event->starts_at)) : null;
 
             return [
                 'no' => $idx + 1,

@@ -374,4 +374,14 @@ test('approved committee with teams.view can export full PDF recap for registere
         ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'drafts', 'scope' => 'recap']))
         ->assertOk()
         ->assertSee('Draft Kedaluwarsa Uji');
+
+    // Lembar Prepare & Absensi Pemain (blank jersey number + attendance checkbox) for drafts
+    $this->actingAs($verifikator)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'drafts', 'scope' => 'prepare', 'exclude_expired' => 1]))
+        ->assertOk()
+        ->assertSee('Lembar Prepare &amp; Kehadiran Pemain', false)
+        ->assertSee('Draft Uji Rekap Panitia')
+        ->assertSee('Atlet Draft Panitia')
+        ->assertSee('No. Punggung')
+        ->assertSee('Hadir');
 });
