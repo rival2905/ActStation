@@ -178,9 +178,10 @@
                 </li>
                 @endif
                 @endif
-                @php($canUseShortLinks = auth()->user()?->is_active && auth()->user()->hasAnyRole(['community_manager', 'organizer', 'superadmin']) && Route::has('panel.short-links.index'))
-                @php($canUsePhotobooth = auth()->user()?->is_active && auth()->user()->hasAnyRole(['community_manager', 'organizer', 'superadmin']) && Route::has('panel.photobooth.index'))
-                @php($canUseSoundboard = auth()->user()?->is_active && auth()->user()->hasAnyRole(['community_manager', 'organizer', 'superadmin']) && Route::has('panel.soundboard.index'))
+                @php($canUsePanelTools = auth()->user()?->can('panel.tools.use') ?? false)
+                @php($canUseShortLinks = $canUsePanelTools && Route::has('panel.short-links.index'))
+                @php($canUsePhotobooth = $canUsePanelTools && Route::has('panel.photobooth.index'))
+                @php($canUseSoundboard = $canUsePanelTools && Route::has('panel.soundboard.index'))
                 @if(($canManageCommunityLinks && Route::has('panel.community-links.index')) || $canUseScoreboard || $canUseShortLinks || $canUsePhotobooth || $canUseSoundboard)
                 <li class="nav-item">
                     <div class="row navbar-vertical-label-wrapper mt-3 mb-2">

@@ -239,7 +239,7 @@ class SoundboardController extends Controller
     private function authorizeSoundboardUser(Request $request): User
     {
         $user = $request->user();
-        abort_unless((bool) ($user && $user->is_active && $user->hasAnyRole(['community_manager', 'organizer', 'superadmin'])), 403);
+        abort_unless((bool) ($user && $user->can('panel.tools.use')), 403);
 
         return $user;
     }

@@ -6,6 +6,12 @@ use App\Models\User;
 use App\Modules\Content\Models\SoundboardCategory;
 use App\Modules\Content\Models\SoundboardPlaylist;
 use App\Modules\Content\Models\SoundboardTrack;
+use App\Modules\Event\Models\Event;
+use App\Modules\Event\Models\EventCategory;
+use App\Modules\Event\Models\EventCommitteeMember;
+use App\Modules\Event\Models\EventCommitteeRole;
+use App\Modules\Event\Models\EventParticipant;
+use App\Modules\Event\Models\EventParticipantMember;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -227,4 +233,60 @@ test('user can create personal playlist attach detach tracks record usage and is
         ->delete(route('panel.soundboard.playlists.destroy', $playlist))
         ->assertRedirect();
     expect(SoundboardPlaylist::find($playlist->id))->toBeNull();
+});
+
+test('approved committee members and active event players can access Alat sidebar tools', function (): void {
+    $memberRole = Role::firstOrCreate(['name' => 'member', 'guard_name' => 'web'], ['panel_access' => 'external']);
+    $organizerRole = Role::firstOrCreate(['name' => 'organizer', 'guard_name' => 'web'], ['panel_access' => 'external']);
+
+    $owner = User::factory()->create(['is_active' => true]);
+    $owner->assignRole($organizerRole);
+
+    $committeeUser = User::factory()->create(['is_active' => true]);
+    $committeeUser->assignRole($memberRole);
+
+    $playerUser = User::factory()->create(['is_active' => true]);
+    $playerUser->assignRole($memberRole);
+
+    $event = Event::factory()->create(['user_id' => $owner->id]);
+    $role = EventCommitteeRole::create([
+        'event_id' => $event->id,
+        'name' => 'Verifikator',
+        'capabilities' => ['teams.view'],
+        'is_active' => true,
+    ]);
+    EventCommitteeMember::create([
+        'event_id' => $event->id,
+        'event_committee_role_id' => $role->id,
+        'user_id' => $committeeUser->id,
+        'status' => 'approved',
+        'consented_at' => now(),
+    ]);
+
+    $category = EventCategory::factory()->create(['event_id' => $event->id]);
+    $participant = EventParticipant::withoutEvents(function () use ($event, $category, $owner) {
+        return EventParticipant::create([
+            'event_id' => $event->id,
+            'event_category_id' => $category->id,
+            'registrant_type' => 'individual',
+            'user_id' => $owner->id,
+            'team_name' => 'Tim Alat',
+            'status' => 'confirmed',
+            'registered_at' => now(),
+        ]);
+    });
+    EventParticipantMember::create([
+        'event_participant_id' => $participant->id,
+        'user_id' => $playerUser->id,
+        'team_role' => 'player',
+        'jersey_number' => '8',
+    ]);
+
+    expect($committeeUser->getPanelHomeRoute())->toBe(route('panel.organizer.committee.mine'));
+
+    foreach ([$committeeUser, $playerUser] as $actor) {
+        $this->actingAs($actor)->get(route('panel.soundboard.index'))->assertOk();
+        $this->actingAs($actor)->get(route('panel.photobooth.index'))->assertOk();
+        $this->actingAs($actor)->get(route('panel.short-links.index'))->assertOk();
+    }
 });

@@ -52,9 +52,9 @@
                     'search' => request('search'),
                 ], fn ($v) => $v !== null && $v !== '');
             @endphp
-            <div class="dropdown flex-shrink-0">
+            <div class="dropdown flex-shrink-0 w-100 w-md-auto">
                 <button
-                    class="btn btn-falcon-primary btn-sm dropdown-toggle"
+                    class="btn btn-falcon-primary btn-sm dropdown-toggle w-100 w-md-auto"
                     type="button"
                     id="btnExportTeamsDropdown"
                     data-bs-toggle="dropdown"
@@ -193,16 +193,16 @@
 </div>
 
 <div class="card mb-3" id="{{ $activeTab === 'drafts' ? 'draftTeamsTableContainer' : 'registeredTeamsTableContainer' }}">
-    <div class="card-header bg-body pb-0 border-bottom">
-        <ul class="nav nav-tabs border-bottom-0" id="teamManagementTabs">
-            <li class="nav-item">
-                <a class="nav-link {{ $activeTab === 'registered' ? 'active fw-bold' : 'text-600' }}" href="{{ route($workspaceRoutePrefix.'teams.index', array_merge(['event' => $event->id], request()->only('category_id'), ['tab' => 'registered'])) }}">
+    <div class="card-header bg-body pb-0 border-bottom px-2 px-sm-3">
+        <ul class="nav nav-tabs border-bottom-0 flex-nowrap overflow-auto" id="teamManagementTabs" style="scrollbar-width: none;">
+            <li class="nav-item flex-shrink-0">
+                <a class="nav-link px-2 px-sm-3 fs-10 {{ $activeTab === 'registered' ? 'active fw-bold' : 'text-600' }}" href="{{ route($workspaceRoutePrefix.'teams.index', array_merge(['event' => $event->id], request()->only('category_id'), ['tab' => 'registered'])) }}">
                     <span class="fas fa-users me-1"></span>Tim Terdaftar
                     <span class="badge {{ $activeTab === 'registered' ? 'badge-subtle-primary' : 'badge-subtle-secondary' }} ms-1">{{ $totalRegisteredCount }}</span>
                 </a>
             </li>
-            <li class="nav-item">
-                <a class="nav-link {{ $activeTab === 'drafts' ? 'active fw-bold' : 'text-600' }}" href="{{ route($workspaceRoutePrefix.'teams.index', array_merge(['event' => $event->id], request()->only('category_id'), ['tab' => 'drafts'])) }}">
+            <li class="nav-item flex-shrink-0">
+                <a class="nav-link px-2 px-sm-3 fs-10 {{ $activeTab === 'drafts' ? 'active fw-bold' : 'text-600' }}" href="{{ route($workspaceRoutePrefix.'teams.index', array_merge(['event' => $event->id], request()->only('category_id'), ['tab' => 'drafts'])) }}">
                     <span class="fas fa-file-pen me-1"></span>Draft Pendaftaran
                     <span class="badge {{ $drafts->total() > 0 ? 'badge-subtle-warning' : 'badge-subtle-secondary' }} ms-1" id="draftsTabBadge">{{ $drafts->total() }}</span>
                 </a>
@@ -212,24 +212,28 @@
 
 @if($activeTab === 'drafts')
     <div class="bg-body-tertiary border-bottom px-3 py-2">
-        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
-            <div class="fs-10 fw-semi-bold text-700">
+        <div class="row g-2 align-items-center">
+            <div class="col-12 col-xl-auto me-xl-auto fs-10 fw-semi-bold text-700">
                 Daftar Tim Status Draft (<span id="draftsCountHeader">{{ $drafts->total() }}</span> Tim)
             </div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <form class="d-inline-block" onsubmit="return false;">
-                    <div class="input-group input-group-sm" style="width: 14rem;">
+            <div class="col-12 col-sm-6 col-md-4 col-xl-auto">
+                <form onsubmit="return false;">
+                    <div class="input-group input-group-sm">
                         <input class="form-control shadow-none search border-end-0 bg-body" type="search" id="draftSearchInput" placeholder="Cari tim, PIC, komunitas..." aria-label="search" value="{{ $filters['search'] ?? '' }}" autocomplete="off" />
                         <span class="input-group-text bg-body border-start-0 text-600"><span class="fa fa-search fs-10"></span></span>
                     </div>
                 </form>
-                <select class="form-select form-select-sm bg-body" id="draftCategoryFilter" aria-label="Filter kategori" style="width: auto; min-width: 10.5rem;">
+            </div>
+            <div class="col-6 col-md-4 col-xl-auto">
+                <select class="form-select form-select-sm bg-body" id="draftCategoryFilter" aria-label="Filter kategori">
                     <option value="">Semua Kategori</option>
                     @foreach($categories as $c)
                         <option value="{{ $c->id }}" {{ ($filters['category_id'] ?? '') == $c->id ? 'selected' : '' }}>{{ $c->name }}</option>
                     @endforeach
                 </select>
-                <select class="form-select form-select-sm bg-body" id="draftStatusFilter" aria-label="Filter status" style="width: auto; min-width: 10.5rem;">
+            </div>
+            <div class="col-6 col-md-4 col-xl-auto">
+                <select class="form-select form-select-sm bg-body" id="draftStatusFilter" aria-label="Filter status">
                     <option value="">Semua Status Draft</option>
                     <option value="draft_active" {{ ($filters['status'] ?? '') === 'draft_active' ? 'selected' : '' }}>Sedang Mengisi (Aktif)</option>
                     <option value="draft_expired" {{ ($filters['status'] ?? '') === 'draft_expired' ? 'selected' : '' }}>Kadaluarsa</option>
@@ -243,7 +247,81 @@
                 <span class="visually-hidden">Loading...</span>
             </div>
         </div>
-        <div class="table-responsive scrollbar">
+        {{-- Mobile Card List (Drafts) --}}
+        <div class="d-md-none" id="draftsMobileCards">
+            @forelse($drafts as $d)
+                @php
+                    $draftPayload = $d->safePayload();
+                    $teamName = $draftPayload['team_name'] ?? 'Tanpa Nama';
+                    $comm = $draftCommunities[$d->community_id] ?? null;
+                    $contactPerson = $draftPayload['contact_person'] ?? $d->user?->name ?? '-';
+                    $contactPhone = $draftPayload['contact_phone'] ?? $d->user?->phone_number ?? '-';
+                    $members = $draftPayload['members'] ?? [];
+                    $isExpired = $d->isExpired();
+                    $waDigits = $formatWaDigits($contactPhone !== '-' ? $contactPhone : null);
+                    $committeeAccessDraft = app(\App\Modules\Event\Services\EventCommitteeAccess::class);
+                    $canCancelDraft = $workspace === 'admin'
+                        || $committeeAccessDraft->allows($event, auth()->user(), 'teams.review')
+                        || $committeeAccessDraft->owner($event, auth()->user());
+                @endphp
+                <div class="border-bottom p-3">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <div class="min-w-0">
+                            <a class="fw-bold text-900 text-decoration-none d-block text-break" href="{{ route($workspaceRoutePrefix.'teams.inspection.show', ['event' => $event->id, 'kind' => 'draft', 'id' => $d->id]) }}">{{ $teamName }}</a>
+                            <div class="d-flex flex-wrap gap-1 mt-1">
+                                <span class="badge badge-subtle-secondary fs-11">{{ $d->category?->name ?? '-' }}</span>
+                                <span class="badge rounded-pill badge-subtle-dark fs-11">{{ count($members) }} Pemain</span>
+                            </div>
+                        </div>
+                        @if($isExpired)
+                            <span class="badge rounded-pill badge-subtle-danger fs-11 flex-shrink-0">Kadaluarsa</span>
+                        @else
+                            <span class="badge rounded-pill badge-subtle-warning fs-11 flex-shrink-0">Sedang Mengisi</span>
+                        @endif
+                    </div>
+                    <div class="fs-11 text-700 mt-2">
+                        <div class="fw-semi-bold text-900">
+                            {{ $comm?->name ?? 'Komunitas #' . $d->community_id }}
+                            @if($comm === null)
+                                <span class="badge badge-subtle-danger fs-11 ms-1">Tidak ditemukan</span>
+                            @endif
+                        </div>
+                        <div class="text-600">PIC: {{ $contactPerson }}
+                            @if($waDigits !== '')
+                                &bull; <a href="https://wa.me/{{ $waDigits }}" target="_blank" rel="noopener noreferrer" class="text-success text-decoration-none fw-semi-bold"><span class="fab fa-whatsapp me-1"></span>{{ $contactPhone }}</a>
+                            @endif
+                        </div>
+                        <div class="text-600 mt-1">Dibuat: {{ $d->created_at?->format('d M Y H:i') ?? '-' }}@if($d->expires_at) &bull; Batas: {{ $d->expires_at->format('d M Y H:i') }}@endif</div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mt-2 pt-2 border-top">
+                        @if($canCancelDraft)
+                            <a href="{{ route($workspaceRoutePrefix.'teams.drafts.assist.show', ['event' => $event->id, 'draft' => $d->id]) }}" class="btn btn-sm btn-falcon-primary flex-grow-1">
+                                <span class="fas fa-hands-helping me-1"></span>Bantu Lengkapi
+                            </a>
+                        @endif
+                        <a href="{{ route($workspaceRoutePrefix.'teams.inspection.show', ['event' => $event->id, 'kind' => 'draft', 'id' => $d->id]) }}" class="btn btn-sm btn-falcon-default">
+                            <span class="fas fa-eye me-1"></span>Lihat
+                        </a>
+                        @if($waDigits !== '')
+                            <a href="https://wa.me/{{ $waDigits }}?text={{ urlencode('Halo ' . $contactPerson . ', kami dari panitia ' . $event->title . ' ingin menanyakan kelanjutan pendaftaran tim ' . $teamName . '.') }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-falcon-default text-success">
+                                <span class="fab fa-whatsapp"></span>
+                            </a>
+                        @endif
+                        @if($canCancelDraft)
+                            <button type="button" class="btn btn-sm btn-outline-danger" data-cancel-draft-btn data-cancel-url="{{ route($workspaceRoutePrefix.'teams.drafts.destroy', ['event' => $event->id, 'draft' => $d->id]) }}" data-draft-name="{{ $teamName }}" data-bs-toggle="modal" data-bs-target="#modalCancelDraft" title="Batalkan draft">
+                                <span class="fas fa-ban"></span>
+                            </button>
+                        @endif
+                    </div>
+                </div>
+            @empty
+                <div class="text-center py-4 text-600 fs-10">
+                    <span class="fas fa-file-pen fs-6 d-block mb-2 text-400"></span>
+                    Belum ada tim dengan status draft pada filter ini.
+                </div>
+            @endforelse
+        </div>
+        <div class="table-responsive scrollbar d-none d-md-block">
             <table class="table table-sm table-hover align-middle fs-10 mb-0 overflow-hidden" id="draftTeamsTable">
                 <thead class="bg-200 text-900">
                     <tr>
@@ -365,10 +443,10 @@
             </table>
         </div>
     </div>
-    <div class="card-footer d-flex align-items-center justify-content-between border-top py-2">
-        <p class="mb-0 fs-10">
-            <span class="d-none d-sm-inline-block" id="draftListInfo">
-                Menampilkan {{ $drafts->firstItem() ?? 0 }} sampai {{ $drafts->lastItem() ?? 0 }} dari {{ number_format($drafts->total(), 0, ',', '.') }} draft tim
+    <div class="card-footer d-flex flex-column flex-sm-row align-items-center justify-content-between gap-2 border-top py-2">
+        <p class="mb-0 fs-10 text-center text-sm-start">
+            <span id="draftListInfo">
+                Menampilkan {{ $drafts->firstItem() ?? 0 }}–{{ $drafts->lastItem() ?? 0 }} dari {{ number_format($drafts->total(), 0, ',', '.') }} draft tim
             </span>
         </p>
         <div class="d-flex align-items-center">
@@ -383,23 +461,27 @@
     </div>
 @else
     <div class="bg-body-tertiary border-bottom px-3 py-2">
-        <form method="GET" action="{{ route($workspaceRoutePrefix.'teams.index', $event->id) }}" class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-2">
+        <form method="GET" action="{{ route($workspaceRoutePrefix.'teams.index', $event->id) }}" class="row g-2 align-items-center">
             <input type="hidden" name="tab" value="registered">
-            <div class="fs-10 fw-semi-bold text-700">
+            <div class="col-12 col-xl-auto me-xl-auto fs-10 fw-semi-bold text-700">
                 Menampilkan {{ $participants->total() }} Tim Pendaftar
             </div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <div class="input-group input-group-sm" style="width: 14rem;">
+            <div class="col-12 col-sm-6 col-md-4 col-xl-auto">
+                <div class="input-group input-group-sm">
                     <input class="form-control shadow-none search border-end-0 bg-body" type="search" name="search" placeholder="Cari tim, PIC, kategori..." aria-label="search" value="{{ $filters['search'] ?? '' }}" autocomplete="off" />
                     <button class="input-group-text bg-body border-start-0 text-600" type="submit" title="Cari"><span class="fa fa-search fs-10"></span></button>
                 </div>
-                <select class="form-select form-select-sm bg-body" aria-label="Filter kategori" name="category_id" onchange="this.form.submit()" style="width: auto; min-width: 10.5rem;">
+            </div>
+            <div class="col-6 col-md-4 col-xl-auto">
+                <select class="form-select form-select-sm bg-body" aria-label="Filter kategori" name="category_id" onchange="this.form.submit()">
                     <option value="">Semua Kategori</option>
                     @foreach($categories as $c)
                         <option value="{{ $c->id }}" {{ request('category_id') == $c->id ? 'selected' : '' }}>{{ $c->name }}</option>
                     @endforeach
                 </select>
-                <select class="form-select form-select-sm bg-body" aria-label="Filter status" name="status" onchange="this.form.submit()" style="width: auto; min-width: 12rem;">
+            </div>
+            <div class="col-6 col-md-4 col-xl-auto">
+                <select class="form-select form-select-sm bg-body" aria-label="Filter status" name="status" onchange="this.form.submit()">
                     <option value="">Semua Status</option>
                     <option value="registered" {{ request('status') === 'registered' ? 'selected' : '' }}>Menunggu pemeriksaan</option>
                     <option value="confirmed" {{ request('status') === 'confirmed' ? 'selected' : '' }}>Terkonfirmasi · roster terkunci</option>
@@ -407,16 +489,154 @@
                     <option value="revision_needed" {{ request('status') === 'revision_needed' ? 'selected' : '' }}>Perlu revisi</option>
                     <option value="waiting_list" {{ request('status') === 'waiting_list' ? 'selected' : '' }}>Daftar tunggu</option>
                 </select>
-                @if($hasActiveRegisteredFilter)
-                    <a href="{{ route($workspaceRoutePrefix.'teams.index', ['event' => $event->id, 'tab' => 'registered']) }}" class="btn btn-sm btn-falcon-default">
+            </div>
+            @if($hasActiveRegisteredFilter)
+                <div class="col-12 col-xl-auto">
+                    <a href="{{ route($workspaceRoutePrefix.'teams.index', ['event' => $event->id, 'tab' => 'registered']) }}" class="btn btn-sm btn-falcon-default w-100">
                         <span class="fas fa-times me-1"></span>Reset
                     </a>
-                @endif
-            </div>
+                </div>
+            @endif
         </form>
     </div>
     <div class="card-body p-0">
-        <div class="table-responsive scrollbar">
+        {{-- Mobile Card List (Registered Teams) --}}
+        <div class="d-md-none">
+            @forelse($participants as $p)
+                @php
+                    $captain = $p->members->firstWhere('is_captain', true);
+                    $waDigits = $formatWaDigits($p->contact_phone);
+                    $badgeClass = match($p->status) {
+                        'confirmed', 'attended' => 'success',
+                        'pending_payment' => 'warning',
+                        'waiting_list' => 'info',
+                        'revision_needed' => 'danger',
+                        'cancelled' => 'secondary',
+                        default => 'primary',
+                    };
+                    $statusLabel = match($p->status) {
+                        'registered' => 'Menunggu Pemeriksaan',
+                        'verified' => 'Lolos Pemeriksaan',
+                        'confirmed' => 'Terkonfirmasi',
+                        'attended' => 'Hadir',
+                        'pending_payment' => 'Menunggu Pembayaran',
+                        'revision_needed' => 'Perlu Revisi',
+                        'waiting_list' => 'Daftar Tunggu',
+                        'cancelled' => 'Dibatalkan',
+                        default => ucfirst(str_replace('_', ' ', (string) $p->status)),
+                    };
+                    $isFreeCategory = (float) ($p->category?->registration_fee ?? 0) <= 0;
+                    $paymentChannelLabel = match($p->payment_channel) {
+                        'manual_organizer' => 'Transfer Manual',
+                        'gateway', 'midtrans', 'xendit', 'qris' => 'Payment Gateway',
+                        default => $isFreeCategory ? 'Gratis' : ucfirst(str_replace('_', ' ', (string) ($p->payment_channel ?: '-'))),
+                    };
+                    $isPaid = in_array($p->id, $paidParticipantIds ?? [], true) || ! empty($p->payment_verified_at);
+                    $committeeAccess = app(\App\Modules\Event\Services\EventCommitteeAccess::class);
+                    $canReviewTeams = $workspace === 'admin' || $committeeAccess->allows($event, auth()->user(), 'teams.review');
+                    $canConfirmPayment = $workspace === 'admin' || $committeeAccess->allows($event, auth()->user(), 'payments.confirm');
+                    $canDeleteTeam = $workspace === 'admin' || $committeeAccess->owner($event, auth()->user());
+                    $docsCount = isset($participantDocuments[$p->id]) ? $participantDocuments[$p->id]->count() : 0;
+                @endphp
+                <div class="border-bottom p-3">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <div class="min-w-0">
+                            <a class="fw-bold text-900 text-decoration-none d-block text-break" href="{{ route($workspaceRoutePrefix.'teams.inspection.show', ['event' => $event->id, 'kind' => 'participant', 'id' => $p->id]) }}">{{ $p->team_name }}</a>
+                            <div class="d-flex flex-wrap gap-1 mt-1">
+                                <span class="badge badge-subtle-primary fs-11">{{ $p->category?->name ?? '-' }}</span>
+                                <span class="badge rounded-pill badge-subtle-dark fs-11">{{ $p->members->count() }} Pemain</span>
+                                <span class="badge rounded-pill {{ $isFreeCategory ? 'badge-subtle-success' : 'bg-100 text-dark border' }} fs-11">{{ $paymentChannelLabel }}</span>
+                            </div>
+                        </div>
+                        <div class="text-end flex-shrink-0">
+                            <span class="badge rounded-pill badge-subtle-{{ $badgeClass }} fs-11">{{ $statusLabel }}</span>
+                            @if($isPaid)
+                                <div class="mt-1"><span class="badge rounded-pill badge-subtle-success fs-11"><span class="fas fa-lock me-1"></span>Lunas</span></div>
+                            @endif
+                        </div>
+                    </div>
+                    <div class="fs-11 text-600 mt-2">
+                        <div>PIC: <strong class="text-900">{{ $p->contact_person }}</strong>
+                            @if($waDigits !== '')
+                                &bull; <a href="https://wa.me/{{ $waDigits }}?text={{ urlencode('Halo ' . $p->contact_person . ', kami dari panitia ' . $event->title . ' terkait pendaftaran tim ' . $p->team_name . '.') }}" target="_blank" rel="noopener noreferrer" class="text-success text-decoration-none fw-semi-bold"><span class="fab fa-whatsapp me-1"></span>{{ $p->contact_phone }}</a>
+                            @endif
+                        </div>
+                        @if($captain)
+                            <div>Kapten: {{ $captain->user?->name ?? 'User #' . $captain->user_id }} (#{{ $captain->jersey_number }})</div>
+                        @endif
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mt-2 pt-2 border-top">
+                        <a href="{{ route($workspaceRoutePrefix.'teams.inspection.show', ['event' => $event->id, 'kind' => 'participant', 'id' => $p->id]) }}" class="btn btn-sm btn-falcon-primary flex-grow-1">
+                            <span class="fas fa-search me-1"></span>Periksa
+                        </a>
+                        @if($canReviewTeams)
+                            @if(in_array($p->status, ['registered', 'revision_needed', 'waiting_list'], true) && (float) ($p->category?->registration_fee ?? 0) > 0 && ($p->category?->registration_flow ?? 'screening_first') === 'screening_first')
+                                <form action="{{ route($workspaceRoutePrefix.'teams.verify', [$event->id, $p->id]) }}" method="POST" class="d-inline flex-grow-1">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-primary w-100" onclick="return confirm('Loloskan berkas tim ini dan terbitkan invoice tagihan pembayaran?')">
+                                        <span class="fas fa-file-invoice-dollar me-1"></span>Loloskan
+                                    </button>
+                                </form>
+                            @elseif(in_array($p->status, ['registered', 'revision_needed', 'verified'], true) || ($p->status === 'waiting_list' && $p->category?->registration_flow === 'screening_first'))
+                                <form action="{{ route($workspaceRoutePrefix.'teams.verify', [$event->id, $p->id]) }}" method="POST" class="d-inline flex-grow-1">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-success w-100" onclick="return confirm('Verifikasi sah tim ini dan kunci roster (Roster Lock)?')">
+                                        <span class="fas fa-check me-1"></span>Verifikasi Sah
+                                    </button>
+                                </form>
+                            @endif
+                        @endif
+                        @if($canConfirmPayment && $p->payment_channel === 'manual_organizer' && $p->status === 'pending_payment' && $p->payment_proof)
+                            <form action="{{ route($workspaceRoutePrefix.'teams.confirmManualPayment', [$event->id, $p->id]) }}" method="POST" class="d-inline">
+                                @csrf
+                                <button type="submit" class="btn btn-sm btn-warning text-dark" onclick="return confirm('Konfirmasi bahwa transfer bank manual telah masuk ke rekening panitia?')">
+                                    Verifikasi Lunas
+                                </button>
+                            </form>
+                        @endif
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-falcon-default dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                Lainnya
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end fs-10">
+                                @if(isset($participantDocuments) && isset($participantDocuments[$p->id]))
+                                    <li>
+                                        <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modalDocs-{{ $p->id }}">
+                                            <span class="fas fa-folder-open text-info me-2"></span>Berkas ({{ $docsCount }})
+                                        </button>
+                                    </li>
+                                @endif
+                                @if($canReviewTeams)
+                                    <li>
+                                        <button type="button" class="dropdown-item text-warning" data-bs-toggle="modal" data-bs-target="#modalRevision-{{ $p->id }}">
+                                            <span class="fas fa-undo me-2"></span>Minta Revisi
+                                        </button>
+                                    </li>
+                                @endif
+                                @if($canDeleteTeam && ! $isPaid && $p->status !== 'attended')
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li>
+                                        <form action="{{ route($workspaceRoutePrefix.'teams.destroy', [$event->id, $p->id]) }}" method="POST" onsubmit="return confirm('Hapus tim {{ addslashes($p->team_name) }} dari event ini?')">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="dropdown-item text-danger">
+                                                <span class="fas fa-trash-alt me-2"></span>Hapus Tim
+                                            </button>
+                                        </form>
+                                    </li>
+                                @endif
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            @empty
+                <div class="text-center py-4 text-600 fs-10">
+                    <span class="fas fa-users fs-6 d-block mb-2 text-400"></span>
+                    Belum ada tim yang mendaftar pada filter ini.
+                </div>
+            @endforelse
+        </div>
+        <div class="table-responsive scrollbar d-none d-md-block">
             <table class="table table-sm table-hover align-middle fs-10 mb-0">
                 <thead class="bg-200 text-900">
                     <tr>
@@ -698,11 +918,9 @@
             </table>
         </div>
     </div>
-    <div class="card-footer d-flex align-items-center justify-content-between border-top py-2">
-        <p class="mb-0 fs-10">
-            <span class="d-none d-sm-inline-block">
-                Menampilkan {{ $participants->firstItem() ?? 0 }} sampai {{ $participants->lastItem() ?? 0 }} dari {{ number_format($participants->total(), 0, ',', '.') }} tim
-            </span>
+    <div class="card-footer d-flex flex-column flex-sm-row align-items-center justify-content-between gap-2 border-top py-2">
+        <p class="mb-0 fs-10 text-center text-sm-start">
+            Menampilkan {{ $participants->firstItem() ?? 0 }}–{{ $participants->lastItem() ?? 0 }} dari {{ number_format($participants->total(), 0, ',', '.') }} tim
         </p>
         @if($participants->hasPages())
         <div class="d-flex align-items-center">
@@ -869,18 +1087,80 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function renderRows(items) {
-        if (!tbody) return;
+        const mobileContainer = document.getElementById('draftsMobileCards');
+        if (!tbody && !mobileContainer) return;
         if (!items || items.length === 0) {
-            tbody.innerHTML = `
-                <tr class="empty-row">
-                    <td colspan="8" class="text-center py-4 text-600">
+            if (tbody) {
+                tbody.innerHTML = `
+                    <tr class="empty-row">
+                        <td colspan="8" class="text-center py-4 text-600">
+                            <span class="fas fa-file-pen fs-6 d-block mb-2 text-400"></span>
+                            Belum ada tim dengan status draft pada filter ini.
+                        </td>
+                    </tr>
+                `;
+            }
+            if (mobileContainer) {
+                mobileContainer.innerHTML = `
+                    <div class="text-center py-4 text-600 fs-10">
                         <span class="fas fa-file-pen fs-6 d-block mb-2 text-400"></span>
                         Belum ada tim dengan status draft pada filter ini.
-                    </td>
-                </tr>
-            `;
+                    </div>
+                `;
+            }
             return;
         }
+
+        if (mobileContainer) {
+            mobileContainer.innerHTML = items.map(function (d) {
+                const missingBadgeHtml = d.community_missing
+                    ? '<span class="badge badge-subtle-danger fs-11 ms-1">Tidak ditemukan</span>'
+                    : '';
+                const waInline = d.wa_url
+                    ? ` &bull; <a href="${escapeHtml(d.wa_url)}" target="_blank" rel="noopener noreferrer" class="text-success text-decoration-none fw-semi-bold"><span class="fab fa-whatsapp me-1"></span>${escapeHtml(d.contact_phone)}</a>`
+                    : '';
+                const expiresInline = d.expires_at_formatted
+                    ? ` &bull; Batas: ${escapeHtml(d.expires_at_formatted)}`
+                    : '';
+                const assistBtn = (d.can_assist && d.assist_url)
+                    ? `<a href="${escapeHtml(d.assist_url)}" class="btn btn-sm btn-falcon-primary flex-grow-1"><span class="fas fa-hands-helping me-1"></span>Bantu Lengkapi</a>`
+                    : '';
+                const waBtn = d.wa_follow_up_url
+                    ? `<a href="${escapeHtml(d.wa_follow_up_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-falcon-default text-success"><span class="fab fa-whatsapp"></span></a>`
+                    : '';
+                const cancelBtn = (d.can_cancel && d.cancel_url)
+                    ? `<button type="button" class="btn btn-sm btn-outline-danger" data-cancel-draft-btn data-cancel-url="${escapeHtml(d.cancel_url)}" data-draft-name="${escapeHtml(d.team_name)}" data-bs-toggle="modal" data-bs-target="#modalCancelDraft" title="Batalkan draft"><span class="fas fa-ban"></span></button>`
+                    : '';
+
+                return `
+                    <div class="border-bottom p-3">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div class="min-w-0">
+                                <a class="fw-bold text-900 text-decoration-none d-block text-break" href="${escapeHtml(d.inspection_url)}">${escapeHtml(d.team_name)}</a>
+                                <div class="d-flex flex-wrap gap-1 mt-1">
+                                    <span class="badge badge-subtle-secondary fs-11">${escapeHtml(d.category_name)}</span>
+                                    <span class="badge rounded-pill badge-subtle-dark fs-11">${escapeHtml(d.members_count)} Pemain</span>
+                                </div>
+                            </div>
+                            <span class="badge rounded-pill badge-subtle-${escapeHtml(d.status_badge_type)} fs-11 flex-shrink-0">${escapeHtml(d.status_label)}</span>
+                        </div>
+                        <div class="fs-11 text-700 mt-2">
+                            <div class="fw-semi-bold text-900">${escapeHtml(d.community_name)} ${missingBadgeHtml}</div>
+                            <div class="text-600">PIC: ${escapeHtml(d.contact_person)}${waInline}</div>
+                            <div class="text-600 mt-1">Dibuat: ${escapeHtml(d.created_at_formatted)}${expiresInline}</div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 mt-2 pt-2 border-top">
+                            ${assistBtn}
+                            <a href="${escapeHtml(d.inspection_url)}" class="btn btn-sm btn-falcon-default"><span class="fas fa-eye me-1"></span>Lihat</a>
+                            ${waBtn}
+                            ${cancelBtn}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        if (!tbody) return;
 
         tbody.innerHTML = items.map(function (d) {
             const userMeta = d.user_email

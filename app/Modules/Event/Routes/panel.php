@@ -61,7 +61,7 @@ Route::middleware(['auth', 'EnsurePanelAccess'])->group(function (): void {
     Route::post('event-ownership-transfers/{token}/accept', [EventOwnershipTransferController::class, 'accept'])->middleware('throttle:10,1')->name('event-ownership-transfers.accept');
     Route::post('event-ownership-transfers/{token}/reject', [EventOwnershipTransferController::class, 'reject'])->middleware('throttle:10,1')->name('event-ownership-transfers.reject');
 
-    Route::prefix('photobooth')->name('photobooth.')->middleware('role:community_manager|organizer|superadmin')->group(function (): void {
+    Route::prefix('photobooth')->name('photobooth.')->middleware('can:panel.tools.use')->group(function (): void {
         Route::get('/', [EventPhotoboothController::class, 'index'])->name('index');
         Route::get('demo', [EventPhotoboothController::class, 'demo'])->name('demo');
         Route::get('{event}/settings', [EventPhotoboothController::class, 'settings'])->whereNumber('event')->name('settings');

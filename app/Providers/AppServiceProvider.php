@@ -62,6 +62,7 @@ use App\Modules\Payment\Services\ActivityBillingService;
 use App\Modules\Ticketing\Listeners\HandlePaymentRefunded;
 use App\Modules\Ticketing\Listeners\HandlePaymentSucceeded;
 use App\Services\OfficialDirectoryService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
@@ -109,6 +110,40 @@ class AppServiceProvider extends ServiceProvider
             $community = app(CommunityLookup::class)->findForUser((int) $user->id);
 
             return $user->is_active && $community?->is_active && app(CommunityLookup::class)->canManage((int) $user->id, $community->id);
+        });
+        Gate::define('panel.tools.use', function (User $user): bool {
+            if (! $user->is_active) {
+                return false;
+            }
+
+            if ($user->hasAnyRole(['community_manager', 'organizer', 'admin', 'superadmin'])) {
+                return true;
+            }
+
+            if (DB::table('event_committee_members')
+                ->where('user_id', $user->id)
+                ->where('status', 'approved')
+                ->exists()) {
+                return true;
+            }
+
+            if (DB::table('community_athletes')
+                ->where('user_id', $user->id)
+                ->where('status', 'active')
+                ->whereNull('left_at')
+                ->exists()) {
+                return true;
+            }
+
+            if (DB::table('event_participant_members')
+                ->where('user_id', $user->id)
+                ->exists()) {
+                return true;
+            }
+
+            return DB::table('event_participant_personnel')
+                ->where('user_id', $user->id)
+                ->exists();
         });
         View::composer(['layouts.partials.panel-sidebar', 'layouts.partials.panel-header'], function ($view): void {
             $activeId = auth()->check() ? CommunityLookupService::resolveActiveCommunityId((int) auth()->id()) : null;

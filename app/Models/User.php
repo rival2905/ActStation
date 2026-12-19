@@ -316,6 +316,15 @@ class User extends Authenticatable implements MustVerifyEmail
             return route('panel.profile.show');
         }
 
+        $hasApprovedCommittee = DB::table('event_committee_members')
+            ->where('user_id', $this->id)
+            ->where('status', 'approved')
+            ->exists();
+
+        if ($hasApprovedCommittee) {
+            return route('panel.organizer.committee.mine');
+        }
+
         return route('panel.community.create');
     }
 }
