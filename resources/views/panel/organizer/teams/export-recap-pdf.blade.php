@@ -165,11 +165,14 @@
         }
     </style>
 </head>
+@php
+    $isDraftRecap = ($activeTab ?? 'registered') === 'drafts';
+@endphp
 <body class="split-per-team">
     <div class="toolbar">
         <div>
-            <strong>Rekapitulasi PDF — Tim, Roster Atlet &amp; Kelengkapan Dokumen</strong>
-            <span style="opacity: .8; margin-left: 8px;">({{ $teamDetails->count() }} Tim &bull; {{ $totalAthletes }} Atlet)</span>
+            <strong>Rekapitulasi PDF — {{ $isDraftRecap ? 'Draft Tim, Roster Atlet & Kelengkapan Dokumen' : 'Tim, Roster Atlet & Kelengkapan Dokumen' }}</strong>
+            <span style="opacity: .8; margin-left: 8px;">({{ $teamDetails->count() }} {{ $isDraftRecap ? 'Draft' : 'Tim' }} &bull; {{ $totalAthletes }} Atlet)</span>
         </div>
         <div style="display: flex; align-items: center; gap: 12px;">
             <label style="display: flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer;">
@@ -185,7 +188,7 @@
     <div class="sheet">
         <div class="header">
             <div>
-                <h1>Rekapitulasi Peserta &amp; Registrasi Ulang Tim</h1>
+                <h1>{{ $isDraftRecap ? 'Rekapitulasi Lengkap Draft Pendaftaran & Roster Atlet' : 'Rekapitulasi Peserta & Registrasi Ulang Tim' }}</h1>
                 <div class="meta"><strong>Event:</strong> {{ $event->title }}</div>
             </div>
             <div class="meta" style="text-align: right;">
@@ -273,6 +276,11 @@
                         <strong>PIC:</strong> {{ $team['contact_person'] }} ({{ $team['contact_phone'] }}) &bull;
                         <strong>Pelatih/Ofisial:</strong> {{ $team['personnel_list'] }}
                     </div>
+                    @if($isDraftRecap && ! empty($team['missing_items']))
+                        <div class="meta" style="margin-top: 4px; color: #991b1b;">
+                            <strong>Perlu Dilengkapi:</strong> {{ implode(' • ', $team['missing_items']) }}
+                        </div>
+                    @endif
                 </div>
                 <div style="text-align: right;">
                     @foreach($team['team_docs'] as $td)

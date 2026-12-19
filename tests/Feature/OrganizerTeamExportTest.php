@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Modules\Community\Models\Document;
 use App\Modules\Event\Models\Event;
 use App\Modules\Event\Models\EventCategory;
+use App\Modules\Event\Models\EventCommitteeMember;
+use App\Modules\Event\Models\EventCommitteeRole;
 use App\Modules\Event\Models\EventParticipant;
 use App\Modules\Event\Models\EventParticipantMember;
 use App\Modules\Event\Models\RegistrationDraft;
@@ -266,4 +268,88 @@ test('organizer complete ZIP export bundles teams rosters and only category-scop
         ->assertSee('Dimas Saputra ZIP')
         ->assertSee('Pasfoto')
         ->assertDontSee('KK Rahasia');
+});
+
+test('approved committee with teams.view can export full PDF recap for registered teams and drafts', function (): void {
+    $organizerRole = Role::firstOrCreate(['name' => 'organizer', 'guard_name' => 'web'], ['panel_access' => 'external']);
+    $memberRole = Role::firstOrCreate(['name' => 'member', 'guard_name' => 'web'], ['panel_access' => 'external']);
+
+    $owner = User::factory()->create(['is_active' => true]);
+    $owner->assignRole($organizerRole);
+
+    $verifikator = User::factory()->create(['is_active' => true]);
+    $verifikator->assignRole($memberRole);
+
+    $dokumentasi = User::factory()->create(['is_active' => true]);
+    $dokumentasi->assignRole($memberRole);
+
+    $athlete = User::factory()->create(['name' => 'Atlet Draft Panitia', 'gender' => 'male', 'birth_date' => '2009-03-10', 'is_active' => true]);
+    $athlete->assignRole($memberRole);
+
+    $event = Event::factory()->create(['user_id' => $owner->id, 'title' => 'Event Uji Panitia Rekap', 'starts_at' => '2026-12-20 08:00:00']);
+    $category = EventCategory::factory()->create(['event_id' => $event->id, 'name' => 'SMA Putra', 'required_documents' => ['photo']]);
+    DocumentType::firstOrCreate(['code' => 'photo'], ['name' => 'Pasfoto', 'scope' => 'athlete']);
+
+    $roleView = EventCommitteeRole::create([
+        'event_id' => $event->id,
+        'name' => 'Verifikator',
+        'capabilities' => ['teams.view', 'teams.review'],
+        'is_active' => true,
+    ]);
+    EventCommitteeMember::create([
+        'event_id' => $event->id,
+        'event_committee_role_id' => $roleView->id,
+        'user_id' => $verifikator->id,
+        'status' => 'approved',
+        'consented_at' => now(),
+    ]);
+
+    $roleNoView = EventCommitteeRole::create([
+        'event_id' => $event->id,
+        'name' => 'Dokumentasi',
+        'capabilities' => [],
+        'is_active' => true,
+    ]);
+    EventCommitteeMember::create([
+        'event_id' => $event->id,
+        'event_committee_role_id' => $roleNoView->id,
+        'user_id' => $dokumentasi->id,
+        'status' => 'approved',
+        'consented_at' => now(),
+    ]);
+
+    RegistrationDraft::create([
+        'id' => (string) Str::uuid(),
+        'event_id' => $event->id,
+        'event_category_id' => $category->id,
+        'community_id' => 0,
+        'user_id' => $owner->id,
+        'payload' => [
+            'team_name' => 'Draft Uji Rekap Panitia',
+            'contact_person' => 'PIC Draft Panitia',
+            'contact_phone' => '081277776666',
+            'members' => [
+                ['user_id' => $athlete->id, 'jersey_number' => '9', 'position' => 'SF', 'is_captain' => true],
+            ],
+        ],
+        'expires_at' => now()->addDays(3),
+    ]);
+
+    // Committee without teams.view is forbidden
+    $this->actingAs($dokumentasi)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'registered', 'scope' => 'recap']))
+        ->assertForbidden();
+
+    // Committee with teams.view can print full PDF recap for both registered and drafts
+    $this->actingAs($verifikator)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'registered', 'scope' => 'recap']))
+        ->assertOk()
+        ->assertSee('Rekapitulasi Peserta &amp; Registrasi Ulang Tim', false);
+
+    $this->actingAs($verifikator)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'drafts', 'scope' => 'recap']))
+        ->assertOk()
+        ->assertSee('Rekapitulasi Lengkap Draft Pendaftaran &amp; Roster Atlet', false)
+        ->assertSee('Draft Uji Rekap Panitia')
+        ->assertSee('Atlet Draft Panitia');
 });

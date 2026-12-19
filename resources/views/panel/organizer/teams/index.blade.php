@@ -76,6 +76,11 @@
                         </li>
                         <li><hr class="dropdown-divider"></li>
                         <li>
+                            <a class="dropdown-item fw-semi-bold" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'recap']) }}">
+                                <span class="fas fa-file-pdf text-danger me-2"></span>Rekapitulasi Lengkap Draft &amp; Atlet (PDF / Cetak)
+                            </a>
+                        </li>
+                        <li>
                             <a class="dropdown-item" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'print']) }}">
                                 <span class="fas fa-print text-primary me-2"></span>Cetak Daftar Follow-Up Draft (PDF)
                             </a>

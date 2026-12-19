@@ -1138,13 +1138,17 @@ class OrganizerTeamController extends Controller
                 ];
             });
 
-            if ($scope === 'print' || $scope === 'recap') {
+            if ($scope === 'print') {
                 return view('panel.organizer.teams.export-print', [
                     'event' => $event,
                     'activeTab' => 'drafts',
                     'rows' => $draftRows,
                     'generatedAt' => now(),
                 ]);
+            }
+
+            if ($scope === 'recap') {
+                return $this->exportDraftsRecapPdf($event, $allDrafts, $draftRows, $draftCommunities, $draftDocTypes);
             }
 
             if ($scope === 'complete') {
@@ -1516,10 +1520,188 @@ class OrganizerTeamController extends Controller
 
         return view('panel.organizer.teams.export-recap-pdf', [
             'event' => $event,
+            'activeTab' => 'registered',
             'teamRows' => $teamRows,
             'teamDetails' => $teamDetails,
             'totalAthletes' => $teamDetails->sum(fn (array $t): int => $t['athletes']->count()),
             'totalOfficials' => $participants->sum(fn (EventParticipant $p): int => $p->personnel->count()),
+            'generatedAt' => now(),
+        ]);
+    }
+
+    private function exportDraftsRecapPdf(
+        Event $event,
+        Collection $drafts,
+        Collection $draftRows,
+        array $draftCommunities,
+        Collection $docTypes,
+    ): View {
+        $allMemberIds = $drafts
+            ->flatMap(fn (RegistrationDraft $d): array => collect((array) ($d->safePayload()['members'] ?? []))->pluck('user_id')->filter()->all())
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $allPersonnelIds = $drafts
+            ->flatMap(fn (RegistrationDraft $d): array => collect((array) ($d->safePayload()['personnel'] ?? []))->pluck('user_id')->filter()->all())
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $usersById = User::whereIn('id', array_unique(array_merge($allMemberIds, $allPersonnelIds)) ?: [-1])
+            ->get()
+            ->keyBy('id');
+
+        $allRequiredCodes = $drafts
+            ->flatMap(fn (RegistrationDraft $d): array => (array) ($d->category?->required_documents ?? []))
+            ->unique()
+            ->values()
+            ->all();
+
+        $athleteDocsByUser = Document::query()
+            ->where('is_public', false)
+            ->where('documentable_type', User::class)
+            ->whereIn('documentable_id', $allMemberIds ?: [-1])
+            ->whereIn('category', $allRequiredCodes ?: ['__none__'])
+            ->latest('id')
+            ->get()
+            ->groupBy('documentable_id');
+
+        $totalOfficials = 0;
+
+        $teamDetails = $drafts->values()->map(function (RegistrationDraft $d, int $idx) use (
+            $event,
+            $draftRows,
+            $draftCommunities,
+            $docTypes,
+            $usersById,
+            $athleteDocsByUser,
+            &$totalOfficials
+        ): array {
+            $payload = $d->safePayload();
+            $rowMeta = $draftRows->get($idx) ?? [];
+            $comm = $draftCommunities[$d->community_id] ?? null;
+            $actualSubtype = (string) ($comm?->subtype ?? '');
+
+            $draftFiles = [];
+            try {
+                $rawFiles = $d->files;
+                if (is_array($rawFiles)) {
+                    $draftFiles = $rawFiles;
+                }
+            } catch (DecryptException) {
+                $draftFiles = [];
+            }
+
+            $teamDocCols = [];
+            $athleteDocCols = [];
+            foreach ((array) ($d->category?->required_documents ?? []) as $code) {
+                $dt = $docTypes->get($code);
+                if ($dt && ($actualSubtype === '' || $dt->appliesToEntity($actualSubtype))) {
+                    if ($dt->scope === 'team') {
+                        $teamDocCols[$code] = $dt->name;
+                    } elseif ($dt->scope === 'athlete') {
+                        $athleteDocCols[$code] = $dt->name;
+                    }
+                }
+            }
+
+            $stagedTeamDocs = (array) ($draftFiles['team_documents'] ?? []);
+            $teamDocStatuses = [];
+            foreach ($teamDocCols as $code => $label) {
+                $hasStaged = ! empty($stagedTeamDocs[$code]['staged_path']);
+                $teamDocStatuses[] = [
+                    'code' => $code,
+                    'label' => $label,
+                    'status' => $hasStaged ? 'pending' : 'missing',
+                ];
+            }
+
+            $stagedAthleteDocs = (array) ($draftFiles['athlete_documents'] ?? []);
+            $athletes = collect((array) ($payload['members'] ?? []))->values()->map(function (array $m, int $mIdx) use (
+                $event,
+                $usersById,
+                $athleteDocCols,
+                $athleteDocsByUser,
+                $stagedAthleteDocs
+            ): array {
+                $uid = (int) ($m['user_id'] ?? 0);
+                $u = $usersById->get($uid);
+                $dob = $u?->birth_date;
+                $age = ($dob && $event->starts_at) ? $dob->diffInYears($event->starts_at) : null;
+                $uDocs = collect($athleteDocsByUser->get($uid, []))->unique('category');
+                $uStaged = (array) ($stagedAthleteDocs[$uid] ?? $stagedAthleteDocs[(string) $uid] ?? []);
+
+                $docStates = [];
+                $missing = 0;
+                foreach ($athleteDocCols as $code => $label) {
+                    $doc = $uDocs->firstWhere('category', $code);
+                    if ($doc) {
+                        $state = (string) $doc->status;
+                    } elseif (! empty($uStaged[$code]['staged_path'])) {
+                        $state = 'pending';
+                    } else {
+                        $state = 'missing';
+                    }
+                    if ($state === 'missing' || $state === 'rejected') {
+                        $missing++;
+                    }
+                    $docStates[$code] = $state;
+                }
+
+                return [
+                    'no' => $mIdx + 1,
+                    'name' => $u?->name ?? 'Atlet #'.$uid,
+                    'jersey' => ! empty($m['jersey_number']) ? (string) $m['jersey_number'] : '-',
+                    'position' => ! empty($m['position']) ? (string) $m['position'] : '-',
+                    'is_captain' => (bool) ($m['is_captain'] ?? false),
+                    'gender' => match ($u?->gender) {
+                        'male' => 'Putra',
+                        'female' => 'Putri',
+                        default => '-',
+                    },
+                    'birth_date' => $dob ? $dob->format('d/m/Y') : '-',
+                    'age' => $age !== null ? (string) $age : '-',
+                    'doc_states' => $docStates,
+                    'missing_count' => $missing,
+                ];
+            });
+
+            $personnelList = collect((array) ($payload['personnel'] ?? []));
+            $totalOfficials += $personnelList->count();
+            $personnelNames = $personnelList->map(function (array $p) use ($usersById): string {
+                $u = $usersById->get((int) ($p['user_id'] ?? 0));
+                $name = $u?->name ?? (string) ($p['name'] ?? 'Ofisial');
+
+                return trim($name.' ('.($p['role_name'] ?? 'Ofisial').')');
+            })->implode(', ');
+
+            return [
+                'no' => $idx + 1,
+                'team_name' => (string) ($rowMeta['team_name'] ?? $payload['team_name'] ?? 'Tanpa Nama'),
+                'community' => (string) ($rowMeta['community'] ?? ($comm?->name ?? 'Komunitas #'.$d->community_id)),
+                'category' => (string) ($d->category?->name ?? '-'),
+                'status' => $d->isExpired() ? 'Draft Kedaluwarsa' : 'Draft Aktif',
+                'contact_person' => (string) ($rowMeta['contact_person'] ?? $payload['contact_person'] ?? $d->user?->name ?? '-'),
+                'contact_phone' => (string) ($rowMeta['contact_phone'] ?? $payload['contact_phone'] ?? $d->user?->phone_number ?? '-'),
+                'personnel_list' => $personnelNames !== '' ? $personnelNames : '-',
+                'team_docs' => $teamDocStatuses,
+                'athlete_doc_cols' => $athleteDocCols,
+                'athletes' => $athletes,
+                'complete_athletes_count' => $athletes->where('missing_count', 0)->count(),
+                'missing_items' => (array) ($rowMeta['missing_items'] ?? []),
+            ];
+        });
+
+        return view('panel.organizer.teams.export-recap-pdf', [
+            'event' => $event,
+            'activeTab' => 'drafts',
+            'teamRows' => $draftRows,
+            'teamDetails' => $teamDetails,
+            'totalAthletes' => $teamDetails->sum(fn (array $t): int => $t['athletes']->count()),
+            'totalOfficials' => $totalOfficials,
             'generatedAt' => now(),
         ]);
     }

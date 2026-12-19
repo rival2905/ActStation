@@ -63,7 +63,7 @@ class EventCommitteeAccess
         $controller = class_basename(request()->route()?->getControllerClass() ?? '');
         $capability = match ($controller) {
             'OrganizerTeamController' => match ($action) {
-                'index', 'downloadDocument' => 'teams.view',
+                'index', 'downloadDocument', 'export' => 'teams.view',
                 'verify', 'requestRevision' => 'teams.review',
                 'confirmManualPayment' => 'payments.confirm',
                 default => null,
