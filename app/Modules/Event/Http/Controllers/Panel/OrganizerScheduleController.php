@@ -30,6 +30,8 @@ class OrganizerScheduleController extends Controller
 
         $games = Game::query()
             ->where('event_id', $event->id)
+            ->where('is_bye', false)
+            ->where('game_status', '!=', 'bye')
             ->with(['category', 'teamA', 'teamB', 'ticketCategories'])
             ->orderBy('game_time')
             ->get();

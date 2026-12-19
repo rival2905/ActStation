@@ -252,10 +252,12 @@
                                         </a>
                                     </div>
                                 @endforeach
-                            @else
+                            @elseif(!$game->is_bye && !in_array($game->game_status, ['bye', 'cancelled', 'finished'], true))
                                 <a href="{{ route($workspaceRoutePrefix.'ticketing.index', ['event' => $event->id, 'game_id' => $game->id]) }}" class="btn btn-xs btn-outline-primary py-0 px-2" title="Buat Tiket Khusus Laga Ini">
                                     <span class="fas fa-plus me-1"></span>Buat Tiket Laga
                                 </a>
+                            @else
+                                <span class="text-muted fs-11">—</span>
                             @endif
                         </td>
                     </tr>

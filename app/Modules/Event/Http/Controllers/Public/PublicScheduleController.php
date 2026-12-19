@@ -22,6 +22,8 @@ class PublicScheduleController extends Controller
 
         $games = Game::query()
             ->where('event_id', $event->id)
+            ->where('is_bye', false)
+            ->where('game_status', '!=', 'bye')
             ->with(['category', 'teamA', 'teamB'])
             ->orderBy('game_time')
             ->get();

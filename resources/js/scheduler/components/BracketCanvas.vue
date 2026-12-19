@@ -226,8 +226,11 @@ const byeFeederLabels = computed(() => {
   roundOneNodes.value.forEach((feeder) => {
     if (!isByeNode(feeder) || !feeder.next_node_id) return;
     const slot = feeder.next_slot === 'b' ? 'b' : 'a';
-    const label = feeder.game?.team_a?.team_name
-      || (feeder.game?.team_a_label ? `${feeder.game.team_a_label} (BYE)` : 'Unggulan (BYE)');
+    const teamName = feeder.game?.team_a?.team_name || feeder.game?.team_b?.team_name;
+    const seedLabel = feeder.game?.team_a_label && feeder.game.team_a_label !== 'BYE'
+      ? feeder.game.team_a_label
+      : (feeder.game?.team_b_label && feeder.game.team_b_label !== 'BYE' ? feeder.game.team_b_label : '');
+    const label = teamName || (seedLabel ? `${seedLabel} (BYE)` : 'Unggulan (BYE)');
     labels[`${feeder.next_node_id}:${slot}`] = label;
   });
   return labels;
@@ -373,13 +376,13 @@ const calculateConnectors = () => {
 
       const cx1 = x1 + (x2 - x1) * 0.55;
       const cx2 = x2 - (x2 - x1) * 0.45;
-      const isByeNode = node.node_type === 'bye' || Boolean(node.game?.is_bye) || node.game?.game_status === 'bye';
-      const isCompleted = node.game?.game_status === 'finished' || (isByeNode && Boolean(node.game?.team_a_id));
+      const isByeNodeValue = node.node_type === 'bye' || Boolean(node.game?.is_bye) || node.game?.game_status === 'bye';
+      const isCompleted = node.game?.game_status === 'finished' || (isByeNodeValue && Boolean(node.game?.team_a_id || node.game?.team_b_id));
 
       paths.push({
         d: `M ${x1} ${y1} C ${cx1} ${y1}, ${cx2} ${y2}, ${x2} ${y2}`,
         highlight: isCompleted,
-        isBye: isByeNode,
+        isBye: isByeNodeValue,
       });
     }
   });

@@ -28,7 +28,9 @@ class EventCalendarController extends Controller
 
         // 1. Pertandingan (Games)
         $gamesQuery = Game::query()
-            ->with(['event', 'category'])
+            ->with(['event', 'category', 'teamA', 'teamB'])
+            ->where('is_bye', false)
+            ->where('game_status', '!=', 'bye')
             ->whereNotNull('game_time');
 
         if ($start) {
@@ -39,8 +41,8 @@ class EventCalendarController extends Controller
         }
 
         $games = $gamesQuery->get()->map(function (Game $game): array {
-            $teamA = $game->team_a_label ?? 'TBD';
-            $teamB = $game->team_b_label ?? 'TBD';
+            $teamA = $game->teamA?->team_name ?? $game->team_a_label ?? 'TBD';
+            $teamB = $game->teamB?->team_name ?? $game->team_b_label ?? 'TBD';
             $title = "{$teamA} vs {$teamB}";
             if ($game->match_label) {
                 $title = "[{$game->match_label}] {$title}";

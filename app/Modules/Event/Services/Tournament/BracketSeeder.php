@@ -52,25 +52,39 @@ class BracketSeeder
 
                 $isBye = ($teamA !== null && $teamB === null) || ($teamA === null && $teamB !== null);
                 $byeTeamId = $teamA ?? $teamB;
+                $seedA = $slots[$index * 2] ?? null;
+                $seedB = $slots[($index * 2) + 1] ?? null;
 
                 // Remove an earlier automatic advance before re-seeding an unplayed bracket.
-                if ($game->is_bye && $node->next_node_id && $game->team_a_id !== null) {
+                $prevByeTeamId = $game->team_a_id ?? $game->team_b_id;
+                if ($game->is_bye && $node->next_node_id && $prevByeTeamId !== null) {
                     $next = BracketNode::with('game')->find($node->next_node_id);
                     $slot = $node->next_slot === 'b' ? 'team_b_id' : 'team_a_id';
-                    if ($next?->game && $next->game->game_status === 'scheduled' && $next->game->{$slot} === $game->team_a_id) {
+                    if ($next?->game && $next->game->game_status === 'scheduled' && $next->game->{$slot} === $prevByeTeamId) {
                         $next->game->update([$slot => null]);
                     }
                 }
                 if ($isBye) {
-                    $game->update([
-                        'team_a_id' => $byeTeamId,
-                        'team_b_id' => null,
-                        'team_b_label' => 'BYE',
+                    $byeUpdate = [
+                        'team_a_id' => $teamA,
+                        'team_b_id' => $teamB,
                         'is_bye' => true,
                         'game_status' => 'bye',
                         'game_time' => null,
                         'venue_court_id' => null,
-                    ]);
+                    ];
+                    if ($teamA === null) {
+                        $byeUpdate['team_a_label'] = 'BYE';
+                        if ($game->team_b_label === 'BYE' && $seedB !== null) {
+                            $byeUpdate['team_b_label'] = "Seed {$seedB}";
+                        }
+                    } else {
+                        $byeUpdate['team_b_label'] = 'BYE';
+                        if ($game->team_a_label === 'BYE' && $seedA !== null) {
+                            $byeUpdate['team_a_label'] = "Seed {$seedA}";
+                        }
+                    }
+                    $game->update($byeUpdate);
 
                     $node->update(['node_type' => 'bye']);
 
@@ -89,11 +103,11 @@ class BracketSeeder
                         'is_bye' => false,
                         'game_status' => 'scheduled',
                     ];
-                    if ($game->team_b_label === 'BYE') {
-                        $seedB = $slots[($index * 2) + 1] ?? null;
-                        if ($seedB !== null) {
-                            $updateData['team_b_label'] = "Seed {$seedB}";
-                        }
+                    if ($game->team_a_label === 'BYE' && $seedA !== null) {
+                        $updateData['team_a_label'] = "Seed {$seedA}";
+                    }
+                    if ($game->team_b_label === 'BYE' && $seedB !== null) {
+                        $updateData['team_b_label'] = "Seed {$seedB}";
                     }
                     $game->update($updateData);
 
@@ -254,9 +268,14 @@ class BracketSeeder
         while (count($slots) < $bracketSize) {
             $nextSize = count($slots) * 2;
             $newSlots = [];
-            foreach ($slots as $seed) {
-                $newSlots[] = $seed;
-                $newSlots[] = $nextSize + 1 - $seed;
+            foreach ($slots as $idx => $seed) {
+                if ($idx % 2 === 0) {
+                    $newSlots[] = $seed;
+                    $newSlots[] = $nextSize + 1 - $seed;
+                } else {
+                    $newSlots[] = $nextSize + 1 - $seed;
+                    $newSlots[] = $seed;
+                }
             }
             $slots = $newSlots;
         }

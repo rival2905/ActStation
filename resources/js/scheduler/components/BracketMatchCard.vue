@@ -46,38 +46,39 @@
     <div class="card-body p-2 d-flex flex-column justify-content-center gap-1">
       <div
         class="d-flex justify-content-between align-items-center py-1 px-2 rounded"
-        :class="isTeamAWinner ? 'bg-success-subtle fw-bold text-success' : (isBye && game?.team_a_id ? 'bg-info-subtle fw-semi-bold text-900' : 'bg-body-tertiary text-900')"
+        :class="isTeamAWinner ? 'bg-success-subtle fw-bold text-success' : (isSlotABye ? 'bg-body-tertiary text-500 fst-italic' : (isSlotBBye && game?.team_a_id ? 'bg-info-subtle fw-semi-bold text-900' : 'bg-body-tertiary text-900'))"
       >
         <div class="d-flex align-items-center text-truncate me-2">
           <span v-if="isTeamAWinner" class="fas fa-trophy text-warning fs-11 me-1" aria-hidden="true"></span>
-          <span v-else-if="isBye && game?.team_a_id" class="fas fa-angle-double-right text-info fs-11 me-1" aria-hidden="true"></span>
+          <span v-else-if="isSlotBBye && game?.team_a_id" class="fas fa-angle-double-right text-info fs-11 me-1" aria-hidden="true"></span>
           <span class="fs-10 text-truncate" :title="teamAName">
             {{ teamAName }}
           </span>
         </div>
         <span
           class="badge fs-10 px-2 py-1"
-          :class="isTeamAWinner ? 'bg-success text-white' : (isBye ? 'badge-subtle-info' : 'bg-200 text-900')"
+          :class="isTeamAWinner ? 'bg-success text-white' : (isSlotBBye ? 'badge-subtle-info' : 'bg-200 text-900')"
         >
-          {{ isBye && scoreADisplay === '-' ? 'BYE' : scoreADisplay }}
+          {{ isSlotABye && scoreADisplay === '-' ? '—' : (isSlotBBye && scoreADisplay === '-' ? 'BYE' : scoreADisplay) }}
         </span>
       </div>
 
       <div
         class="d-flex justify-content-between align-items-center py-1 px-2 rounded"
-        :class="isTeamBWinner ? 'bg-success-subtle fw-bold text-success' : (isBye ? 'bg-body-tertiary text-500 fst-italic' : 'bg-body-tertiary text-900')"
+        :class="isTeamBWinner ? 'bg-success-subtle fw-bold text-success' : (isSlotBBye ? 'bg-body-tertiary text-500 fst-italic' : (isSlotABye && game?.team_b_id ? 'bg-info-subtle fw-semi-bold text-900' : 'bg-body-tertiary text-900'))"
       >
         <div class="d-flex align-items-center text-truncate me-2">
           <span v-if="isTeamBWinner" class="fas fa-trophy text-warning fs-11 me-1" aria-hidden="true"></span>
+          <span v-else-if="isSlotABye && game?.team_b_id" class="fas fa-angle-double-right text-info fs-11 me-1" aria-hidden="true"></span>
           <span class="fs-10 text-truncate" :title="teamBName">
             {{ teamBName }}
           </span>
         </div>
         <span
           class="badge fs-10 px-2 py-1"
-          :class="isTeamBWinner ? 'bg-success text-white' : 'bg-200 text-900'"
+          :class="isTeamBWinner ? 'bg-success text-white' : (isSlotABye ? 'badge-subtle-info' : 'bg-200 text-900')"
         >
-          {{ isBye && scoreBDisplay === '-' ? '—' : scoreBDisplay }}
+          {{ isSlotBBye && scoreBDisplay === '-' ? '—' : (isSlotABye && scoreBDisplay === '-' ? 'BYE' : scoreBDisplay) }}
         </span>
       </div>
     </div>
@@ -119,16 +120,20 @@ const game = computed(() => props.node.game || null);
 const isFinished = computed(() => game.value?.game_status === 'finished');
 const isLive = computed(() => ['live', 'ongoing'].includes(game.value?.game_status));
 const isBye = computed(() => props.node.node_type === 'bye' || Boolean(game.value?.is_bye) || game.value?.game_status === 'bye');
+const isSlotABye = computed(() => isBye.value && !game.value?.team_a_id && (Boolean(game.value?.team_b_id) || game.value?.team_a_label === 'BYE'));
+const isSlotBBye = computed(() => isBye.value && !isSlotABye.value);
 const canEditSchedule = computed(() => Boolean(game.value) && movable(game.value));
 const canScore = computed(() => Boolean(game.value?.team_a_id && game.value?.team_b_id && !isBye.value && game.value?.game_status !== 'cancelled'));
 
 const teamAName = computed(() => {
-  return game.value?.team_a?.team_name || props.byeLabelA || game.value?.team_a_label || props.node.source_label || 'TBD (Slot A)';
+  if (game.value?.team_a?.team_name) return game.value.team_a.team_name;
+  if (isSlotABye.value) return 'BYE (Lolos otomatis)';
+  return props.byeLabelA || game.value?.team_a_label || props.node.source_label || 'TBD (Slot A)';
 });
 
 const teamBName = computed(() => {
   if (game.value?.team_b?.team_name) return game.value.team_b.team_name;
-  if (isBye.value) return 'BYE (Lolos otomatis)';
+  if (isSlotBBye.value) return 'BYE (Lolos otomatis)';
   return props.byeLabelB || game.value?.team_b_label || 'TBD (Slot B)';
 });
 

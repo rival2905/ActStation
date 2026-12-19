@@ -31,6 +31,8 @@ class OrganizerTicketController extends Controller
 
         $games = Game::query()
             ->where('event_id', $event->id)
+            ->where('is_bye', false)
+            ->where('game_status', '!=', 'bye')
             ->with(['category', 'teamA', 'teamB'])
             ->orderBy('game_time')
             ->get();
@@ -156,7 +158,7 @@ class OrganizerTicketController extends Controller
     {
         if ($data['access_type'] === 'per_game') {
             $game = Game::where('event_id', $event->id)->findOrFail($data['game_id']);
-            if (! $event->eventCourts()->where('venue_court_id', $game->venue_court_id)->exists() || ! $game->venue_court_id || ! $game->game_time || $game->is_bye || in_array($game->game_status, ['finished', 'cancelled'], true)) {
+            if (! $event->eventCourts()->where('venue_court_id', $game->venue_court_id)->exists() || ! $game->venue_court_id || ! $game->game_time || $game->is_bye || in_array($game->game_status, ['finished', 'cancelled', 'bye'], true)) {
                 throw ValidationException::withMessages(['game_id' => 'Atur jadwal dan lapangan laga aktif sebelum membuat tiket per laga.']);
             }
 

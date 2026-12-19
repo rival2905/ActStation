@@ -63,7 +63,7 @@ class TicketCategory extends Model
             && ($this->access_type !== 'per_game' || ($this->game !== null
                 && (int) $this->game->event_id === (int) $this->event_id
                 && $this->game->game_time?->gte(now()) && ! $this->game->is_bye
-                && ! in_array($this->game->game_status, ['finished', 'cancelled'], true)));
+                && ! in_array($this->game->game_status, ['finished', 'cancelled', 'bye'], true)));
     }
 
     private function locationIsAvailable(): bool

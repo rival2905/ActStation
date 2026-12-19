@@ -100,7 +100,7 @@ class Event extends Model
             && $this->ticket_sales_starts_at->lte(now())
             && $this->ends_at !== null && $this->ends_at->gt(now())
             && $this->games()->whereNotNull('game_time')->where('game_time', '>=', now())
-                ->where('is_bye', false)->whereNotIn('game_status', ['finished', 'cancelled'])->exists();
+                ->where('is_bye', false)->whereNotIn('game_status', ['finished', 'cancelled', 'bye'])->exists();
     }
 
     public function registrationPriceLabel(): string

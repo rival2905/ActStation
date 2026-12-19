@@ -725,7 +725,7 @@ const dialogIcon = computed(() => ({
 const tabCount = (key) => {
   if (key === 'teams') return state.participants.length;
   if (key === 'pools') return pools.value.length;
-  if (key === 'bracket') return bracketNodes.value.length;
+  if (key === 'bracket') return bracketNodes.value.filter(n => n.node_type !== 'bye' && !n.game?.is_bye && n.game?.game_status !== 'bye').length;
   return playable.value.length;
 };
 
@@ -914,7 +914,10 @@ function openSeed() {
   const fullSeeds = Array(count).fill(null);
   const ordered = bracketNodes.value.filter(n => n.phase === 'knockout' && n.round === 1).sort((a, b) => a.match_order - b.match_order);
   let slots = [1, 2];
-  while (slots.length < count) slots = slots.flatMap(n => [n, slots.length * 2 + 1 - n]);
+  while (slots.length < count) {
+    const nextSize = slots.length * 2;
+    slots = slots.flatMap((n, idx) => (idx % 2 === 0 ? [n, nextSize + 1 - n] : [nextSize + 1 - n, n]));
+  }
   ordered.forEach((node, i) => {
     fullSeeds[slots[i * 2] - 1] = node.game?.team_a_id ?? null;
     fullSeeds[slots[i * 2 + 1] - 1] = node.game?.team_b_id ?? null;

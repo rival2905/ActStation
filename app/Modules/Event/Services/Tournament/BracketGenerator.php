@@ -233,9 +233,14 @@ class BracketGenerator
         while (count($slots) < $size) {
             $nextSize = count($slots) * 2;
             $newSlots = [];
-            foreach ($slots as $seed) {
-                $newSlots[] = $seed;
-                $newSlots[] = $nextSize + 1 - $seed;
+            foreach ($slots as $idx => $seed) {
+                if ($idx % 2 === 0) {
+                    $newSlots[] = $seed;
+                    $newSlots[] = $nextSize + 1 - $seed;
+                } else {
+                    $newSlots[] = $nextSize + 1 - $seed;
+                    $newSlots[] = $seed;
+                }
             }
             $slots = $newSlots;
         }

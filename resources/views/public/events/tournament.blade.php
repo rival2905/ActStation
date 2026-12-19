@@ -62,22 +62,28 @@
         @endif
 
         @if($phase->phase_type === 'knockout' || $phase->bracketNodes->isNotEmpty())
+        @php
+            $activeNodes = $phase->bracketNodes
+                ->filter(fn ($n) => $n->node_type !== 'bye' && ! $n->game?->is_bye && $n->game?->game_status !== 'bye')
+                ->sortBy(fn ($n) => [$n->phase === 'third_place' ? 1 : 0, (int) $n->round, (int) $n->match_order])
+                ->values();
+        @endphp
         <div class="mt-3">
             <h6 class="fs-10 fw-bold text-muted mb-2">Bagan Babak Gugur</h6>
             <div class="row g-2">
-                @foreach($phase->bracketNodes as $node)
+                @foreach($activeNodes as $node)
                 <div class="col-md-4 col-sm-6">
                     <div class="border rounded p-2 bg-body-tertiary">
                         <div class="d-flex justify-content-between fs-11 text-muted mb-1">
-                            <span>Match #{{ $node->node_order }}</span>
+                            <span>{{ $node->game?->match_label ?? ('Match #'.$node->node_order) }}</span>
                             <span>{{ $node->round_name }}</span>
                         </div>
                         <div class="d-flex justify-content-between fw-bold fs-10 border-bottom pb-1 mb-1">
-                            <span>{{ $node->teamA?->team_name ?? 'TBD' }}</span>
+                            <span>{{ $node->game?->teamA?->team_name ?? $node->game?->team_a_label ?? 'TBD' }}</span>
                             <span>{{ $node->score_a ?? '-' }}</span>
                         </div>
                         <div class="d-flex justify-content-between fw-bold fs-10">
-                            <span>{{ $node->teamB?->team_name ?? 'TBD' }}</span>
+                            <span>{{ $node->game?->teamB?->team_name ?? $node->game?->team_b_label ?? 'TBD' }}</span>
                             <span>{{ $node->score_b ?? '-' }}</span>
                         </div>
                     </div>

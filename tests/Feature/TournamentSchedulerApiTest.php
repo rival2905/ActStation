@@ -537,12 +537,20 @@ test('API bagan gugur menerima peserta ganjil (11 tim), mendukung reseeding ke 1
     expect(Game::where('tournament_phase_id', $phaseId)->where('is_bye', true)->count())->toBe(5)
         ->and(Game::where('tournament_phase_id', $phaseId)->where('is_bye', false)->count())->toBe(11);
 
-    // Seed #5 mendapat BYE saat 11 tim (lawan slot #12), cek masuk QF lalu reseed ke 12 tim
+    // Seed #5 mendapat BYE saat 11 tim (lawan slot #12), dan Seed #2 berada di M8 slot B
     $seed5ByePresent = Game::where('tournament_phase_id', $phaseId)
         ->where('is_bye', true)
-        ->where('team_a_id', $teams[4])
+        ->where(fn ($q) => $q->where('team_a_id', $teams[4])->orWhere('team_b_id', $teams[4]))
         ->exists();
-    expect($seed5ByePresent)->toBeTrue();
+    $m8Game = BracketNode::with('game')
+        ->where('tournament_phase_id', $phaseId)
+        ->where('round', 1)
+        ->where('match_order', 8)
+        ->firstOrFail()
+        ->game;
+    expect($seed5ByePresent)->toBeTrue()
+        ->and($m8Game->is_bye)->toBeTrue()
+        ->and($m8Game->team_b_id)->toBe($teams[1]);
 
     // Re-seed ke 12 tim: BYE turun menjadi 4, laga aktif 12 (11 knockout + 3rd place)
     $this->postJson($base.'/assign-teams', [
@@ -562,4 +570,62 @@ test('API bagan gugur menerima peserta ganjil (11 tim), mendukung reseeding ke 1
 
     expect($byeScheduled)->toBe(0)
         ->and($playableScheduled)->toBe(12);
+});
+
+test('lintas modul organizer dan publik menyembunyikan BYE serta menolak update skor live pada BYE', function (): void {
+    $this->actingAs($this->admin);
+    $base = '/admin/events/'.$this->event->id.'/scheduler/api';
+
+    $teams = EventParticipant::factory()->count(14)->create([
+        'event_id' => $this->event->id,
+        'event_category_id' => $this->category->id,
+        'status' => 'confirmed',
+    ])->pluck('id')->all();
+
+    $phaseId = $this->postJson($base.'/phases', [
+        'event_category_id' => $this->category->id,
+        'name' => 'Gugur 14 Tim',
+        'phase_type' => 'knockout',
+        'generate' => true,
+        'config' => ['bracket_size' => 14, 'team_count' => 14, 'third_place_match' => true],
+    ])->assertSuccessful()->json('data.id');
+
+    $this->postJson($base.'/assign-teams', [
+        'phase_id' => $phaseId,
+        'teams' => $teams,
+    ])->assertOk();
+
+    $byeGame = Game::where('tournament_phase_id', $phaseId)->where('is_bye', true)->firstOrFail();
+
+    // Update skor live pada laga BYE harus ditolak dan status tetap 'bye'
+    $this->post(route('admin.events.workspace.results.recordScore', [$this->event, $byeGame]), [
+        'score_a' => 12,
+        'score_b' => 0,
+        'finalize' => false,
+    ])->assertSessionHas('error');
+
+    expect($byeGame->fresh()->game_status)->toBe('bye')
+        ->and($byeGame->fresh()->score_a)->toBeNull();
+
+    // Halaman jadwal, hasil, dan tiket organizer tidak memuat baris BYE (14 laga aktif saja)
+    $this->get(route('admin.events.workspace.scheduling.index', $this->event))
+        ->assertOk()
+        ->assertViewHas('games', fn ($games) => $games->count() === 14 && $games->every(fn ($g) => ! $g->is_bye && $g->game_status !== 'bye'));
+
+    $this->get(route('admin.events.workspace.results.index', $this->event))
+        ->assertOk()
+        ->assertViewHas('games', fn ($games) => $games->count() === 14 && $games->every(fn ($g) => ! $g->is_bye && $g->game_status !== 'bye'));
+
+    $this->get(route('admin.events.workspace.ticketing.index', $this->event))
+        ->assertOk()
+        ->assertViewHas('games', fn ($games) => $games->count() === 14 && $games->every(fn ($g) => ! $g->is_bye && $g->game_status !== 'bye'));
+
+    // Halaman publik jadwal & turnamen merender 200 tanpa baris BYE
+    $this->get(route('events.schedule', $this->event->slug))
+        ->assertOk()
+        ->assertViewHas('games', fn ($games) => $games->count() === 14 && $games->every(fn ($g) => ! $g->is_bye && $g->game_status !== 'bye'));
+
+    $this->get(route('events.tournament', $this->event->slug))
+        ->assertOk()
+        ->assertDontSee('BYE');
 });

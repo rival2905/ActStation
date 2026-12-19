@@ -637,3 +637,199 @@ test('BracketGenerator dan BracketSeeder mendukung jumlah tim ganjil (3 dan 11 t
     $slotField = $r1Node->next_slot === 'b' ? 'team_b_id' : 'team_a_id';
     expect($nextQfGame->{$slotField})->toBe($activeR1Game->team_a_id);
 });
+
+test('Mirrored draw menempatkan BYE #1 di paling atas dan BYE #2 di paling bawah untuk 14 dan 12 tim', function (): void {
+    $user = User::factory()->create();
+    $event = Event::factory()->create(['user_id' => $user->id]);
+
+    $gen = new BracketGenerator;
+    $seeder = new BracketSeeder;
+
+    // Case 1: 14 tim (16 slot -> 2 BYE di M1 paling atas & M8 paling bawah)
+    $cat14 = EventCategory::factory()->create(['event_id' => $event->id]);
+    $phase14 = TournamentPhase::create([
+        'event_id' => $event->id,
+        'event_category_id' => $cat14->id,
+        'name' => 'Gugur 14 Tim',
+        'phase_type' => 'knockout',
+        'phase_order' => 1,
+        'status' => 'draft',
+        'config' => ['bracket_size' => 14, 'third_place_match' => false],
+    ]);
+
+    $gen->generate($phase14);
+    $teams14 = EventParticipant::factory()->count(14)->create([
+        'event_id' => $event->id,
+        'event_category_id' => $cat14->id,
+    ])->pluck('id')->all();
+
+    $seeder->seed($phase14, $teams14, crossPool: false);
+
+    $r1Nodes14 = BracketNode::with('game')
+        ->where('tournament_phase_id', $phase14->id)
+        ->where('phase', 'knockout')
+        ->where('round', 1)
+        ->orderBy('match_order')
+        ->get();
+
+    $byeOrders14 = $r1Nodes14->where('node_type', 'bye')->pluck('match_order')->values()->all();
+    expect($byeOrders14)->toBe([1, 8])
+        ->and($r1Nodes14->where('match_order', 1)->first()->game->team_a_id)->toBe($teams14[0])
+        ->and($r1Nodes14->where('match_order', 1)->first()->game->team_b_label)->toBe('BYE')
+        ->and($r1Nodes14->where('match_order', 8)->first()->game->team_b_id)->toBe($teams14[1])
+        ->and($r1Nodes14->where('match_order', 8)->first()->game->team_a_label)->toBe('BYE')
+        ->and($r1Nodes14->where('node_type', 'match')->pluck('match_order')->values()->all())->toBe([2, 3, 4, 5, 6, 7])
+        ->and(Game::where('tournament_phase_id', $phase14->id)->where('is_bye', false)->count())->toBe(13);
+
+    $qf1 = BracketNode::with('game')->where('tournament_phase_id', $phase14->id)->where('round', 2)->where('match_order', 1)->firstOrFail();
+    $qf4 = BracketNode::with('game')->where('tournament_phase_id', $phase14->id)->where('round', 2)->where('match_order', 4)->firstOrFail();
+    expect($qf1->game->team_a_id)->toBe($teams14[0])
+        ->and($qf4->game->team_b_id)->toBe($teams14[1]);
+
+    // Case 2: 12 tim (16 slot -> 4 BYE simetris di ujung kuarter: M1, M4, M5, M8)
+    $cat12 = EventCategory::factory()->create(['event_id' => $event->id]);
+    $phase12 = TournamentPhase::create([
+        'event_id' => $event->id,
+        'event_category_id' => $cat12->id,
+        'name' => 'Gugur 12 Tim',
+        'phase_type' => 'knockout',
+        'phase_order' => 1,
+        'status' => 'draft',
+        'config' => ['bracket_size' => 12, 'third_place_match' => false],
+    ]);
+
+    $gen->generate($phase12);
+    $teams12 = EventParticipant::factory()->count(12)->create([
+        'event_id' => $event->id,
+        'event_category_id' => $cat12->id,
+    ])->pluck('id')->all();
+
+    $seeder->seed($phase12, $teams12, crossPool: false);
+
+    $r1Nodes12 = BracketNode::with('game')
+        ->where('tournament_phase_id', $phase12->id)
+        ->where('phase', 'knockout')
+        ->where('round', 1)
+        ->orderBy('match_order')
+        ->get();
+
+    expect($r1Nodes12->where('node_type', 'bye')->pluck('match_order')->values()->all())->toBe([1, 4, 5, 8]);
+    $qfGames12 = Game::where('tournament_phase_id', $phase12->id)->where('round_label', 'Quarterfinals')->get();
+    $qfTeams12 = $qfGames12->pluck('team_a_id')->merge($qfGames12->pluck('team_b_id'))->filter()->all();
+    foreach (array_slice($teams12, 0, 4) as $topSeed) {
+        expect($qfTeams12)->toContain($topSeed);
+    }
+});
+
+test('Playthrough penuh turnamen mirrored 14 tim (dengan juara 3) dan keamanan re-seed 14 -> 16 -> 14', function (): void {
+    $user = User::factory()->create();
+    $event = Event::factory()->create(['user_id' => $user->id]);
+    $cat = EventCategory::factory()->create(['event_id' => $event->id]);
+
+    $phase = TournamentPhase::create([
+        'event_id' => $event->id,
+        'event_category_id' => $cat->id,
+        'name' => 'Gugur 14 Tim Juara 3',
+        'phase_type' => 'knockout',
+        'phase_order' => 1,
+        'status' => 'draft',
+        'config' => ['bracket_size' => 14, 'third_place_match' => true],
+    ]);
+
+    $gen = new BracketGenerator;
+    $seeder = new BracketSeeder;
+    $finalizer = new GameResultFinalizer;
+
+    $gen->generate($phase);
+    $teams16 = EventParticipant::factory()->count(16)->create([
+        'event_id' => $event->id,
+        'event_category_id' => $cat->id,
+    ])->pluck('id')->all();
+
+    // 1. Seed 14 -> Re-seed 16 -> Verify QF1/QF4 cleared & labels restored -> Re-seed 14
+    $teams14 = array_slice($teams16, 0, 14);
+    $seeder->seed($phase, $teams14, crossPool: false);
+
+    $qf1 = BracketNode::with('game')->where('tournament_phase_id', $phase->id)->where('phase', 'knockout')->where('round', 2)->where('match_order', 1)->firstOrFail();
+    $qf4 = BracketNode::with('game')->where('tournament_phase_id', $phase->id)->where('phase', 'knockout')->where('round', 2)->where('match_order', 4)->firstOrFail();
+    $m1 = BracketNode::with('game')->where('tournament_phase_id', $phase->id)->where('phase', 'knockout')->where('round', 1)->where('match_order', 1)->firstOrFail();
+    $m8 = BracketNode::with('game')->where('tournament_phase_id', $phase->id)->where('phase', 'knockout')->where('round', 1)->where('match_order', 8)->firstOrFail();
+
+    expect($qf1->game->team_a_id)->toBe($teams14[0])
+        ->and($qf4->game->team_b_id)->toBe($teams14[1])
+        ->and(Game::where('tournament_phase_id', $phase->id)->where('is_bye', false)->count())->toBe(14);
+
+    // Re-seed ke 16 tim: BYE hilang, slot QF kembali kosong, label 'BYE' pulih ke Seed 16 / Seed 15
+    $seeder->seed($phase, $teams16, crossPool: false);
+    expect($qf1->game->fresh()->team_a_id)->toBeNull()
+        ->and($qf4->game->fresh()->team_b_id)->toBeNull()
+        ->and($m1->game->fresh()->team_b_label)->toBe('Seed 16')
+        ->and($m1->game->fresh()->is_bye)->toBeFalse()
+        ->and($m8->game->fresh()->team_a_label)->toBe('Seed 15')
+        ->and($m8->game->fresh()->is_bye)->toBeFalse();
+
+    // Re-seed kembali ke 14 tim: BYE kembali simetris M1 (top) & M8 (bottom)
+    $seeder->seed($phase, $teams14, crossPool: false);
+    expect($m1->game->fresh()->is_bye)->toBeTrue()
+        ->and($m1->game->fresh()->team_a_id)->toBe($teams14[0])
+        ->and($m8->game->fresh()->is_bye)->toBeTrue()
+        ->and($m8->game->fresh()->team_b_id)->toBe($teams14[1])
+        ->and($qf1->game->fresh()->team_a_id)->toBe($teams14[0])
+        ->and($qf4->game->fresh()->team_b_id)->toBe($teams14[1]);
+
+    // 2. Mainkan semua laga aktif: 6 R1 -> 4 QF -> 2 SF -> Final & Juara 3
+    $r1Active = BracketNode::with('game')
+        ->where('tournament_phase_id', $phase->id)
+        ->where('phase', 'knockout')
+        ->where('round', 1)
+        ->where('node_type', 'match')
+        ->orderBy('match_order')
+        ->get();
+    expect($r1Active)->toHaveCount(6);
+    foreach ($r1Active as $node) {
+        $finalizer->finalize($node->game_id, 70, 60);
+    }
+
+    $qfNodes = BracketNode::with('game')
+        ->where('tournament_phase_id', $phase->id)
+        ->where('phase', 'knockout')
+        ->where('round', 2)
+        ->orderBy('match_order')
+        ->get();
+    expect($qfNodes)->toHaveCount(4);
+    foreach ($qfNodes as $qf) {
+        expect($qf->game->team_a_id)->not->toBeNull()
+            ->and($qf->game->team_b_id)->not->toBeNull();
+        $finalizer->finalize($qf->game_id, 80, 65);
+    }
+
+    $sfNodes = BracketNode::with('game')
+        ->where('tournament_phase_id', $phase->id)
+        ->where('phase', 'knockout')
+        ->where('round', 3)
+        ->orderBy('match_order')
+        ->get();
+    expect($sfNodes)->toHaveCount(2);
+    $expectedFinalA = $sfNodes[0]->game->team_a_id;
+    $expectedThirdA = $sfNodes[0]->game->team_b_id;
+    $expectedFinalB = $sfNodes[1]->game->team_b_id;
+    $expectedThirdB = $sfNodes[1]->game->team_a_id;
+    $finalizer->finalize($sfNodes[0]->game_id, 90, 75);
+    $finalizer->finalize($sfNodes[1]->game_id, 70, 88);
+
+    $finalNode = BracketNode::with('game')->where('tournament_phase_id', $phase->id)->where('phase', 'knockout')->where('round', 4)->firstOrFail();
+    $thirdNode = BracketNode::with('game')->where('tournament_phase_id', $phase->id)->where('phase', 'third_place')->firstOrFail();
+
+    expect($finalNode->game->team_a_id)->toBe($expectedFinalA)
+        ->and($finalNode->game->team_b_id)->toBe($expectedFinalB)
+        ->and($thirdNode->game->team_a_id)->toBe($expectedThirdA)
+        ->and($thirdNode->game->team_b_id)->toBe($expectedThirdB);
+
+    $finalizer->finalize($finalNode->game_id, 95, 92);
+    $finalizer->finalize($thirdNode->game_id, 81, 79);
+
+    $remainingUnfinished = Game::where('tournament_phase_id', $phase->id)
+        ->whereNotIn('game_status', ['finished', 'cancelled', 'bye'])
+        ->count();
+    expect($remainingUnfinished)->toBe(0);
+});

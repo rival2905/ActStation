@@ -25,6 +25,8 @@ class OrganizerResultController extends Controller
 
         $games = Game::query()
             ->where('event_id', $event->id)
+            ->where('is_bye', false)
+            ->where('game_status', '!=', 'bye')
             ->with(['category', 'teamA', 'teamB'])
             ->orderBy('game_time')
             ->get();
@@ -48,6 +50,10 @@ class OrganizerResultController extends Controller
 
         $scoreA = (int) $validated['score_a'];
         $scoreB = (int) $validated['score_b'];
+
+        if ($game->is_bye || in_array($game->game_status, ['bye', 'cancelled'], true)) {
+            return back()->with('error', 'Pertandingan BYE atau dibatalkan tidak memerlukan input skor.');
+        }
 
         if ($request->boolean('finalize')) {
             try {

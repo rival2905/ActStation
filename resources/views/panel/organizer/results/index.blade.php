@@ -73,6 +73,8 @@
                         <td class="text-center">
                             @if($game->game_status === 'finished')
                                 <span class="badge bg-dark fs-9 px-3 py-2">{{ $game->score_a }} - {{ $game->score_b }}</span>
+                            @elseif($game->is_bye || in_array($game->game_status, ['bye', 'cancelled'], true))
+                                <span class="text-muted fs-11">—</span>
                             @else
                                 <form action="{{ route($workspaceRoutePrefix.'results.recordScore', [$event->id, $game->id]) }}" method="POST" class="d-inline-flex align-items-center gap-1 justify-content-center">
                                     @csrf
@@ -97,7 +99,9 @@
                             <span class="badge badge-subtle-{{ $badge }}">{{ strtoupper($game->game_status) }}</span>
                         </td>
                         <td class="text-end">
-                            @if($game->game_status !== 'finished')
+                            @if($game->is_bye || in_array($game->game_status, ['bye', 'cancelled'], true))
+                                <span class="text-muted fs-11">{{ $game->is_bye || $game->game_status === 'bye' ? 'BYE' : 'Dibatalkan' }}</span>
+                            @elseif($game->game_status !== 'finished')
                                 <form action="{{ route($workspaceRoutePrefix.'results.recordScore', [$event->id, $game->id]) }}" method="POST" class="d-inline" onsubmit="return confirm('Finalisasi skor pertandingan? Skor tidak dapat diubah lagi.')">
                                     @csrf
                                     <input type="hidden" aria-label="Skor tim A" name="score_a" value="{{ $game->score_a ?? 0 }}">
