@@ -94,6 +94,11 @@
                             </a>
                         </li>
                         <li>
+                            <a class="dropdown-item fw-semi-bold draft-export-link" data-export-scope="report" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'report']) }}">
+                                <span class="fas fa-id-badge text-info me-2"></span>Rekap Laporan Draft &amp; Foto Atlet (PDF / Cetak)
+                            </a>
+                        </li>
+                        <li>
                             <a class="dropdown-item draft-export-link" data-export-scope="print" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'print']) }}">
                                 <span class="fas fa-print text-primary me-2"></span>Cetak Daftar Follow-Up Draft (PDF)
                             </a>
@@ -123,6 +128,11 @@
                         <li>
                             <a class="dropdown-item fw-semi-bold" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'recap']) }}">
                                 <span class="fas fa-file-pdf text-danger me-2"></span>Rekapitulasi Lengkap Tim &amp; Atlet (PDF / Cetak)
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item fw-semi-bold" target="_blank" rel="noopener" href="{{ route($workspaceRoutePrefix.'teams.export', $exportBaseQuery + ['scope' => 'report']) }}">
+                                <span class="fas fa-id-badge text-info me-2"></span>Rekap Laporan Tim &amp; Foto Atlet (PDF / Cetak)
                             </a>
                         </li>
                         <li>

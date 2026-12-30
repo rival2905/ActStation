@@ -922,12 +922,13 @@ class OrganizerTeamController extends Controller
         }
 
         $scope = (string) $request->input('scope', 'summary');
-        if (! in_array($scope, ['summary', 'roster', 'print', 'complete', 'recap', 'prepare'], true)) {
+        if (! in_array($scope, ['summary', 'roster', 'print', 'complete', 'recap', 'prepare', 'report'], true)) {
             $scope = 'summary';
         }
         if ($activeTab === 'drafts' && $scope === 'roster') {
             $scope = 'summary';
         }
+        $workspace = $request->routeIs('admin.*') ? 'admin' : 'organizer';
 
         $search = trim((string) $request->input('search', ''));
         $statusLabels = [
@@ -1149,14 +1150,21 @@ class OrganizerTeamController extends Controller
                 ]);
             }
 
-            if ($scope === 'recap' || $scope === 'prepare') {
+            if (in_array($scope, ['recap', 'prepare', 'report'], true)) {
+                $viewName = match ($scope) {
+                    'prepare' => 'panel.organizer.teams.export-prepare-pdf',
+                    'report' => 'panel.organizer.teams.export-report-pdf',
+                    default => 'panel.organizer.teams.export-recap-pdf',
+                };
+
                 return $this->exportDraftsRecapPdf(
                     $event,
                     $allDrafts,
                     $draftRows,
                     $draftCommunities,
                     $draftDocTypes,
-                    $scope === 'prepare' ? 'panel.organizer.teams.export-prepare-pdf' : 'panel.organizer.teams.export-recap-pdf'
+                    $viewName,
+                    $workspace
                 );
             }
 
@@ -1282,14 +1290,21 @@ class OrganizerTeamController extends Controller
             ]);
         }
 
-        if ($scope === 'recap' || $scope === 'prepare') {
+        if (in_array($scope, ['recap', 'prepare', 'report'], true)) {
+            $viewName = match ($scope) {
+                'prepare' => 'panel.organizer.teams.export-prepare-pdf',
+                'report' => 'panel.organizer.teams.export-report-pdf',
+                default => 'panel.organizer.teams.export-recap-pdf',
+            };
+
             return $this->exportRegisteredRecapPdf(
                 $event,
                 $participants,
                 $teamRows,
                 $communities,
                 $statusLabels,
-                $scope === 'prepare' ? 'panel.organizer.teams.export-prepare-pdf' : 'panel.organizer.teams.export-recap-pdf'
+                $viewName,
+                $workspace
             );
         }
 
@@ -1410,7 +1425,9 @@ class OrganizerTeamController extends Controller
         array $communities,
         array $statusLabels,
         string $viewName = 'panel.organizer.teams.export-recap-pdf',
+        string $workspace = 'organizer',
     ): View {
+        $includePhotos = $viewName === 'panel.organizer.teams.export-report-pdf';
         $allRequiredCodes = $participants
             ->flatMap(fn (EventParticipant $p): array => (array) ($p->category?->required_documents ?? []))
             ->unique()
@@ -1454,7 +1471,9 @@ class OrganizerTeamController extends Controller
             $statusLabels,
             $docTypes,
             $teamDocsByParticipant,
-            $athleteDocsByUser
+            $athleteDocsByUser,
+            $includePhotos,
+            $workspace
         ): array {
             $actualSubtype = $p->community_id ? (string) ($communities[$p->community_id]?->subtype ?? '') : '';
             $teamDocCols = [];
@@ -1482,7 +1501,16 @@ class OrganizerTeamController extends Controller
                 ];
             }
 
-            $athletes = $p->members->values()->map(function ($member, int $mIdx) use ($event, $athleteDocCols, $athleteDocsByUser): array {
+            $categoryRequiresPhoto = isset($athleteDocCols['photo']);
+            $athletes = $p->members->values()->map(function ($member, int $mIdx) use (
+                $event,
+                $p,
+                $athleteDocCols,
+                $athleteDocsByUser,
+                $includePhotos,
+                $workspace,
+                $categoryRequiresPhoto
+            ): array {
                 $u = $member->user;
                 $dob = $u?->birth_date;
                 $age = ($dob && $event->starts_at) ? (int) floor($dob->diffInYears($event->starts_at)) : null;
@@ -1499,6 +1527,20 @@ class OrganizerTeamController extends Controller
                     $docStates[$code] = $state;
                 }
 
+                $photoDoc = $includePhotos ? $uDocs->firstWhere('category', 'photo') : null;
+                $photoUrl = $includePhotos
+                    ? $this->resolveAthletePhotoUrl(
+                        $event,
+                        $workspace,
+                        'participant',
+                        $p->id,
+                        $u,
+                        $photoDoc instanceof Document ? $photoDoc : null,
+                        null,
+                        $categoryRequiresPhoto,
+                    )
+                    : null;
+
                 return [
                     'no' => $mIdx + 1,
                     'name' => $u?->name ?? 'Atlet #'.$member->user_id,
@@ -1514,6 +1556,7 @@ class OrganizerTeamController extends Controller
                     'age' => $age !== null ? (string) $age : '-',
                     'doc_states' => $docStates,
                     'missing_count' => $missing,
+                    'photo_url' => $photoUrl,
                 ];
             });
 
@@ -1553,7 +1596,9 @@ class OrganizerTeamController extends Controller
         array $draftCommunities,
         Collection $docTypes,
         string $viewName = 'panel.organizer.teams.export-recap-pdf',
+        string $workspace = 'organizer',
     ): View {
+        $includePhotos = $viewName === 'panel.organizer.teams.export-report-pdf';
         $allMemberIds = $drafts
             ->flatMap(fn (RegistrationDraft $d): array => collect((array) ($d->safePayload()['members'] ?? []))->pluck('user_id')->filter()->all())
             ->map(fn ($id): int => (int) $id)
@@ -1596,6 +1641,8 @@ class OrganizerTeamController extends Controller
             $docTypes,
             $usersById,
             $athleteDocsByUser,
+            $includePhotos,
+            $workspace,
             &$totalOfficials
         ): array {
             $payload = $d->safePayload();
@@ -1637,13 +1684,18 @@ class OrganizerTeamController extends Controller
                 ];
             }
 
+            $categoryRequiresPhoto = isset($athleteDocCols['photo']);
             $stagedAthleteDocs = (array) ($draftFiles['athlete_documents'] ?? []);
             $athletes = collect((array) ($payload['members'] ?? []))->values()->map(function (array $m, int $mIdx) use (
                 $event,
+                $d,
                 $usersById,
                 $athleteDocCols,
                 $athleteDocsByUser,
-                $stagedAthleteDocs
+                $stagedAthleteDocs,
+                $includePhotos,
+                $workspace,
+                $categoryRequiresPhoto
             ): array {
                 $uid = (int) ($m['user_id'] ?? 0);
                 $u = $usersById->get($uid);
@@ -1669,6 +1721,21 @@ class OrganizerTeamController extends Controller
                     $docStates[$code] = $state;
                 }
 
+                $photoDoc = $includePhotos ? $uDocs->firstWhere('category', 'photo') : null;
+                $stagedPhoto = $includePhotos && isset($uStaged['photo']) && is_array($uStaged['photo']) ? $uStaged['photo'] : null;
+                $photoUrl = $includePhotos
+                    ? $this->resolveAthletePhotoUrl(
+                        $event,
+                        $workspace,
+                        'draft',
+                        (string) $d->id,
+                        $u,
+                        $photoDoc instanceof Document ? $photoDoc : null,
+                        $stagedPhoto,
+                        $categoryRequiresPhoto,
+                    )
+                    : null;
+
                 return [
                     'no' => $mIdx + 1,
                     'name' => $u?->name ?? 'Atlet #'.$uid,
@@ -1684,6 +1751,7 @@ class OrganizerTeamController extends Controller
                     'age' => $age !== null ? (string) $age : '-',
                     'doc_states' => $docStates,
                     'missing_count' => $missing,
+                    'photo_url' => $photoUrl,
                 ];
             });
 
@@ -2027,6 +2095,62 @@ class OrganizerTeamController extends Controller
         return response()->download($tmpZip, $filename, [
             'Content-Type' => 'application/zip',
         ])->deleteFileAfterSend(true);
+    }
+
+    private function resolveAthletePhotoUrl(
+        Event $event,
+        string $workspace,
+        string $kind,
+        string|int $registrationId,
+        ?User $user,
+        ?Document $photoDoc,
+        ?array $stagedPhoto,
+        bool $categoryRequiresPhoto,
+    ): ?string {
+        if (! $user) {
+            return null;
+        }
+
+        $prefix = $workspace === 'admin' ? 'admin.events.workspace.' : 'panel.organizer.';
+        $allowedExtensions = ['jpg', 'jpeg', 'png'];
+
+        if ($categoryRequiresPhoto) {
+            if ($kind === 'draft' && is_array($stagedPhoto) && ! empty($stagedPhoto['staged_path'])) {
+                $stagedPath = (string) $stagedPhoto['staged_path'];
+                $ext = strtolower(pathinfo($stagedPath, PATHINFO_EXTENSION) ?: pathinfo((string) ($stagedPhoto['name'] ?? ''), PATHINFO_EXTENSION));
+                if (in_array($ext, $allowedExtensions, true) && Storage::disk('local')->exists($stagedPath)) {
+                    return route($prefix.'teams.inspection.download', [
+                        'event' => $event->id,
+                        'kind' => 'draft',
+                        'id' => $registrationId,
+                        'owner' => $user->id,
+                        'code' => 'photo',
+                        'preview' => 1,
+                    ]);
+                }
+            }
+
+            if ($photoDoc && ! empty($photoDoc->file_path)) {
+                $docPath = (string) $photoDoc->file_path;
+                $ext = strtolower(pathinfo($docPath, PATHINFO_EXTENSION) ?: pathinfo((string) ($photoDoc->name ?? ''), PATHINFO_EXTENSION));
+                if (in_array($ext, $allowedExtensions, true) && Storage::disk('local')->exists($docPath)) {
+                    return route($prefix.'teams.inspection.download', [
+                        'event' => $event->id,
+                        'kind' => $kind,
+                        'id' => $registrationId,
+                        'owner' => $user->id,
+                        'code' => 'photo',
+                        'preview' => 1,
+                    ]);
+                }
+            }
+        }
+
+        if (! empty($user->image) && Storage::disk('public')->exists((string) $user->image)) {
+            return asset('storage/'.ltrim((string) $user->image, '/'));
+        }
+
+        return null;
     }
 
     private function addDocumentToZip(ZipArchive $zip, Document $doc, string $folder, string $code): bool

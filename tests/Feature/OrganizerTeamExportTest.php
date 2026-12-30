@@ -385,3 +385,213 @@ test('approved committee with teams.view can export full PDF recap for registere
         ->assertSee('No. Punggung')
         ->assertSee('Hadir');
 });
+
+test('organizer and committee can export fast team report PDF with athlete photos and without document check columns', function (): void {
+    Storage::fake('local');
+    Storage::fake('public');
+
+    $organizerRole = Role::firstOrCreate(['name' => 'organizer', 'guard_name' => 'web'], ['panel_access' => 'external']);
+    $memberRole = Role::firstOrCreate(['name' => 'member', 'guard_name' => 'web'], ['panel_access' => 'external']);
+
+    $owner = User::factory()->create(['is_active' => true]);
+    $owner->assignRole($organizerRole);
+
+    $stranger = User::factory()->create(['is_active' => true]);
+    $stranger->assignRole($organizerRole);
+
+    $verifikator = User::factory()->create(['is_active' => true]);
+    $verifikator->assignRole($memberRole);
+
+    DocumentType::firstOrCreate(['code' => 'photo'], ['name' => 'Pasfoto Formal Atlet', 'scope' => 'athlete']);
+    DocumentType::firstOrCreate(['code' => 'student_card'], ['name' => 'Kartu Pelajar', 'scope' => 'athlete']);
+    DocumentType::firstOrCreate(['code' => 'report_card'], ['name' => 'Halaman Biodata Raport Aktif / NISN', 'scope' => 'athlete']);
+    DocumentType::firstOrCreate(['code' => 'school_team_letter'], ['name' => 'Surat Keterangan Sekolah untuk Tim', 'scope' => 'team']);
+
+    $event = Event::factory()->create([
+        'user_id' => $owner->id,
+        'title' => 'Kejuaraan Laporan Foto 2026',
+        'starts_at' => '2026-12-20 08:00:00',
+    ]);
+
+    $category = EventCategory::factory()->create([
+        'event_id' => $event->id,
+        'name' => 'Pelajar SMA Putra',
+        'required_documents' => ['photo', 'student_card', 'report_card', 'school_team_letter'],
+    ]);
+
+    $roleView = EventCommitteeRole::create([
+        'event_id' => $event->id,
+        'name' => 'Verifikator',
+        'capabilities' => ['teams.view'],
+        'is_active' => true,
+    ]);
+    EventCommitteeMember::create([
+        'event_id' => $event->id,
+        'event_committee_role_id' => $roleView->id,
+        'user_id' => $verifikator->id,
+        'status' => 'approved',
+        'consented_at' => now(),
+    ]);
+
+    Storage::disk('local')->put('athlete_documents/photo-doc.png', 'png-data');
+    Storage::disk('public')->put('avatars/avatar-two.jpg', 'jpg-data');
+
+    $athleteWithDocPhoto = User::factory()->create([
+        'name' => 'Atlet Foto Dokumen',
+        'gender' => 'male',
+        'birth_date' => '2009-01-15',
+        'is_active' => true,
+    ]);
+    $athleteWithDocPhoto->assignRole($memberRole);
+
+    $athleteWithAvatar = User::factory()->create([
+        'name' => 'Atlet Foto Avatar',
+        'gender' => 'male',
+        'birth_date' => '2009-02-20',
+        'image' => 'avatars/avatar-two.jpg',
+        'is_active' => true,
+    ]);
+    $athleteWithAvatar->assignRole($memberRole);
+
+    $athleteNoPhoto = User::factory()->create([
+        'name' => 'Atlet Tanpa Foto',
+        'gender' => 'male',
+        'birth_date' => '2009-03-25',
+        'image' => null,
+        'is_active' => true,
+    ]);
+    $athleteNoPhoto->assignRole($memberRole);
+
+    $participant = EventParticipant::withoutEvents(function () use ($event, $category, $owner): EventParticipant {
+        return EventParticipant::create([
+            'event_id' => $event->id,
+            'event_category_id' => $category->id,
+            'registrant_type' => 'community',
+            'user_id' => $owner->id,
+            'team_name' => 'SMAN 1 Laporan',
+            'contact_person' => 'Coach Laporan',
+            'contact_phone' => '081233334444',
+            'status' => 'confirmed',
+            'registered_at' => now(),
+        ]);
+    });
+
+    EventParticipantMember::create([
+        'event_participant_id' => $participant->id,
+        'user_id' => $athleteWithDocPhoto->id,
+        'team_role' => 'player',
+        'jersey_number' => '4',
+        'is_captain' => true,
+        'position' => 'PG',
+    ]);
+    EventParticipantMember::create([
+        'event_participant_id' => $participant->id,
+        'user_id' => $athleteWithAvatar->id,
+        'team_role' => 'player',
+        'jersey_number' => '8',
+        'is_captain' => false,
+        'position' => 'SG',
+    ]);
+    EventParticipantMember::create([
+        'event_participant_id' => $participant->id,
+        'user_id' => $athleteNoPhoto->id,
+        'team_role' => 'player',
+        'jersey_number' => '12',
+        'is_captain' => false,
+        'position' => 'SF',
+    ]);
+
+    Document::create([
+        'documentable_type' => User::class,
+        'documentable_id' => $athleteWithDocPhoto->id,
+        'category' => 'photo',
+        'name' => 'Pasfoto Atlet Satu.png',
+        'file_path' => 'athlete_documents/photo-doc.png',
+        'status' => 'verified',
+        'is_public' => false,
+    ]);
+
+    $draftActive = RegistrationDraft::create([
+        'id' => (string) Str::uuid(),
+        'event_id' => $event->id,
+        'event_category_id' => $category->id,
+        'community_id' => 0,
+        'user_id' => $owner->id,
+        'payload' => [
+            'team_name' => 'Draft Aktif Laporan',
+            'contact_person' => 'PIC Draft',
+            'contact_phone' => '081255556666',
+            'members' => [
+                ['user_id' => $athleteWithDocPhoto->id, 'jersey_number' => '4', 'position' => 'PG', 'is_captain' => true],
+            ],
+        ],
+        'expires_at' => now()->addDays(2),
+    ]);
+
+    RegistrationDraft::create([
+        'id' => (string) Str::uuid(),
+        'event_id' => $event->id,
+        'event_category_id' => $category->id,
+        'community_id' => 0,
+        'user_id' => $owner->id,
+        'payload' => [
+            'team_name' => 'Draft Expired Laporan',
+            'contact_person' => 'PIC Lama',
+            'contact_phone' => '081200000000',
+            'members' => [],
+        ],
+        'expires_at' => now()->subDay(),
+    ]);
+
+    // Unauthorized organizer is forbidden
+    $this->actingAs($stranger)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'registered', 'scope' => 'report']))
+        ->assertForbidden();
+
+    $expectedDocPhotoUrl = route('panel.organizer.teams.inspection.download', [
+        'event' => $event->id,
+        'kind' => 'participant',
+        'id' => $participant->id,
+        'owner' => $athleteWithDocPhoto->id,
+        'code' => 'photo',
+        'preview' => 1,
+    ]);
+
+    $this->actingAs($verifikator)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'registered', 'scope' => 'report']))
+        ->assertOk()
+        ->assertSee('Laporan Rekapitulasi Tim')
+        ->assertSee('SMAN 1 Laporan')
+        ->assertSee('Atlet Foto Dokumen')
+        ->assertSee('Atlet Foto Avatar')
+        ->assertSee('Atlet Tanpa Foto')
+        ->assertSee('<img', false)
+        ->assertSee($expectedDocPhotoUrl, false)
+        ->assertSee('storage/avatars/avatar-two.jpg')
+        ->assertSee('Tanpa Foto')
+        ->assertDontSee('Kartu Pelajar')
+        ->assertDontSee('Halaman Biodata Raport Aktif')
+        ->assertDontSee('Cek Fisik')
+        ->assertDontSee('Paraf');
+
+    $expectedDraftPhotoUrl = route('panel.organizer.teams.inspection.download', [
+        'event' => $event->id,
+        'kind' => 'draft',
+        'id' => $draftActive->id,
+        'owner' => $athleteWithDocPhoto->id,
+        'code' => 'photo',
+        'preview' => 1,
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('panel.organizer.teams.export', ['event' => $event->id, 'tab' => 'drafts', 'scope' => 'report', 'exclude_expired' => 1]))
+        ->assertOk()
+        ->assertSee('Laporan Rekapitulasi Draft Tim')
+        ->assertSee('Draft Aktif Laporan')
+        ->assertSee($expectedDraftPhotoUrl, false)
+        ->assertDontSee('Draft Expired Laporan')
+        ->assertDontSee('Kartu Pelajar')
+        ->assertDontSee('Halaman Biodata Raport Aktif')
+        ->assertDontSee('Cek Fisik')
+        ->assertDontSee('Paraf');
+});
