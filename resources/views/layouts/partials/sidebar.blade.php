@@ -33,6 +33,9 @@
                 </li>
                 @endcan
 
+                @can('wedding.manage')
+                <li class="nav-item"><a class="nav-link {{ request()->routeIs('admin.weddings*') ? 'active' : '' }}" href="{{ route('admin.weddings') }}"><span class="nav-link-icon"><span class="fas fa-ring"></span></span><span class="nav-link-text ps-1">Wedding Planner</span></a></li>
+                @endcan
                 @canany(['user.view', 'role.view', 'permission.view'])
                 <li class="nav-item">
                     <div class="row navbar-vertical-label-wrapper mt-3 mb-2">

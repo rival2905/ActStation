@@ -1,0 +1,268 @@
+.wed {
+    --wed-line: var(--falcon-border-color, #d6dee7);
+    font-size: 0.91rem;
+    overflow-wrap: anywhere;
+}
+.wed-layout {
+    display: grid;
+    grid-template-columns: 190px minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+}
+.wed-nav {
+    padding: 12px;
+}
+.wed-nav select {
+    display: none;
+}
+.wed-nav a,
+.wed-nav small {
+    display: block;
+    padding: 7px 10px;
+    border-radius: 7px;
+}
+.wed-nav small {
+    margin-top: 6px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-size: 0.67rem;
+    font-weight: 700;
+}
+.wed-nav a {
+    color: inherit;
+    font-size: 0.85rem;
+}
+.wed-nav a[aria-current],
+.wed-nav a:hover {
+    background: var(--falcon-primary-bg-subtle);
+    color: var(--falcon-primary);
+    font-weight: 600;
+    text-decoration: none;
+}
+.wed-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+.wed .wed-box {
+    background: var(--falcon-card-bg, var(--falcon-bg-emphasis, #fff));
+    border: 0;
+    border-radius: var(--falcon-border-radius-lg);
+    box-shadow: var(--falcon-box-shadow);
+    padding: 1.25rem;
+    min-width: 0;
+}
+.wed-dialog {
+    border: none;
+    border-radius: var(--falcon-border-radius-lg);
+    box-shadow: var(--falcon-box-shadow-lg);
+    color: var(--falcon-body-color);
+}
+.wed button.wed-box:hover {
+    outline: 1px solid var(--falcon-primary);
+}
+.wed .wed-box.card.wed-line {
+    flex-direction: row;
+}
+.wed .wed-box.card:not(.wed-line) > .btn {
+    align-self: flex-start;
+}
+.wed .wed-box.card.empty > .btn {
+    align-self: center;
+}
+.wed .wed-nav a[aria-current] {
+    background: var(--falcon-primary-bg-subtle);
+}
+.wed .wed-body {
+    padding-bottom: 56px;
+}
+.wed .wed-box small {
+    color: var(--falcon-secondary-color);
+}
+.wed button.wed-box:hover {
+    border-color: var(--falcon-primary);
+}
+.wed .empty {
+    text-align: center;
+    padding: 44px 16px;
+}
+.wed h2 {
+    font-size: 1.16rem;
+    margin: 0;
+}
+.wed h3 {
+    font-size: 1rem;
+    margin: 0 0 4px;
+    font-weight: 600;
+}
+.wed small {
+    font-size: 0.78rem;
+}
+.wed .wed-box summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.wed-line,
+.wed-actions,
+.wed-meta,
+.wed .check {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+.wed-line {
+    justify-content: space-between;
+}
+.wed-meta {
+    gap: 10px 24px;
+    margin-top: 10px;
+    font-size: 0.86rem;
+}
+.wed-meta small {
+    opacity: 0.9;
+}
+.wed-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr));
+    gap: 12px;
+}
+.wed-log {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--wed-line);
+}
+.wed-log:last-child {
+    border: 0;
+}
+.wed .btn {
+    font-size: 0.85rem;
+    white-space: normal;
+}
+
+.wed-dialog {
+    width: min(620px, 94vw);
+    max-height: 88vh;
+    margin: auto;
+    padding: 24px;
+    background: var(--falcon-body-bg, #fff);
+}
+.wed-dialog::backdrop {
+    background: #102c3a75;
+    backdrop-filter: blur(2px);
+}
+.wed-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: end;
+}
+.wed-form .wide {
+    grid-column: 1/-1;
+}
+.wed label {
+    margin: 0;
+    min-width: 0;
+    font-size: 0.86rem;
+}
+.wed label input,
+.wed label textarea,
+.wed label select {
+    margin-top: 5px;
+}
+.wed .check {
+    padding: 6px 0;
+    cursor: pointer;
+}
+.wed .check input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--falcon-primary);
+    margin: 0;
+}
+.wed progress {
+    width: 100%;
+    accent-color: var(--falcon-primary);
+    display: block;
+    height: 12px;
+    margin: 8px 0;
+}
+.wed-img {
+    height: 140px;
+    width: 100%;
+    object-fit: cover;
+    border-radius: 8px;
+    margin-bottom: 12px;
+}
+.wed-toast {
+    background: var(--falcon-body-bg, #fff);
+    border: 1px solid var(--wed-line);
+    padding: 9px 14px;
+    margin-bottom: 12px;
+    border-radius: 9px;
+}
+@media (max-width: 960px) {
+    .wed-layout {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+    .wed-nav > div {
+        display: none;
+    }
+    .wed-nav select {
+        display: block;
+    }
+    .wed-nav {
+        padding: 6px;
+    }
+}
+@media (max-width: 570px) {
+    .wed-form {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .wed .wed-box,
+    .wed-dialog {
+        padding: 14px;
+    }
+    .wed .btn,
+    .wed input:not([type='checkbox']),
+    .wed select {
+        min-height: 42px;
+    }
+    .wed .wed-cards {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.wed section.wed-box {
+    padding: 1.25rem;
+}
+.wed .wed-body > .wed-body {
+    padding-bottom: 0;
+}
+.wed-nav a[aria-current] {
+    background: var(--falcon-primary-bg-subtle);
+}
+.wed .card h3 {
+    font-size: 1rem;
+}
+.wed .wed-line .btn {
+    flex-shrink: 0;
+}
+.wed .wed-box small.text-danger {
+    color: var(--falcon-danger) !important;
+}
+.wed .wed-line > * {
+    max-width: 100%;
+}
+.wed .wed-form > .form-control {
+    min-width: 0;
+}
+.wed .card .card-body {
+    min-width: 0;
+}
+@media (max-width: 400px) {
+    .wed .col-6 .card-body,
+    .wed .col-6 .card-header {
+        padding-inline: 0.8rem;
+    }
+}

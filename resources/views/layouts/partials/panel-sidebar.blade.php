@@ -182,6 +182,12 @@
                 @php($canUseShortLinks = $canUsePanelTools && Route::has('panel.short-links.index'))
                 @php($canUsePhotobooth = $canUsePanelTools && Route::has('panel.photobooth.index'))
                 @php($canUseSoundboard = $canUsePanelTools && Route::has('panel.soundboard.index'))
+                @if(auth()->user()?->is_active && auth()->user()->roles->whereIn('panel_access', ['external','both'])->isNotEmpty())
+                    <li class="nav-item"><div class="row navbar-vertical-label-wrapper mt-3 mb-2">
+                        <div class="col-auto navbar-vertical-label">Lifestyle</div><div class="col ps-0"><hr class="mb-0 navbar-vertical-divider"></div>
+                    </div></li>
+                    <li class="nav-item"><a class="nav-link {{ request()->routeIs('panel.weddings*') ? 'active' : '' }}" href="{{ route('panel.weddings') }}"><span class="nav-link-icon"><span class="fas fa-ring"></span></span><span class="nav-link-text ps-1">Wedding Planner</span></a></li>
+                @endif
                 @if(($canManageCommunityLinks && Route::has('panel.community-links.index')) || $canUseScoreboard || $canUseShortLinks || $canUsePhotobooth || $canUseSoundboard)
                 <li class="nav-item">
                     <div class="row navbar-vertical-label-wrapper mt-3 mb-2">

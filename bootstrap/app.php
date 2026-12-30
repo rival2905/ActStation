@@ -26,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         then: function (): void {
             Route::middleware('web')->group(app_path('Modules/Scoreboard/Routes/api.php'));
+            Route::middleware('web')->group(app_path('Modules/Wedding/Routes/api.php'));
             Route::middleware('web')->group(app_path('Modules/Event/Routes/activities.php'));
             Route::middleware('web')->group(app_path('Modules/Event/Routes/questions.php'));
             Route::middleware('web')->group(app_path('Modules/Event/Routes/activity_payment.php'));

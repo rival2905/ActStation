@@ -214,6 +214,7 @@ class RolePermissionSeeder extends Seeder
             'report.export',
             'coverage.view',
             'coverage.gap-analysis',
+            'wedding.manage',
         ];
         foreach ($permissions as $permissionName) {
             Permission::firstOrCreate(['name' => $permissionName, 'guard_name' => 'web']);
@@ -225,6 +226,7 @@ class RolePermissionSeeder extends Seeder
 
         // admin -> dashboard.view + user.* + Master Data (18) + setting.view (Koreksi #2)
         $roleModels['admin']->givePermissionTo([
+            'wedding.manage',
             'dashboard.view',
             'user.view',
             'user.create',
