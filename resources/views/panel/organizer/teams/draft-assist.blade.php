@@ -5,7 +5,7 @@
 @section('content')
 <div class="card mb-3 border-primary-subtle">
     <div class="card-body py-3">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-between gap-2">
             <div class="d-flex align-items-start gap-2 min-w-0">
                 <a href="{{ route($workspaceRoutePrefix.'teams.index', ['event' => $event->id, 'tab' => 'drafts']) }}" class="btn btn-sm btn-falcon-default flex-shrink-0 mt-1" aria-label="Kembali ke daftar draft">
                     <span class="fas fa-arrow-left"></span>
@@ -13,20 +13,20 @@
                 <div class="min-w-0">
                     <div class="text-primary fs-11 fw-bold text-uppercase">Mode Bantuan Panitia &bull; Draft #{{ substr((string) $draft->id, 0, 8) }}</div>
                     <h1 class="fs-7 mb-1 text-break">{{ $payload['team_name'] ?? 'Tanpa Nama' }}</h1>
-                    <p class="text-muted fs-10 mb-0">
+                    <p class="text-muted fs-10 mb-0 text-break">
                         <strong>{{ $draft->category?->name ?? '-' }}</strong> &bull;
                         {{ $community?->name ?? 'Komunitas #'.$draft->community_id }} &bull;
                         Pendaftar: {{ $draft->user?->name ?? '-' }} ({{ $draft->user?->email ?? '-' }})
                     </p>
                 </div>
             </div>
-            <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
                 @if($draft->isExpired())
                     <span class="badge badge-subtle-danger fs-10 py-2 px-3">Draft Kedaluwarsa</span>
                 @else
                     <span class="badge badge-subtle-warning fs-10 py-2 px-3">Aktif s/d {{ $draft->expires_at?->format('d M Y H:i') }}</span>
                 @endif
-                <a href="{{ route($workspaceRoutePrefix.'teams.inspection.show', ['event' => $event->id, 'kind' => 'draft', 'id' => $draft->id]) }}" class="btn btn-sm btn-falcon-default">
+                <a href="{{ route($workspaceRoutePrefix.'teams.inspection.show', ['event' => $event->id, 'kind' => 'draft', 'id' => $draft->id]) }}" class="btn btn-sm btn-falcon-default flex-shrink-0">
                     <span class="fas fa-eye me-1"></span>Halaman Periksa
                 </a>
             </div>
@@ -48,14 +48,14 @@
 
 {{-- Real-time Checklist Banner --}}
 @if(empty($missingChecklist))
-    <div class="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div class="alert alert-success d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center justify-content-between gap-2 mb-3">
         <div class="fs-10">
             <span class="fas fa-check-circle me-1"></span>
             <strong>Semua persyaratan dasar sudah lengkap!</strong> Tim ini sudah siap didaftarkan langsung ke daftar Tim Terdaftar.
         </div>
-        <form method="POST" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.submit', [$event->id, $draft->id]) }}" onsubmit="return confirm('Daftarkan tim ini sekarang atas nama peserta? Tindakan ini tercatat di audit log.')">
+        <form method="POST" class="flex-shrink-0" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.submit', [$event->id, $draft->id]) }}" onsubmit="return confirm('Daftarkan tim ini sekarang atas nama peserta? Tindakan ini tercatat di audit log.')">
             @csrf
-            <button type="submit" class="btn btn-success btn-sm fw-bold">
+            <button type="submit" class="btn btn-success btn-sm fw-bold w-100 w-sm-auto">
                 <span class="fas fa-paper-plane me-1"></span>Daftarkan Tim Sekarang
             </button>
         </form>
@@ -73,7 +73,7 @@
 
 <div class="row g-3 mb-3">
     {{-- 1. Info Tim & PIC --}}
-    <div class="col-lg-6">
+    <div class="col-12 col-lg-6">
         <div class="card h-100">
             <div class="card-header bg-body-tertiary py-2 px-3">
                 <h6 class="mb-0 fw-bold fs-10"><span class="fas fa-info-circle text-primary me-1"></span>1. Informasi Tim, PIC &amp; Masa Aktif Draft</h6>
@@ -87,11 +87,11 @@
                         <input id="assist_team_name" type="text" name="team_name" class="form-control form-control-sm" required value="{{ old('team_name', $payload['team_name'] ?? '') }}">
                     </div>
                     <div class="row g-2 mb-2">
-                        <div class="col-md-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label fs-11 fw-bold mb-1" for="assist_pic">Nama PIC <span class="text-danger">*</span></label>
                             <input id="assist_pic" type="text" name="contact_person" class="form-control form-control-sm" required value="{{ old('contact_person', $payload['contact_person'] ?? $draft->user?->name ?? '') }}">
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-12 col-sm-6">
                             <label class="form-label fs-11 fw-bold mb-1" for="assist_phone">No. HP / WhatsApp <span class="text-danger">*</span></label>
                             <input id="assist_phone" type="text" name="contact_phone" class="form-control form-control-sm" required value="{{ old('contact_phone', $payload['contact_phone'] ?? $draft->user?->phone_number ?? '') }}">
                         </div>
@@ -104,7 +104,7 @@
                             <option value="14">Perpanjang +14 hari dari sekarang</option>
                         </select>
                     </div>
-                    <button type="submit" class="btn btn-primary btn-sm">
+                    <button type="submit" class="btn btn-primary btn-sm w-100 w-sm-auto">
                         <span class="fas fa-save me-1"></span>Simpan Info Tim
                     </button>
                 </form>
@@ -113,7 +113,7 @@
     </div>
 
     {{-- 2. Dokumen Tim Wajib --}}
-    <div class="col-lg-6">
+    <div class="col-12 col-lg-6">
         <div class="card h-100">
             <div class="card-header bg-body-tertiary py-2 px-3">
                 <h6 class="mb-0 fw-bold fs-10"><span class="fas fa-file-alt text-primary me-1"></span>2. Dokumen Tim Wajib</h6>
@@ -125,43 +125,48 @@
                         $hasFile = ! empty($staged['staged_path']);
                     @endphp
                     <div class="border rounded p-2 mb-2 bg-body-tertiary">
-                        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-                            <div class="fw-semi-bold fs-10">{{ $label }}</div>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <div class="fw-semi-bold fs-10 text-break">{{ $label }}</div>
                             @if($hasFile)
-                                <span class="badge badge-subtle-success fs-11"><span class="fas fa-check me-1"></span>Sudah Diunggah</span>
+                                <span class="badge badge-subtle-success fs-11 flex-shrink-0"><span class="fas fa-check me-1"></span>Sudah Diunggah</span>
                             @else
-                                <span class="badge badge-subtle-danger fs-11">Belum Diunggah</span>
+                                <span class="badge badge-subtle-danger fs-11 flex-shrink-0">Belum Diunggah</span>
                             @endif
                         </div>
                         @if($hasFile && ! empty($staged['original_name']))
-                            <div class="fs-11 text-muted mb-2">File saat ini: <code>{{ $staged['original_name'] }}</code></div>
+                            <div class="fs-11 text-muted mb-2 text-break">File saat ini: <code>{{ $staged['original_name'] }}</code></div>
                         @endif
-                        <form method="POST" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.team-document', [$event->id, $draft->id]) }}" enctype="multipart/form-data" class="d-flex flex-wrap align-items-center gap-2">
+                        <form method="POST" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.team-document', [$event->id, $draft->id]) }}" enctype="multipart/form-data" class="row g-2 align-items-center">
                             @csrf
                             <input type="hidden" name="doc_code" value="{{ $code }}">
-                            <input
-                                type="file"
-                                id="teamDocInput_{{ $code }}"
-                                name="document_file"
-                                class="form-control form-control-sm flex-grow-1"
-                                style="max-width: 240px;"
-                                accept=".pdf,.jpg,.jpeg,.png,image/*"
-                                required
-                                onchange="previewPickedFile(this, 'teamDocPreview_{{ $code }}')"
-                            >
-                            <button
-                                type="button"
-                                class="btn btn-outline-secondary btn-sm"
-                                title="Ambil foto langsung dari kamera"
-                                onclick="openCameraCapture('teamDocInput_{{ $code }}', 'teamDocPreview_{{ $code }}', '{{ addslashes($label) }}', 'environment')"
-                            >
-                                <span class="fas fa-camera me-1"></span>Kamera
-                            </button>
-                            <button type="submit" class="btn btn-outline-primary btn-sm">
-                                <span class="fas fa-upload me-1"></span>{{ $hasFile ? 'Ganti' : 'Unggah' }}
-                            </button>
-                            <div id="teamDocPreview_{{ $code }}" class="w-100 d-none mt-1">
-                                <img src="" alt="Preview" class="rounded border" style="max-height: 90px;">
+                            <div class="col-12 col-sm">
+                                <input
+                                    type="file"
+                                    id="teamDocInput_{{ $code }}"
+                                    name="document_file"
+                                    class="form-control form-control-sm"
+                                    accept=".pdf,.jpg,.jpeg,.png,image/*"
+                                    required
+                                    onchange="previewPickedFile(this, 'teamDocPreview_{{ $code }}')"
+                                >
+                            </div>
+                            <div class="col-6 col-sm-auto">
+                                <button
+                                    type="button"
+                                    class="btn btn-outline-secondary btn-sm w-100"
+                                    title="Ambil foto langsung dari kamera"
+                                    onclick="openCameraCapture('teamDocInput_{{ $code }}', 'teamDocPreview_{{ $code }}', '{{ addslashes($label) }}', 'environment')"
+                                >
+                                    <span class="fas fa-camera me-1"></span>Kamera
+                                </button>
+                            </div>
+                            <div class="col-6 col-sm-auto">
+                                <button type="submit" class="btn btn-outline-primary btn-sm w-100">
+                                    <span class="fas fa-upload me-1"></span>{{ $hasFile ? 'Ganti' : 'Unggah' }}
+                                </button>
+                            </div>
+                            <div id="teamDocPreview_{{ $code }}" class="col-12 d-none mt-1">
+                                <img src="" alt="Preview" class="img-fluid rounded border" style="max-height: 120px;">
                             </div>
                         </form>
                     </div>
@@ -187,7 +192,7 @@
             <form method="POST" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.members.add', [$event->id, $draft->id]) }}" class="border rounded p-2 px-3 bg-body-tertiary mb-3">
                 @csrf
                 <div class="row g-2 align-items-end">
-                    <div class="col-md-5">
+                    <div class="col-12 col-md-5">
                         <label class="form-label fs-11 fw-bold mb-1">Tambah Atlet dari Anggota Komunitas</label>
                         <select name="user_id" class="form-select form-select-sm" required>
                             <option value="">-- Pilih Atlet Tersedia ({{ $availableAthletes->count() }}) --</option>
@@ -204,7 +209,7 @@
                         <label class="form-label fs-11 fw-bold mb-1">Posisi</label>
                         <input type="text" name="position" class="form-control form-control-sm" maxlength="30" placeholder="PG / SG / SF / PF / C">
                     </div>
-                    <div class="col-md-2">
+                    <div class="col-12 col-md-2">
                         <button type="submit" class="btn btn-primary btn-sm w-100">
                             <span class="fas fa-user-plus me-1"></span>Tambah
                         </button>
@@ -213,7 +218,80 @@
             </form>
         @endif
 
-        <div class="table-responsive">
+        {{-- Mobile Card List (Roster) --}}
+        <div class="d-md-none">
+            @forelse($rosterRows as $athlete)
+                <div class="border rounded p-3 mb-2 bg-body">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <div class="min-w-0">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge badge-subtle-primary fs-11 flex-shrink-0">#{{ $athlete['no'] }}</span>
+                                <span class="fw-bold text-900 fs-10 text-break">{{ $athlete['name'] }}</span>
+                            </div>
+                            <div class="fs-11 text-muted text-break mt-1">{{ $athlete['email'] }}@if($athlete['age'] !== null) &bull; {{ $athlete['age'] }} th @endif</div>
+                        </div>
+                        <form method="POST" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.members.remove', [$event->id, $draft->id, $athlete['user_id']]) }}" onsubmit="return confirm('Keluarkan {{ addslashes($athlete['name']) }} dari draft?')" class="flex-shrink-0">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="btn btn-outline-danger btn-sm" title="Keluarkan dari draft" aria-label="Keluarkan {{ $athlete['name'] }} dari draft">
+                                <span class="fas fa-times"></span>
+                            </button>
+                        </form>
+                    </div>
+
+                    <form method="POST" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.members.update', [$event->id, $draft->id, $athlete['user_id']]) }}" class="row g-2 align-items-center mb-2">
+                        @csrf
+                        @method('PUT')
+                        <div class="col-4">
+                            <input type="text" name="jersey_number" value="{{ $athlete['jersey_number'] }}" class="form-control form-control-sm" placeholder="No." aria-label="No. Punggung">
+                        </div>
+                        <div class="col-5">
+                            <input type="text" name="position" value="{{ $athlete['position'] }}" class="form-control form-control-sm" placeholder="Posisi" aria-label="Posisi">
+                        </div>
+                        <div class="col-3 d-flex align-items-center justify-content-end gap-2">
+                            <div class="form-check mb-0" title="Kapten">
+                                <input type="checkbox" class="form-check-input" name="is_captain" value="1" id="cap_mobile_{{ $athlete['user_id'] }}" {{ $athlete['is_captain'] ? 'checked' : '' }}>
+                                <label class="form-check-label fs-11" for="cap_mobile_{{ $athlete['user_id'] }}">C</label>
+                            </div>
+                            <button type="submit" class="btn btn-falcon-primary btn-sm" title="Simpan nomor & posisi" aria-label="Simpan nomor dan posisi">
+                                <span class="fas fa-check"></span>
+                            </button>
+                        </div>
+                    </form>
+
+                    @if(count($applicableAthleteDocs))
+                        <div class="border-top pt-2 mt-2">
+                            @foreach($applicableAthleteDocs as $code => $docLabel)
+                                @php($st = $athlete['doc_states'][$code] ?? ['present' => false, 'status' => 'missing'])
+                                <div class="d-flex align-items-center justify-content-between gap-2 py-1">
+                                    <div class="min-w-0">
+                                        <div class="fs-11 fw-semi-bold text-800 text-break">{{ $docLabel }}</div>
+                                        @if($st['present'])
+                                            <span class="badge badge-subtle-success fs-11"><span class="fas fa-check me-1"></span>Ada</span>
+                                        @else
+                                            <span class="badge badge-subtle-danger fs-11">Belum</span>
+                                        @endif
+                                    </div>
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm {{ $st['present'] ? 'btn-falcon-default' : 'btn-outline-primary' }} flex-shrink-0"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modalUploadAthleteDoc"
+                                        onclick="openAthleteDocUpload({{ $athlete['user_id'] }}, '{{ addslashes($athlete['name']) }}', '{{ $code }}', '{{ addslashes($docLabel) }}')"
+                                    >
+                                        <span class="fas fa-upload me-1"></span>{{ $st['present'] ? 'Ganti' : 'Unggah' }}
+                                    </button>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+            @empty
+                <div class="text-center py-4 text-muted fs-10">Belum ada atlet di roster draft ini.</div>
+            @endforelse
+        </div>
+
+        <div class="table-responsive d-none d-md-block">
             <table class="table table-sm table-hover align-middle mb-0 fs-10">
                 <thead class="bg-200 text-900">
                     <tr>
@@ -298,15 +376,15 @@
         <form method="POST" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.personnel.add', [$event->id, $draft->id]) }}" class="border rounded p-2 px-3 bg-body-tertiary mb-3">
             @csrf
             <div class="row g-2 align-items-end">
-                <div class="col-md-5">
+                <div class="col-12 col-md-5">
                     <label class="form-label fs-11 fw-bold mb-1">Email Akun Pelatih / Ofisial <span class="text-danger">*</span></label>
                     <input type="email" name="email" class="form-control form-control-sm" required placeholder="email-pelatih@contoh.com">
                 </div>
-                <div class="col-md-4">
+                <div class="col-12 col-md-4">
                     <label class="form-label fs-11 fw-bold mb-1">Jabatan / Peran <span class="text-danger">*</span></label>
                     <input type="text" name="role_name" class="form-control form-control-sm" required value="Head Coach" placeholder="Head Coach / Assistant Coach / Manager">
                 </div>
-                <div class="col-md-3">
+                <div class="col-12 col-md-3">
                     <button type="submit" class="btn btn-outline-primary btn-sm w-100">
                         <span class="fas fa-plus me-1"></span>Tambahkan Ofisial
                     </button>
@@ -317,12 +395,12 @@
         @if($personnelRows->isNotEmpty())
             <div class="d-flex flex-wrap gap-2">
                 @foreach($personnelRows as $p)
-                    <div class="border rounded px-3 py-2 bg-body d-flex align-items-center gap-2">
-                        <div>
-                            <div class="fw-semi-bold fs-10">{{ $p['name'] }}</div>
-                            <div class="fs-11 text-muted">{{ $p['role_name'] }} &bull; {{ $p['email'] }}</div>
+                    <div class="border rounded px-3 py-2 bg-body d-flex align-items-center justify-content-between gap-2 w-100 w-sm-auto">
+                        <div class="min-w-0">
+                            <div class="fw-semi-bold fs-10 text-break">{{ $p['name'] }}</div>
+                            <div class="fs-11 text-muted text-break">{{ $p['role_name'] }} &bull; {{ $p['email'] }}</div>
                         </div>
-                        <form method="POST" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.personnel.remove', [$event->id, $draft->id, $p['index']]) }}" onsubmit="return confirm('Hapus pelatih/ofisial ini dari draft?')">
+                        <form method="POST" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.personnel.remove', [$event->id, $draft->id, $p['index']]) }}" onsubmit="return confirm('Hapus pelatih/ofisial ini dari draft?')" class="flex-shrink-0">
                             @csrf
                             @method('DELETE')
                             <button type="submit" class="btn btn-outline-danger btn-xs"><span class="fas fa-times"></span></button>
@@ -337,24 +415,26 @@
 </div>
 
 {{-- 5. Final Submit Card --}}
-<div class="card border-success-subtle">
-    <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+<div class="card border-success-subtle mb-5">
+    <div class="card-body d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-between gap-3">
         <div>
             <h6 class="fw-bold mb-1 text-900"><span class="fas fa-paper-plane text-success me-1"></span>5. Daftarkan Tim Atas Nama Peserta</h6>
             <p class="fs-10 text-muted mb-0">Jika data tim, roster, dan dokumen wajib sudah lengkap, panitia dapat langsung menyerahkan draft ini menjadi tim terdaftar. Seluruh tindakan tercatat otomatis di audit log.</p>
         </div>
-        <form method="POST" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.submit', [$event->id, $draft->id]) }}" onsubmit="return confirm('Yakin mendaftarkan tim {{ addslashes($payload['team_name'] ?? 'ini') }} sekarang atas nama peserta?')">
+        <form method="POST" class="flex-shrink-0" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.submit', [$event->id, $draft->id]) }}" onsubmit="return confirm('Yakin mendaftarkan tim {{ addslashes($payload['team_name'] ?? 'ini') }} sekarang atas nama peserta?')">
             @csrf
-            <button type="submit" class="btn btn-success fw-bold" {{ $canSubmitNow ? '' : 'disabled' }}>
+            <button type="submit" class="btn btn-success fw-bold w-100 w-md-auto" {{ $canSubmitNow ? '' : 'disabled' }}>
                 <span class="fas fa-check-circle me-1"></span>Daftarkan Tim Sekarang
             </button>
         </form>
     </div>
 </div>
+@endsection
 
+@push('modals')
 {{-- Modal Upload Athlete Document --}}
 <div class="modal fade" id="modalUploadAthleteDoc" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-centered">
         <form method="POST" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.athlete-document', [$event->id, $draft->id]) }}" enctype="multipart/form-data" class="modal-content">
             @csrf
             <input type="hidden" name="user_id" id="modalAthleteUserId" value="">
@@ -364,13 +444,13 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <div class="alert alert-subtle-primary py-2 px-3 fs-10 mb-3">
+                <div class="alert alert-subtle-primary py-2 px-3 fs-10 mb-3 text-break">
                     Atlet: <strong id="modalAthleteName">-</strong><br>
                     Jenis Berkas: <strong id="modalAthleteDocLabel">-</strong>
                 </div>
                 <div class="mb-2">
                     <label class="form-label fs-10 fw-bold">Pilih File atau Ambil Foto Kamera (PDF / JPG / PNG, maks 5 MB) <span class="text-danger">*</span></label>
-                    <div class="d-flex flex-wrap gap-2">
+                    <div class="d-flex flex-column flex-sm-row gap-2">
                         <input
                             type="file"
                             id="modalAthleteFileInput"
@@ -382,7 +462,7 @@
                         >
                         <button
                             type="button"
-                            class="btn btn-outline-primary btn-sm flex-shrink-0"
+                            class="btn btn-outline-primary btn-sm flex-shrink-0 w-100 w-sm-auto"
                             onclick="openCameraCapture('modalAthleteFileInput', 'modalAthleteFilePreview', document.getElementById('modalAthleteDocLabel').textContent, document.getElementById('modalAthleteDocCode').value === 'photo' ? 'user' : 'environment')"
                         >
                             <span class="fas fa-camera me-1"></span>Ambil Foto
@@ -390,7 +470,7 @@
                     </div>
                 </div>
                 <div id="modalAthleteFilePreview" class="mt-2 d-none">
-                    <img src="" alt="Preview Foto" class="rounded border p-1 bg-white" style="max-height: 160px;">
+                    <img src="" alt="Preview Foto" class="img-fluid rounded border p-1 bg-white" style="max-height: 160px;">
                 </div>
             </div>
             <div class="modal-footer">
@@ -409,7 +489,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header py-2">
-                <h5 class="modal-title fs-9 fw-bold">
+                <h5 class="modal-title fs-9 fw-bold text-break">
                     <span class="fas fa-camera text-primary me-1"></span>Ambil Foto: <span id="cameraCaptureTitle">Dokumen</span>
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -420,8 +500,8 @@
                 <img id="cameraCapturedImg" src="" alt="Hasil Foto" class="w-100 rounded d-none" style="max-height: 360px; object-fit: contain;">
                 <div id="cameraErrorMsg" class="alert alert-warning fs-11 m-2 d-none"></div>
             </div>
-            <div class="modal-footer py-2 d-flex justify-content-between">
-                <div class="d-flex gap-1">
+            <div class="modal-footer py-2 d-flex flex-wrap justify-content-between gap-2">
+                <div class="d-flex flex-wrap gap-1">
                     <button type="button" id="btnSwitchCamera" class="btn btn-falcon-default btn-sm" title="Ganti kamera depan/belakang">
                         <span class="fas fa-sync-alt me-1"></span>Balik Kamera
                     </button>
@@ -429,7 +509,7 @@
                         <span class="fas fa-mobile-alt me-1"></span>Kamera HP
                     </button>
                 </div>
-                <div class="d-flex gap-1">
+                <div class="d-flex flex-wrap gap-1">
                     <button type="button" id="btnSnapPhoto" class="btn btn-primary btn-sm fw-bold">
                         <span class="fas fa-camera me-1"></span>Jepret
                     </button>
@@ -444,7 +524,7 @@
         </div>
     </div>
 </div>
-@endsection
+@endpush
 
 @push('scripts')
 <script>

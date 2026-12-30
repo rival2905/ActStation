@@ -30,10 +30,12 @@ select.form-select {
 
 /* Smooth horizontal scrolling for public event nav tabs & FAB clearance on mobile */
 @media (max-width: 575.98px) {
+    main.main .content,
     .content {
-        padding-bottom: 4.5rem;
+        padding-bottom: 1rem !important;
     }
     .footer {
+        position: static !important;
         padding-bottom: 4.5rem !important;
     }
     .nav-tabs,
