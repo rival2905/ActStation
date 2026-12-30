@@ -310,3 +310,93 @@ test('inspection summary calculates document progress and suggested revision not
         ->and($summary['suggested_revision_notes'])->toContain('Atlet Inspeksi [Identitas Anggota]: Foto terpotong')
         ->and($summary['suggested_revision_notes'])->toContain('Atlet Inspeksi [Kartu Pelajar]: Berkas belum tersedia');
 });
+
+test('inspection prioritizes unverified athletes and documents ahead of verified ones', function (): void {
+    DocumentType::create(['code' => 'inspection_doc_a', 'name' => 'Dokumen A', 'scope' => 'athlete', 'sort_order' => 1, 'is_active' => true]);
+    DocumentType::create(['code' => 'inspection_doc_b', 'name' => 'Dokumen B', 'scope' => 'athlete', 'sort_order' => 2, 'is_active' => true]);
+    DocumentType::create(['code' => 'inspection_doc_c', 'name' => 'Dokumen C', 'scope' => 'athlete', 'sort_order' => 3, 'is_active' => true]);
+    DocumentType::create(['code' => 'inspection_team_a', 'name' => 'Tim A', 'scope' => 'team', 'sort_order' => 1, 'is_active' => true]);
+    DocumentType::create(['code' => 'inspection_team_b', 'name' => 'Tim B', 'scope' => 'team', 'sort_order' => 2, 'is_active' => true]);
+    DocumentType::create(['code' => 'inspection_team_c', 'name' => 'Tim C', 'scope' => 'team', 'sort_order' => 3, 'is_active' => true]);
+    DocumentType::where('code', 'inspection_identity')->update(['sort_order' => 4]);
+
+    $this->category->update([
+        'required_documents' => [
+            'inspection_doc_a',
+            'inspection_doc_b',
+            'inspection_doc_c',
+            'inspection_identity',
+            'inspection_team_a',
+            'inspection_team_b',
+            'inspection_team_c',
+        ],
+    ]);
+
+    // Team docs: A=verified, B=pending, C=rejected -> expected order: C(rejected), B(pending), A(verified)
+    Document::create(['documentable_type' => EventParticipant::class, 'documentable_id' => $this->participant->id, 'category' => 'inspection_team_a', 'name' => 'Tim A', 'file_path' => 'inspection/identity.pdf', 'status' => 'verified', 'is_public' => false]);
+    Document::create(['documentable_type' => EventParticipant::class, 'documentable_id' => $this->participant->id, 'category' => 'inspection_team_b', 'name' => 'Tim B', 'file_path' => 'inspection/identity.pdf', 'status' => 'pending', 'is_public' => false]);
+    Document::create(['documentable_type' => EventParticipant::class, 'documentable_id' => $this->participant->id, 'category' => 'inspection_team_c', 'name' => 'Tim C', 'file_path' => 'inspection/identity.pdf', 'status' => 'rejected', 'notes' => 'Buram', 'is_public' => false]);
+
+    // Replace default athlete roster to control creation order: verified FIRST, then missing, pending, rejected, verified2
+    $this->participant->members()->delete();
+    $this->doc->delete();
+
+    $verifiedFirst = User::factory()->create(['name' => 'Atlet Verified Awal']);
+    $missingAthlete = User::factory()->create(['name' => 'Atlet Missing']);
+    $pendingAthlete = User::factory()->create(['name' => 'Atlet Pending']);
+    $rejectedAthlete = User::factory()->create(['name' => 'Atlet Rejected']);
+    $verifiedSecond = User::factory()->create(['name' => 'Atlet Verified Akhir']);
+
+    foreach ([$verifiedFirst, $missingAthlete, $pendingAthlete, $rejectedAthlete, $verifiedSecond] as $memberUser) {
+        $this->participant->members()->create(['user_id' => $memberUser->id, 'team_role' => 'player']);
+    }
+
+    // Fully verified athletes (all 4 docs verified)
+    foreach ([$verifiedFirst, $verifiedSecond] as $verifiedUser) {
+        foreach (['inspection_doc_a', 'inspection_doc_b', 'inspection_doc_c', 'inspection_identity'] as $code) {
+            Document::create(['documentable_type' => User::class, 'documentable_id' => $verifiedUser->id, 'category' => $code, 'name' => $code, 'file_path' => 'inspection/identity.pdf', 'status' => 'verified', 'is_public' => false]);
+        }
+    }
+
+    // Pending athlete: A=verified, B=missing, C=pending, identity=verified -> docs order: C(pending), B(missing), A(verified), identity(verified)
+    Document::create(['documentable_type' => User::class, 'documentable_id' => $pendingAthlete->id, 'category' => 'inspection_doc_a', 'name' => 'Dokumen A', 'file_path' => 'inspection/identity.pdf', 'status' => 'verified', 'is_public' => false]);
+    Document::create(['documentable_type' => User::class, 'documentable_id' => $pendingAthlete->id, 'category' => 'inspection_doc_c', 'name' => 'Dokumen C', 'file_path' => 'inspection/identity.pdf', 'status' => 'pending', 'is_public' => false]);
+    Document::create(['documentable_type' => User::class, 'documentable_id' => $pendingAthlete->id, 'category' => 'inspection_identity', 'name' => 'Identitas', 'file_path' => 'inspection/identity.pdf', 'status' => 'verified', 'is_public' => false]);
+
+    // Rejected athlete: A=verified, B=missing, C=pending, identity=rejected -> docs order: identity(rejected), C(pending), B(missing), A(verified)
+    Document::create(['documentable_type' => User::class, 'documentable_id' => $rejectedAthlete->id, 'category' => 'inspection_doc_a', 'name' => 'Dokumen A', 'file_path' => 'inspection/identity.pdf', 'status' => 'verified', 'is_public' => false]);
+    Document::create(['documentable_type' => User::class, 'documentable_id' => $rejectedAthlete->id, 'category' => 'inspection_doc_c', 'name' => 'Dokumen C', 'file_path' => 'inspection/identity.pdf', 'status' => 'pending', 'is_public' => false]);
+    Document::create(['documentable_type' => User::class, 'documentable_id' => $rejectedAthlete->id, 'category' => 'inspection_identity', 'name' => 'Identitas', 'file_path' => 'inspection/identity.pdf', 'status' => 'rejected', 'notes' => 'Tidak jelas', 'is_public' => false]);
+
+    $response = $this->actingAs($this->organizer)->get($this->url)->assertOk()->assertSee('Belum lengkap di atas');
+    $members = $response->viewData('members');
+    $teamDocs = $response->viewData('documents');
+
+    expect(array_column($members, 'name'))->toBe([
+        'Atlet Rejected',
+        'Atlet Pending',
+        'Atlet Missing',
+        'Atlet Verified Awal',
+        'Atlet Verified Akhir',
+    ]);
+
+    expect(array_column($teamDocs, 'code'))->toBe([
+        'inspection_team_c',
+        'inspection_team_b',
+        'inspection_team_a',
+    ]);
+
+    expect(array_column($members[0]['documents'], 'code'))->toBe([
+        'inspection_identity',
+        'inspection_doc_c',
+        'inspection_doc_b',
+        'inspection_doc_a',
+    ]);
+
+    expect(array_column($members[1]['documents'], 'code'))->toBe([
+        'inspection_doc_c',
+        'inspection_doc_b',
+        'inspection_doc_a',
+        'inspection_identity',
+    ]);
+});

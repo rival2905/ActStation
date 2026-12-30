@@ -355,8 +355,11 @@
         <div class="card mb-3">
             <div class="card-header bg-body-tertiary py-2 px-3">
                 <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
                         <h6 class="mb-0 fs-10 fw-bold">Atlet ({{ count($members) }})</h6>
+                        @if(count($members))
+                            <span class="badge badge-subtle-secondary fs-11 fw-normal">Belum lengkap di atas</span>
+                        @endif
                         <span class="fs-11 text-600" data-athlete-visible-count></span>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-1">
@@ -388,41 +391,46 @@
             </div>
 
             <div class="card-body p-3">
-                @forelse($members as $member)
-                    @php
-                        $ds = $member['doc_summary'] ?? ['total' => count($member['documents']), 'verified' => 0, 'pending' => 0, 'rejected' => 0, 'missing' => 0];
-                        $athleteState = ($ds['rejected'] > 0 || $ds['missing'] > 0) ? 'issues' : ($ds['pending'] > 0 ? 'pending' : 'complete');
-                        $athletePillColor = match($athleteState) {
-                            'issues' => 'danger',
-                            'pending' => 'warning',
-                            default => 'success',
-                        };
-                        $athletePillText = match(true) {
-                            $ds['total'] === 0 => 'Tidak ada syarat berkas',
-                            $ds['rejected'] > 0 => "{$ds['rejected']} Ditolak · {$ds['verified']}/{$ds['total']}",
-                            $ds['missing'] > 0 => "{$ds['missing']} Kurang · {$ds['verified']}/{$ds['total']}",
-                            $ds['pending'] > 0 => "{$ds['verified']}/{$ds['total']} Terverifikasi",
-                            default => "{$ds['verified']}/{$ds['total']} Lengkap",
-                        };
-                        $ageOutOfRange = $member['age'] !== null && (
-                            ($team['min_age'] !== null && $member['age'] < (int) $team['min_age'])
-                            || ($team['max_age'] !== null && $member['age'] > (int) $team['max_age'])
-                        );
-                        $genderShort = ['male' => 'L', 'female' => 'P'][$member['gender']] ?? '-';
-                    @endphp
-                    <details id="inspection-athlete-{{ $member['user_id'] }}"
-                        class="border rounded mb-2 bg-body"
-                        style="scroll-margin-top:6rem"
-                        tabindex="-1"
-                        data-athlete-card
-                        data-athlete-id="{{ $member['user_id'] }}"
-                        data-athlete-state="{{ $athleteState }}"
-                        data-athlete-search="{{ mb_strtolower(trim($member['name'].' '.($member['jersey_number'] ?? '').' '.($member['position'] ?? ''))) }}"
-                        @if($loop->index === $defaultOpenIndex) open @endif>
-                        <summary class="p-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2 bg-body-tertiary rounded-top" style="cursor: pointer;">
-                            <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
-                                <span class="badge badge-subtle-primary">Atlet {{ $loop->iteration }}</span>
-                                <span class="fw-semi-bold text-900 text-break">{{ $member['name'] }}</span>
+                @if(count($members))
+                    <div data-athlete-list>
+                    @foreach($members as $member)
+                        @php
+                            $ds = $member['doc_summary'] ?? ['total' => count($member['documents']), 'verified' => 0, 'pending' => 0, 'rejected' => 0, 'missing' => 0];
+                            $athleteState = ($ds['rejected'] > 0 || $ds['missing'] > 0) ? 'issues' : ($ds['pending'] > 0 ? 'pending' : 'complete');
+                            $athletePriority = $ds['rejected'] > 0 ? 0 : ($ds['pending'] > 0 ? 1 : ($ds['missing'] > 0 ? 2 : 3));
+                            $athletePillColor = match($athleteState) {
+                                'issues' => 'danger',
+                                'pending' => 'warning',
+                                default => 'success',
+                            };
+                            $athletePillText = match(true) {
+                                $ds['total'] === 0 => 'Tidak ada syarat berkas',
+                                $ds['rejected'] > 0 => "{$ds['rejected']} Ditolak · {$ds['verified']}/{$ds['total']}",
+                                $ds['missing'] > 0 => "{$ds['missing']} Kurang · {$ds['verified']}/{$ds['total']}",
+                                $ds['pending'] > 0 => "{$ds['verified']}/{$ds['total']} Terverifikasi",
+                                default => "{$ds['verified']}/{$ds['total']} Lengkap",
+                            };
+                            $ageOutOfRange = $member['age'] !== null && (
+                                ($team['min_age'] !== null && $member['age'] < (int) $team['min_age'])
+                                || ($team['max_age'] !== null && $member['age'] > (int) $team['max_age'])
+                            );
+                            $genderShort = ['male' => 'L', 'female' => 'P'][$member['gender']] ?? '-';
+                        @endphp
+                        <details id="inspection-athlete-{{ $member['user_id'] }}"
+                            class="border rounded mb-2 bg-body {{ $athleteState === 'complete' ? 'opacity-75 border-success-subtle' : '' }}"
+                            style="scroll-margin-top:6rem"
+                            tabindex="-1"
+                            data-athlete-card
+                            data-athlete-id="{{ $member['user_id'] }}"
+                            data-athlete-state="{{ $athleteState }}"
+                            data-athlete-priority="{{ $athletePriority }}"
+                            data-original-index="{{ $loop->index }}"
+                            data-athlete-search="{{ mb_strtolower(trim($member['name'].' '.($member['jersey_number'] ?? '').' '.($member['position'] ?? ''))) }}"
+                            @if($loop->index === $defaultOpenIndex) open @endif>
+                            <summary class="p-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2 bg-body-tertiary rounded-top" style="cursor: pointer;">
+                                <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
+                                    <span class="badge {{ $athleteState === 'complete' ? 'badge-subtle-success' : 'badge-subtle-primary' }}" data-athlete-order-badge>Atlet {{ $loop->iteration }}</span>
+                                    <span class="fw-semi-bold text-900 text-break">{{ $member['name'] }}</span>
                                 <span class="badge bg-secondary">{{ $roleLabels[$member['role']] ?? str_replace('_', ' ', $member['role']) }}</span>
                                 @if(! empty($member['is_captain']))
                                     <span class="badge badge-subtle-info fs-11">Kapten</span>
@@ -499,9 +507,11 @@
                             ])
                         </div>
                     </details>
-                @empty
+                    @endforeach
+                    </div>
+                @else
                     <p class="text-muted mb-0">Belum ada atlet, pelatih, atau tenaga olahraga pada roster tim ini.</p>
-                @endforelse
+                @endif
 
                 <div class="text-center py-4 text-600 fs-10 d-none" data-athlete-empty-filter>
                     <span class="fas fa-filter fs-6 d-block mb-2 text-400" aria-hidden="true"></span>

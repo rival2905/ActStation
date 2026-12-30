@@ -8,8 +8,69 @@
         pending: { label: 'Menunggu pemeriksaan', color: 'warning' },
     };
 
+    const DOC_PRIORITY = {
+        rejected: 0,
+        pending: 1,
+        missing: 2,
+        verified: 3,
+    };
+
     function getStatusMeta(status) {
         return STATUS_META[status] || STATUS_META.pending;
+    }
+
+    function getDocPriority(status) {
+        return Object.prototype.hasOwnProperty.call(DOC_PRIORITY, status) ? DOC_PRIORITY[status] : 1;
+    }
+
+    function getAthletePriority(rejected, pending, missing) {
+        if (rejected > 0) return 0;
+        if (pending > 0) return 1;
+        if (missing > 0) return 2;
+        return 3;
+    }
+
+    function sortDocumentGrids() {
+        document.querySelectorAll('[data-doc-grid]').forEach((grid) => {
+            const cols = [...grid.children].filter((el) => el.hasAttribute('data-doc-col'));
+            if (!cols.length) return;
+            cols.sort((a, b) => {
+                const statusA = a.querySelector('[data-doc-item]')?.dataset.docStatus || 'pending';
+                const statusB = b.querySelector('[data-doc-item]')?.dataset.docStatus || 'pending';
+                const prioDiff = getDocPriority(statusA) - getDocPriority(statusB);
+                if (prioDiff !== 0) return prioDiff;
+                return Number(a.dataset.originalIndex || 0) - Number(b.dataset.originalIndex || 0);
+            });
+            cols.forEach((col) => {
+                const item = col.querySelector('[data-doc-item]');
+                if (item) {
+                    item.classList.toggle('opacity-75', item.dataset.docStatus === 'verified');
+                }
+                grid.appendChild(col);
+            });
+        });
+    }
+
+    function sortAthleteCards() {
+        const list = document.querySelector('[data-athlete-list]');
+        if (!list || !athleteCards.length) return;
+        athleteCards.sort((a, b) => {
+            const prioDiff = Number(a.dataset.athletePriority ?? 3) - Number(b.dataset.athletePriority ?? 3);
+            if (prioDiff !== 0) return prioDiff;
+            return Number(a.dataset.originalIndex || 0) - Number(b.dataset.originalIndex || 0);
+        });
+        athleteCards.forEach((card, idx) => {
+            list.appendChild(card);
+            const isComplete = card.dataset.athleteState === 'complete';
+            card.classList.toggle('opacity-75', isComplete);
+            card.classList.toggle('border-success-subtle', isComplete);
+            const orderBadge = card.querySelector('[data-athlete-order-badge]');
+            if (orderBadge) {
+                orderBadge.textContent = `Atlet ${idx + 1}`;
+                orderBadge.classList.toggle('badge-subtle-success', isComplete);
+                orderBadge.classList.toggle('badge-subtle-primary', !isComplete);
+            }
+        });
     }
 
     const athleteCards = [...document.querySelectorAll('[data-athlete-card]')];
@@ -266,6 +327,7 @@
 
             const state = (r > 0 || m > 0) ? 'issues' : (p > 0 ? 'pending' : 'complete');
             card.dataset.athleteState = state;
+            card.dataset.athletePriority = String(getAthletePriority(r, p, m));
             if (state === 'issues') athIssues++;
             else if (state === 'pending') athPending++;
             else athComplete++;
@@ -295,6 +357,8 @@
             revisionTextarea.value = revisionLines.join('\n');
         }
 
+        sortDocumentGrids();
+        sortAthleteCards();
         applyAthleteFilters();
     }
 
@@ -314,6 +378,7 @@
         card.dataset.docStatus = status;
         card.classList.remove('border-success', 'border-danger', 'border-warning', 'border-secondary');
         card.classList.add(`border-${meta.color}`);
+        card.classList.toggle('opacity-75', status === 'verified');
 
         const badge = card.querySelector('[data-doc-status-badge]');
         if (badge) {

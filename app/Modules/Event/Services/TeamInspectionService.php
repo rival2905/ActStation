@@ -68,6 +68,8 @@ class TeamInspectionService
             ];
         }
 
+        $result = $this->sortMembersByPriority($result);
+
         $teamDocs = $this->documents($event, $registration, $kind, 'team', $workspace);
         $summary = $this->buildInspectionSummary($teamDocs, $result);
 
@@ -260,7 +262,75 @@ class TeamInspectionService
                 'review_url' => $kind === 'participant' ? route($prefix.'teams.inspection.review', $params) : null]);
         }
 
-        return $rows;
+        return $this->sortDocumentsByPriority($rows);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private function sortDocumentsByPriority(array $rows): array
+    {
+        $indexed = [];
+        foreach (array_values($rows) as $index => $row) {
+            $indexed[] = [
+                'priority' => $this->documentSortPriority((string) ($row['status'] ?? 'pending')),
+                'index' => $index,
+                'row' => $row,
+            ];
+        }
+
+        usort($indexed, static fn (array $a, array $b): int => [$a['priority'], $a['index']] <=> [$b['priority'], $b['index']]);
+
+        return array_column($indexed, 'row');
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $members
+     * @return array<int, array<string, mixed>>
+     */
+    private function sortMembersByPriority(array $members): array
+    {
+        $indexed = [];
+        foreach (array_values($members) as $index => $member) {
+            $indexed[] = [
+                'priority' => $this->memberSortPriority($member['doc_summary'] ?? []),
+                'index' => $index,
+                'member' => $member,
+            ];
+        }
+
+        usort($indexed, static fn (array $a, array $b): int => [$a['priority'], $a['index']] <=> [$b['priority'], $b['index']]);
+
+        return array_column($indexed, 'member');
+    }
+
+    private function documentSortPriority(string $status): int
+    {
+        return match ($status) {
+            'rejected' => 0,
+            'missing' => 2,
+            'verified' => 3,
+            default => 1,
+        };
+    }
+
+    /**
+     * @param  array<string, int>  $docSummary
+     */
+    private function memberSortPriority(array $docSummary): int
+    {
+        if (($docSummary['rejected'] ?? 0) > 0) {
+            return 0;
+        }
+        if (($docSummary['pending'] ?? 0) > 0) {
+            return 1;
+        }
+        if (($docSummary['missing'] ?? 0) > 0) {
+            return 2;
+        }
+
+        return 3;
     }
 
     private function staged(EventParticipant|RegistrationDraft $registration, string $owner, string $code): ?array

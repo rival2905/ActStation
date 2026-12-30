@@ -1,4 +1,5 @@
 @php
+    $documentOwnerId = $documentOwnerId ?? 'team';
     $hasPreviewable = collect($documents)->contains(fn ($document) => $document['exists'] && $document['download_url']);
     $colClass = ($compactGrid ?? false) ? 'col-12 col-md-6' : 'col-12';
     $presetReasons = [
@@ -18,7 +19,7 @@
     @endif
 
     @if(count($documents))
-        <div class="row g-2">
+        <div class="row g-2" data-doc-grid>
             @foreach($documents as $document)
                 @php
                     $statusLabel = match($document['status']) {
@@ -36,9 +37,9 @@
                     $showRejectBox = old('version') === $document['version'] || $document['status'] === 'rejected';
                     $noteText = old('version') === $document['version'] ? (string) old('notes') : (string) ($document['notes'] ?? '');
                 @endphp
-                <div class="{{ $colClass }}">
+                <div class="{{ $colClass }}" data-doc-col data-original-index="{{ $loop->index }}">
                     <div id="inspection-document-{{ $documentOwnerId }}-{{ $document['code'] }}"
-                        class="border rounded p-2 px-3 h-100 bg-body border-start border-3 border-{{ $statusColor }}"
+                        class="border rounded p-2 px-3 h-100 bg-body border-start border-3 border-{{ $statusColor }} {{ $document['status'] === 'verified' ? 'opacity-75' : '' }}"
                         style="scroll-margin-top:6rem"
                         tabindex="-1"
                         data-doc-item
