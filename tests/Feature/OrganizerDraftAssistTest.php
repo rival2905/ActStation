@@ -155,3 +155,209 @@ test('organizer can assist completing a draft team and submit it with audit logs
     // Audit log recorded
     expect(DB::table('activity_logs')->where('user_id', $owner->id)->where('event', 'draft_assist_submit')->exists())->toBeTrue();
 });
+
+test('draft assist roster prioritizes incomplete athletes ahead of complete ones', function (): void {
+    $organizerRole = Role::firstOrCreate(['name' => 'organizer', 'guard_name' => 'web'], ['panel_access' => 'external']);
+    $memberRole = Role::firstOrCreate(['name' => 'member', 'guard_name' => 'web'], ['panel_access' => 'external']);
+
+    $owner = User::factory()->create(['is_active' => true]);
+    $owner->assignRole($organizerRole);
+
+    $registrant = User::factory()->create(['is_active' => true]);
+    $registrant->assignRole($memberRole);
+
+    DocumentType::firstOrCreate(['code' => 'photo'], ['name' => 'Pasfoto', 'scope' => 'athlete']);
+    DocumentType::firstOrCreate(['code' => 'student_card'], ['name' => 'Kartu Pelajar', 'scope' => 'athlete']);
+
+    $event = Event::factory()->create([
+        'user_id' => $owner->id,
+        'title' => 'Kejuaraan Urutan Draft Assist',
+        'starts_at' => '2026-12-20 08:00:00',
+    ]);
+
+    $category = EventCategory::factory()->create([
+        'event_id' => $event->id,
+        'name' => 'SMA Putra',
+        'min_roster' => 1,
+        'max_roster' => 12,
+        'required_documents' => ['photo', 'student_card'],
+    ]);
+
+    $completeOne = User::factory()->create(['name' => 'Atlet Lengkap Satu', 'is_active' => true]);
+    $incompleteOne = User::factory()->create(['name' => 'Atlet Kurang Dua Dok', 'is_active' => true]);
+    $completeTwo = User::factory()->create(['name' => 'Atlet Lengkap Dua', 'is_active' => true]);
+    $incompleteTwo = User::factory()->create(['name' => 'Atlet Kurang Satu Dok', 'is_active' => true]);
+
+    foreach ([$completeOne, $completeTwo] as $user) {
+        Document::create([
+            'documentable_type' => User::class,
+            'documentable_id' => $user->id,
+            'category' => 'photo',
+            'name' => 'Pasfoto.png',
+            'file_path' => 'athlete_documents/sample.png',
+            'status' => 'pending',
+            'is_public' => false,
+        ]);
+        Document::create([
+            'documentable_type' => User::class,
+            'documentable_id' => $user->id,
+            'category' => 'student_card',
+            'name' => 'Kartu.png',
+            'file_path' => 'athlete_documents/sample.png',
+            'status' => 'pending',
+            'is_public' => false,
+        ]);
+    }
+
+    // Only 1 of 2 docs present for $incompleteTwo
+    Document::create([
+        'documentable_type' => User::class,
+        'documentable_id' => $incompleteTwo->id,
+        'category' => 'photo',
+        'name' => 'Pasfoto.png',
+        'file_path' => 'athlete_documents/sample.png',
+        'status' => 'pending',
+        'is_public' => false,
+    ]);
+
+    $draft = RegistrationDraft::create([
+        'id' => (string) Str::uuid(),
+        'event_id' => $event->id,
+        'event_category_id' => $category->id,
+        'community_id' => 0,
+        'user_id' => $registrant->id,
+        'payload' => [
+            'team_name' => 'Tim Uji Urutan',
+            'members' => [
+                ['user_id' => $completeOne->id],
+                ['user_id' => $incompleteOne->id],
+                ['user_id' => $completeTwo->id],
+                ['user_id' => $incompleteTwo->id],
+            ],
+            'personnel' => [],
+        ],
+        'expires_at' => now()->addDays(2),
+    ]);
+
+    $response = $this->actingAs($owner)
+        ->get(route('panel.organizer.teams.drafts.assist.show', [$event->id, $draft->id]))
+        ->assertOk()
+        ->assertSee('Belum lengkap di atas')
+        ->assertSee('Kurang 2')
+        ->assertSee('Kurang 1')
+        ->assertSee('Lengkap');
+
+    $rosterRows = $response->viewData('rosterRows');
+
+    expect($rosterRows->pluck('name')->all())->toBe([
+        'Atlet Kurang Dua Dok',
+        'Atlet Kurang Satu Dok',
+        'Atlet Lengkap Satu',
+        'Atlet Lengkap Dua',
+    ])->and($rosterRows->pluck('no')->all())->toBe([1, 2, 3, 4]);
+});
+
+test('draft assist prevents duplicate jersey numbers on add, update, and submit without database error', function (): void {
+    $organizerRole = Role::firstOrCreate(['name' => 'organizer', 'guard_name' => 'web'], ['panel_access' => 'external']);
+    $memberRole = Role::firstOrCreate(['name' => 'member', 'guard_name' => 'web'], ['panel_access' => 'external']);
+
+    $owner = User::factory()->create(['is_active' => true]);
+    $owner->assignRole($organizerRole);
+
+    $registrant = User::factory()->create(['is_active' => true]);
+    $registrant->assignRole($memberRole);
+
+    $event = Event::factory()->create([
+        'user_id' => $owner->id,
+        'title' => 'Kejuaraan Cek Jersey Duplikat',
+        'starts_at' => '2026-12-20 08:00:00',
+    ]);
+
+    $category = EventCategory::factory()->create([
+        'event_id' => $event->id,
+        'name' => 'SMA Putra',
+        'min_roster' => 1,
+        'max_roster' => 12,
+        'max_teams' => 8,
+        'required_documents' => [],
+    ]);
+
+    $athleteOne = User::factory()->create(['name' => 'Atlet Jersey A', 'is_active' => true]);
+    $athleteTwo = User::factory()->create(['name' => 'Atlet Jersey B', 'is_active' => true]);
+    $athleteThree = User::factory()->create(['name' => 'Atlet Jersey C', 'is_active' => true]);
+
+    $draft = RegistrationDraft::create([
+        'id' => (string) Str::uuid(),
+        'event_id' => $event->id,
+        'event_category_id' => $category->id,
+        'community_id' => 0,
+        'user_id' => $registrant->id,
+        'payload' => [
+            'team_name' => 'Tim Uji Jersey',
+            'contact_person' => 'Pembina Tim',
+            'contact_phone' => '081234567800',
+            'members' => [
+                ['user_id' => $athleteOne->id, 'jersey_number' => '1', 'position' => 'PG', 'is_captain' => true],
+                ['user_id' => $athleteTwo->id, 'jersey_number' => '1', 'position' => 'SG', 'is_captain' => false],
+            ],
+            'personnel' => [],
+        ],
+        'expires_at' => now()->addDays(2),
+    ]);
+
+    // 1. Show page flags duplicate jersey and disables submit
+    $showResponse = $this->actingAs($owner)
+        ->get(route('panel.organizer.teams.drafts.assist.show', [$event->id, $draft->id]))
+        ->assertOk()
+        ->assertSee('dipakai ganda')
+        ->assertSee('duplikat');
+
+    expect($showResponse->viewData('canSubmitNow'))->toBeFalse();
+
+    // 2. Submit fails gracefully with error flash (no 500 UniqueConstraintViolationException)
+    $this->actingAs($owner)
+        ->post(route('panel.organizer.teams.drafts.assist.submit', [$event->id, $draft->id]))
+        ->assertRedirect()
+        ->assertSessionHas('error');
+
+    expect(EventParticipant::where('event_id', $event->id)->count())->toBe(0);
+
+    // 3. Adding athlete with numerically duplicate jersey '01' is rejected
+    $this->actingAs($owner)
+        ->post(route('panel.organizer.teams.drafts.assist.members.add', [$event->id, $draft->id]), [
+            'user_id' => $athleteThree->id,
+            'jersey_number' => '01',
+            'position' => 'SF',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('error');
+
+    // 4. Updating athlete to duplicate jersey is rejected
+    $this->actingAs($owner)
+        ->put(route('panel.organizer.teams.drafts.assist.members.update', [$event->id, $draft->id, $athleteTwo->id]), [
+            'jersey_number' => '1',
+            'position' => 'SG',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('error');
+
+    // 5. Fix duplicate jersey to '0', then submit succeeds cleanly
+    $this->actingAs($owner)
+        ->put(route('panel.organizer.teams.drafts.assist.members.update', [$event->id, $draft->id, $athleteTwo->id]), [
+            'jersey_number' => '0',
+            'position' => 'SG',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $this->actingAs($owner)
+        ->post(route('panel.organizer.teams.drafts.assist.submit', [$event->id, $draft->id]))
+        ->assertRedirect(route('panel.organizer.teams.index', ['event' => $event->id, 'tab' => 'registered']));
+
+    $participant = EventParticipant::with('members')->where('event_id', $event->id)->first();
+    expect($participant)->not->toBeNull();
+    expect($participant->members->pluck('jersey_number', 'user_id')->all())->toBe([
+        $athleteOne->id => 1,
+        $athleteTwo->id => 0,
+    ]);
+});

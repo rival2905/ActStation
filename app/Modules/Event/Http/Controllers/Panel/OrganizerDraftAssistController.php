@@ -18,8 +18,10 @@ use App\Modules\Event\Models\RegistrationDraft;
 use App\Modules\Event\Services\EventCommitteeAccess;
 use App\Modules\MasterData\Models\DocumentType;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -79,8 +81,9 @@ class OrganizerDraftAssistController extends Controller
 
         $stagedAthleteDocs = (array) ($draftFiles['athlete_documents'] ?? []);
         $stagedTeamDocs = (array) ($draftFiles['team_documents'] ?? []);
+        $duplicateJerseys = $this->findDuplicateJerseys($members, $memberUsers);
 
-        $rosterRows = $members->values()->map(function (array $m, int $idx) use ($memberUsers, $vaultDocs, $stagedAthleteDocs, $applicableAthleteDocs, $event): array {
+        $rosterRows = $members->values()->map(function (array $m, int $idx) use ($memberUsers, $vaultDocs, $stagedAthleteDocs, $applicableAthleteDocs, $event, $duplicateJerseys): array {
             $uid = (int) ($m['user_id'] ?? 0);
             $u = $memberUsers->get($uid);
             $uVault = collect($vaultDocs->get($uid, []))->unique('category');
@@ -103,6 +106,7 @@ class OrganizerDraftAssistController extends Controller
 
             $dob = $u?->birth_date;
             $age = ($dob && $event->starts_at) ? (int) floor($dob->diffInYears($event->starts_at)) : null;
+            $jerseyInt = $this->normalizeJerseyNumber($m['jersey_number'] ?? null);
 
             return [
                 'no' => $idx + 1,
@@ -115,8 +119,24 @@ class OrganizerDraftAssistController extends Controller
                 'age' => $age,
                 'doc_states' => $docStates,
                 'missing_count' => $missingCount,
+                'has_duplicate_jersey' => $jerseyInt !== null && isset($duplicateJerseys[$jerseyInt]),
             ];
         });
+
+        $rosterRows = $rosterRows
+            ->values()
+            ->sort(static function (array $a, array $b): int {
+                $aIncomplete = (($a['missing_count'] ?? 0) > 0 || ! empty($a['has_duplicate_jersey'])) ? 0 : 1;
+                $bIncomplete = (($b['missing_count'] ?? 0) > 0 || ! empty($b['has_duplicate_jersey'])) ? 0 : 1;
+
+                return [$aIncomplete, $a['no']] <=> [$bIncomplete, $b['no']];
+            })
+            ->values()
+            ->map(static function (array $row, int $idx): array {
+                $row['no'] = $idx + 1;
+
+                return $row;
+            });
 
         // Available community athletes not yet in draft
         $availableAthletes = collect();
@@ -172,6 +192,9 @@ class OrganizerDraftAssistController extends Controller
         $incompleteAthleteCount = $rosterRows->where('missing_count', '>', 0)->count();
         if ($incompleteAthleteCount > 0) {
             $missingChecklist[] = "{$incompleteAthleteCount} atlet masih kekurangan berkas wajib.";
+        }
+        foreach ($duplicateJerseys as $jersey => $names) {
+            $missingChecklist[] = "Nomor punggung #{$jersey} dipakai ganda oleh: ".implode(', ', $names).' — ubah salah satu atau kosongkan.';
         }
 
         return view('panel.organizer.teams.draft-assist', [
@@ -332,9 +355,11 @@ class OrganizerDraftAssistController extends Controller
 
         $validated = $request->validate([
             'user_id' => ['required', 'integer', 'exists:users,id'],
-            'jersey_number' => ['nullable', 'string', 'max:10'],
+            'jersey_number' => ['nullable', 'regex:/^\d{1,3}$/'],
             'position' => ['nullable', 'string', 'max:30'],
             'is_captain' => ['nullable', 'boolean'],
+        ], [
+            'jersey_number.regex' => 'Nomor punggung harus berupa angka 0–999.',
         ]);
 
         $uid = (int) $validated['user_id'];
@@ -345,9 +370,14 @@ class OrganizerDraftAssistController extends Controller
             return back()->with('info', 'Atlet tersebut sudah ada di roster draft.');
         }
 
+        $jerseyInt = $this->normalizeJerseyNumber($validated['jersey_number'] ?? null);
+        if ($jerseyInt !== null && $members->contains(fn (array $m): bool => $this->normalizeJerseyNumber($m['jersey_number'] ?? null) === $jerseyInt)) {
+            return back()->withInput()->with('error', "Nomor punggung #{$jerseyInt} sudah dipakai oleh atlet lain di roster draft. Gunakan nomor lain atau kosongkan.");
+        }
+
         $members->push([
             'user_id' => $uid,
-            'jersey_number' => trim((string) ($validated['jersey_number'] ?? '')),
+            'jersey_number' => $jerseyInt !== null ? (string) $jerseyInt : '',
             'position' => trim((string) ($validated['position'] ?? '')),
             'is_captain' => $request->boolean('is_captain', false),
         ]);
@@ -366,17 +396,30 @@ class OrganizerDraftAssistController extends Controller
         $this->authorizeAssist($request, $event, $draft);
 
         $validated = $request->validate([
-            'jersey_number' => ['nullable', 'string', 'max:10'],
+            'jersey_number' => ['nullable', 'regex:/^\d{1,3}$/'],
             'position' => ['nullable', 'string', 'max:30'],
             'is_captain' => ['nullable', 'boolean'],
+        ], [
+            'jersey_number.regex' => 'Nomor punggung harus berupa angka 0–999.',
         ]);
 
         $payload = $draft->safePayload();
         $isCaptain = $request->boolean('is_captain', false);
+        $jerseyInt = $this->normalizeJerseyNumber($validated['jersey_number'] ?? null);
 
-        $members = collect((array) ($payload['members'] ?? []))->map(function (array $m) use ($userId, $validated, $isCaptain): array {
+        if ($jerseyInt !== null) {
+            $duplicate = collect((array) ($payload['members'] ?? []))->contains(
+                fn (array $m): bool => (int) ($m['user_id'] ?? 0) !== $userId
+                    && $this->normalizeJerseyNumber($m['jersey_number'] ?? null) === $jerseyInt
+            );
+            if ($duplicate) {
+                return back()->withInput()->with('error', "Nomor punggung #{$jerseyInt} sudah dipakai oleh atlet lain di roster draft. Gunakan nomor lain atau kosongkan.");
+            }
+        }
+
+        $members = collect((array) ($payload['members'] ?? []))->map(function (array $m) use ($userId, $validated, $isCaptain, $jerseyInt): array {
             if ((int) ($m['user_id'] ?? 0) === $userId) {
-                $m['jersey_number'] = trim((string) ($validated['jersey_number'] ?? ''));
+                $m['jersey_number'] = $jerseyInt !== null ? (string) $jerseyInt : '';
                 $m['position'] = trim((string) ($validated['position'] ?? ''));
                 $m['is_captain'] = $isCaptain;
             } elseif ($isCaptain) {
@@ -478,7 +521,10 @@ class OrganizerDraftAssistController extends Controller
         $payload = $draft->safePayload();
         $draftFiles = $this->safeFiles($draft);
         $teamName = trim((string) ($payload['team_name'] ?? ''));
-        $members = collect((array) ($payload['members'] ?? []));
+        $members = collect((array) ($payload['members'] ?? []))
+            ->filter(fn ($m): bool => is_array($m) && (int) ($m['user_id'] ?? 0) > 0)
+            ->unique(fn (array $m): int => (int) $m['user_id'])
+            ->values();
         $personnel = collect((array) ($payload['personnel'] ?? []));
 
         if ($teamName === '' || mb_strtolower($teamName) === 'tanpa nama') {
@@ -492,6 +538,19 @@ class OrganizerDraftAssistController extends Controller
         }
         if ($maxRoster > 0 && $members->count() > $maxRoster) {
             return back()->with('error', "Jumlah atlet melebihi batas maksimal kategori ({$members->count()}/{$maxRoster}).");
+        }
+
+        $memberIds = $members->pluck('user_id')->map(fn ($id): int => (int) $id)->values()->all();
+        $memberUsers = User::whereIn('id', $memberIds ?: [-1])->get()->keyBy('id');
+        $duplicateJerseys = $this->findDuplicateJerseys($members, $memberUsers);
+        if (! empty($duplicateJerseys)) {
+            $summary = implode('; ', array_map(
+                static fn (int $j, array $names): string => "#{$j} (".implode(', ', $names).')',
+                array_keys($duplicateJerseys),
+                $duplicateJerseys
+            ));
+
+            return back()->with('error', "Tidak dapat mendaftarkan tim karena nomor punggung duplikat: {$summary}. Ubah salah satu atau kosongkan terlebih dahulu.");
         }
 
         $newlyCopiedFiles = [];
@@ -550,7 +609,7 @@ class OrganizerDraftAssistController extends Controller
                         'event_participant_id' => $participant->id,
                         'user_id' => $uid,
                         'team_role' => 'player',
-                        'jersey_number' => ! empty($m['jersey_number']) ? (string) $m['jersey_number'] : null,
+                        'jersey_number' => $this->normalizeJerseyNumber($m['jersey_number'] ?? null),
                         'is_captain' => (bool) ($m['is_captain'] ?? false),
                         'position' => ! empty($m['position']) ? (string) $m['position'] : null,
                     ]);
@@ -608,6 +667,12 @@ class OrganizerDraftAssistController extends Controller
 
                 return $participant;
             });
+        } catch (UniqueConstraintViolationException) {
+            foreach ($newlyCopiedFiles as $path) {
+                Storage::disk('local')->delete($path);
+            }
+
+            return back()->with('error', 'Gagal mendaftarkan tim karena terdapat data ganda pada roster (nomor punggung atau atlet duplikat). Periksa kembali roster tim.');
         } catch (\Throwable $e) {
             foreach ($newlyCopiedFiles as $path) {
                 Storage::disk('local')->delete($path);
@@ -627,6 +692,49 @@ class OrganizerDraftAssistController extends Controller
         return redirect()
             ->route($workspaceRoutePrefix.'teams.index', ['event' => $event->id, 'tab' => 'registered'])
             ->with('success', "Tim [{$participant->team_name}] berhasil didaftarkan oleh panitia atas nama peserta dan kini masuk daftar Tim Terdaftar.");
+    }
+
+    private function normalizeJerseyNumber(mixed $raw): ?int
+    {
+        $trimmed = trim((string) ($raw ?? ''));
+        if ($trimmed === '' || ! ctype_digit($trimmed)) {
+            return null;
+        }
+
+        $num = (int) $trimmed;
+
+        return ($num >= 0 && $num <= 999) ? $num : null;
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $members
+     * @param  Collection<int, User>  $usersById
+     * @return array<int, list<string>>
+     */
+    private function findDuplicateJerseys(Collection $members, Collection $usersById): array
+    {
+        $byJersey = [];
+        $seenUsers = [];
+
+        foreach ($members as $m) {
+            if (! is_array($m)) {
+                continue;
+            }
+            $uid = (int) ($m['user_id'] ?? 0);
+            if ($uid <= 0 || isset($seenUsers[$uid])) {
+                continue;
+            }
+            $seenUsers[$uid] = true;
+
+            $jerseyInt = $this->normalizeJerseyNumber($m['jersey_number'] ?? null);
+            if ($jerseyInt === null) {
+                continue;
+            }
+
+            $byJersey[$jerseyInt][] = $usersById->get($uid)?->name ?? ('Atlet #'.$uid);
+        }
+
+        return array_filter($byJersey, static fn (array $names): bool => count($names) > 1);
     }
 
     private function authorizeAssist(Request $request, Event $event, RegistrationDraft $draft): void

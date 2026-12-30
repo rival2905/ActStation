@@ -182,7 +182,12 @@
 <div class="card mb-3">
     <div class="card-header bg-body-tertiary py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
-            <h6 class="mb-0 fw-bold fs-10"><span class="fas fa-users text-primary me-1"></span>3. Roster Atlet &amp; Dokumen Wajib ({{ $rosterRows->count() }} / min {{ (int) ($draft->category?->min_roster ?? 0) }} atlet)</h6>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <h6 class="mb-0 fw-bold fs-10"><span class="fas fa-users text-primary me-1"></span>3. Roster Atlet &amp; Dokumen Wajib ({{ $rosterRows->count() }} / min {{ (int) ($draft->category?->min_roster ?? 0) }} atlet)</h6>
+                @if($rosterRows->isNotEmpty())
+                    <span class="badge badge-subtle-secondary fs-11 fw-normal">Belum lengkap di atas</span>
+                @endif
+            </div>
             <div class="fs-11 text-muted">Unggah dokumen atlet yang kurang langsung di baris masing-masing atlet, atau tambahkan anggota aktif komunitas ke roster.</div>
         </div>
     </div>
@@ -203,7 +208,7 @@
                     </div>
                     <div class="col-6 col-md-2">
                         <label class="form-label fs-11 fw-bold mb-1">No. Punggung</label>
-                        <input type="text" name="jersey_number" class="form-control form-control-sm" maxlength="10" placeholder="mis. 7">
+                        <input type="text" name="jersey_number" inputmode="numeric" maxlength="3" class="form-control form-control-sm" placeholder="mis. 7">
                     </div>
                     <div class="col-6 col-md-3">
                         <label class="form-label fs-11 fw-bold mb-1">Posisi</label>
@@ -221,12 +226,27 @@
         {{-- Mobile Card List (Roster) --}}
         <div class="d-md-none">
             @forelse($rosterRows as $athlete)
-                <div class="border rounded p-3 mb-2 bg-body">
+                @php
+                    $hasDupJersey = ! empty($athlete['has_duplicate_jersey']);
+                    $hasIssue = ($athlete['missing_count'] ?? 0) > 0 || $hasDupJersey;
+                    $isComplete = ! $hasIssue && count($applicableAthleteDocs) > 0;
+                @endphp
+                <div class="border rounded p-3 mb-2 bg-body {{ $isComplete ? 'opacity-75 border-success-subtle' : ($hasDupJersey ? 'border-danger-subtle' : '') }}">
                     <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                         <div class="min-w-0">
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="badge badge-subtle-primary fs-11 flex-shrink-0">#{{ $athlete['no'] }}</span>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <span class="badge {{ $isComplete ? 'badge-subtle-success' : 'badge-subtle-primary' }} fs-11 flex-shrink-0">#{{ $athlete['no'] }}</span>
                                 <span class="fw-bold text-900 fs-10 text-break">{{ $athlete['name'] }}</span>
+                                @if($hasDupJersey)
+                                    <span class="badge rounded-pill badge-subtle-danger fs-11 flex-shrink-0">No. #{{ $athlete['jersey_number'] }} duplikat</span>
+                                @endif
+                                @if(count($applicableAthleteDocs) > 0)
+                                    @if(($athlete['missing_count'] ?? 0) === 0 && ! $hasDupJersey)
+                                        <span class="badge rounded-pill badge-subtle-success fs-11 flex-shrink-0">Lengkap</span>
+                                    @elseif(($athlete['missing_count'] ?? 0) > 0)
+                                        <span class="badge rounded-pill badge-subtle-danger fs-11 flex-shrink-0">Kurang {{ $athlete['missing_count'] }}</span>
+                                    @endif
+                                @endif
                             </div>
                             <div class="fs-11 text-muted text-break mt-1">{{ $athlete['email'] }}@if($athlete['age'] !== null) &bull; {{ $athlete['age'] }} th @endif</div>
                         </div>
@@ -243,7 +263,7 @@
                         @csrf
                         @method('PUT')
                         <div class="col-4">
-                            <input type="text" name="jersey_number" value="{{ $athlete['jersey_number'] }}" class="form-control form-control-sm" placeholder="No." aria-label="No. Punggung">
+                            <input type="text" name="jersey_number" inputmode="numeric" maxlength="3" value="{{ $athlete['jersey_number'] }}" class="form-control form-control-sm {{ $hasDupJersey ? 'is-invalid' : '' }}" placeholder="No." aria-label="No. Punggung">
                         </div>
                         <div class="col-5">
                             <input type="text" name="position" value="{{ $athlete['position'] }}" class="form-control form-control-sm" placeholder="Posisi" aria-label="Posisi">
@@ -262,7 +282,9 @@
                     @if(count($applicableAthleteDocs))
                         <div class="border-top pt-2 mt-2">
                             @foreach($applicableAthleteDocs as $code => $docLabel)
-                                @php($st = $athlete['doc_states'][$code] ?? ['present' => false, 'status' => 'missing'])
+                                @php
+                                    $st = $athlete['doc_states'][$code] ?? ['present' => false, 'status' => 'missing'];
+                                @endphp
                                 <div class="d-flex align-items-center justify-content-between gap-2 py-1">
                                     <div class="min-w-0">
                                         <div class="fs-11 fw-semi-bold text-800 text-break">{{ $docLabel }}</div>
@@ -306,17 +328,25 @@
                 </thead>
                 <tbody>
                     @forelse($rosterRows as $athlete)
-                        <tr>
+                        @php
+                            $hasDupJersey = ! empty($athlete['has_duplicate_jersey']);
+                            $hasIssue = ($athlete['missing_count'] ?? 0) > 0 || $hasDupJersey;
+                            $isComplete = ! $hasIssue && count($applicableAthleteDocs) > 0;
+                        @endphp
+                        <tr class="{{ $isComplete ? 'opacity-75 bg-body-tertiary' : '' }}">
                             <td class="text-muted">{{ $athlete['no'] }}</td>
                             <td>
                                 <div class="fw-bold text-900">{{ $athlete['name'] }}</div>
                                 <div class="fs-11 text-muted">{{ $athlete['email'] }}@if($athlete['age'] !== null) &bull; {{ $athlete['age'] }} th @endif</div>
+                                @if($hasDupJersey)
+                                    <span class="badge rounded-pill badge-subtle-danger fs-11 mt-1">No. #{{ $athlete['jersey_number'] }} duplikat</span>
+                                @endif
                             </td>
                             <td>
                                 <form method="POST" action="{{ route($workspaceRoutePrefix.'teams.drafts.assist.members.update', [$event->id, $draft->id, $athlete['user_id']]) }}" class="d-flex flex-wrap align-items-center gap-1">
                                     @csrf
                                     @method('PUT')
-                                    <input type="text" name="jersey_number" value="{{ $athlete['jersey_number'] }}" class="form-control form-control-sm" style="width: 56px;" placeholder="No." title="No. Punggung">
+                                    <input type="text" name="jersey_number" inputmode="numeric" maxlength="3" value="{{ $athlete['jersey_number'] }}" class="form-control form-control-sm {{ $hasDupJersey ? 'is-invalid' : '' }}" style="width: 56px;" placeholder="No." title="No. Punggung">
                                     <input type="text" name="position" value="{{ $athlete['position'] }}" class="form-control form-control-sm" style="width: 68px;" placeholder="Posisi" title="Posisi">
                                     <div class="form-check form-check-inline mb-0 ms-1" title="Kapten">
                                         <input type="checkbox" class="form-check-input" name="is_captain" value="1" id="cap_{{ $athlete['user_id'] }}" {{ $athlete['is_captain'] ? 'checked' : '' }}>
@@ -326,7 +356,9 @@
                                 </form>
                             </td>
                             @foreach($applicableAthleteDocs as $code => $docLabel)
-                                @php($st = $athlete['doc_states'][$code] ?? ['present' => false, 'status' => 'missing'])
+                                @php
+                                    $st = $athlete['doc_states'][$code] ?? ['present' => false, 'status' => 'missing'];
+                                @endphp
                                 <td>
                                     @if($st['present'])
                                         <span class="badge badge-subtle-success fs-11 d-inline-block mb-1"><span class="fas fa-check me-1"></span>Ada</span>

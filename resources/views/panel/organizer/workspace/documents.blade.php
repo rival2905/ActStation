@@ -55,15 +55,15 @@
 @section('content')
 <div class="card mb-3">
     <div class="card-body">
-        <div class="row flex-between-center">
-            <div class="col-md">
-                <div class="d-flex align-items-center">
-                    <a href="{{ route($manageRoute, $event->id) }}" class="btn btn-sm btn-outline-secondary me-3" title="Kembali ke Overview">
+        <div class="row flex-between-center g-2">
+            <div class="col-12 col-md">
+                <div class="d-flex align-items-start align-items-md-center">
+                    <a href="{{ route($manageRoute, $event->id) }}" class="btn btn-sm btn-outline-secondary me-2 me-md-3 flex-shrink-0" title="Kembali ke Overview">
                         <span class="fas fa-arrow-left"></span>
                     </a>
-                    <div>
+                    <div class="min-w-0">
                         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                            <h5 class="mb-0">Dokumen Turnamen: {{ $event->title }}</h5>
+                            <h5 class="mb-0 text-break">Dokumen Turnamen: {{ $event->title }}</h5>
                             <span class="badge badge-subtle-primary text-uppercase">{{ str_replace('_', ' ', $event->status) }}</span>
                         </div>
                         <div class="text-muted fs-11">
@@ -74,7 +74,7 @@
                     </div>
                 </div>
             </div>
-            <div class="col-auto mt-2 mt-md-0 d-flex gap-2">
+            <div class="col-12 col-md-auto mt-2 mt-md-0 d-flex flex-wrap gap-2">
                 <a href="{{ route($manageRoute, $event->id) }}" class="btn btn-sm btn-outline-secondary">
                     <span class="fas fa-tachometer-alt me-1"></span>Kembali ke Overview
                 </a>
@@ -128,9 +128,9 @@
 <p class="fs-10 text-body-secondary">Berkas tersedia belum berarti disetujui. Dokumen tetap internal kecuali Anda memilih akses publik.</p>
 <!-- Next Action Banner -->
 @if(!$hasFed || !$hasThb)
-<div class="alert alert-warning border-start border-4 border-warning d-flex align-items-center mb-3 shadow-sm" role="alert">
-    <span class="fas fa-exclamation-triangle fa-2x text-warning me-3"></span>
-    <div class="flex-grow-1">
+<div class="alert alert-warning border-start border-4 border-warning d-flex flex-wrap align-items-center gap-2 mb-3 shadow-sm" role="alert">
+    <span class="fas fa-exclamation-triangle fa-2x text-warning flex-shrink-0 me-1"></span>
+    <div class="flex-grow-1 min-w-0">
         <h6 class="alert-heading fw-bold mb-1">Langkah Selanjutnya: Lengkapi Berkas Inti Turnamen</h6>
         <p class="mb-0 fs-11 text-dark">
             @if(!$hasFed && !$hasThb)
@@ -144,9 +144,9 @@
     </div>
 </div>
 @else
-<div class="alert alert-success border-start border-4 border-success d-flex align-items-center justify-content-between mb-3 shadow-sm py-2" role="alert">
-    <div class="d-flex align-items-center">
-        <span class="fas fa-check-circle fa-2x text-success me-3"></span>
+<div class="alert alert-success border-start border-4 border-success d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 shadow-sm py-2" role="alert">
+    <div class="d-flex align-items-center flex-grow-1 min-w-0">
+        <span class="fas fa-check-circle fa-2x text-success me-2 me-md-3 flex-shrink-0"></span>
         <div>
             <h6 class="alert-heading fw-bold mb-0">Berkas inti telah diunggah</h6>
             <p class="mb-0 fs-11 text-muted">Berkas tersedia belum berarti disetujui. Periksa status dan catatan setiap berkas sebelum menyatakan persiapan lengkap.</p>
@@ -163,11 +163,11 @@
 @endif
 
 <!-- 4 Status Card Ringkasan Dokumen Kunci -->
-<div class="row g-3 mb-4">
-    <div class="col-sm-6 col-md-3">
+<div class="row g-2 g-md-3 mb-4">
+    <div class="col-6 col-md-3">
         <div class="card h-100 border-start border-4 border-{{ $hasFed ? 'success' : 'danger' }} shadow-sm">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center mb-1">
+            <div class="card-body p-2 p-md-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
                     <span class="fs-11 text-muted fw-bold text-uppercase">Rekomendasi {{ $federationName }}</span>
                     <span class="badge bg-danger-subtle text-danger">Wajib</span>
                 </div>
@@ -183,10 +183,10 @@
         </div>
     </div>
 
-    <div class="col-sm-6 col-md-3">
+    <div class="col-6 col-md-3">
         <div class="card h-100 border-start border-4 border-{{ $hasThb ? 'success' : 'danger' }} shadow-sm">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center mb-1">
+            <div class="card-body p-2 p-md-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
                     <span class="fs-11 text-muted fw-bold text-uppercase">Technical Handbook</span>
                     <span class="badge bg-danger-subtle text-danger">Wajib</span>
                 </div>
@@ -202,10 +202,10 @@
         </div>
     </div>
 
-    <div class="col-sm-6 col-md-3">
+    <div class="col-6 col-md-3">
         <div class="card h-100 border-start border-4 border-{{ $dynamicCount > 0 ? 'primary' : 'secondary' }} shadow-sm">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center mb-1">
+            <div class="card-body p-2 p-md-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
                     <span class="fs-11 text-muted fw-bold text-uppercase">Dokumen Dinamis</span>
                     <span class="badge bg-secondary-subtle text-secondary">Fleksibel</span>
                 </div>
@@ -221,10 +221,10 @@
         </div>
     </div>
 
-    <div class="col-sm-6 col-md-3">
+    <div class="col-6 col-md-3">
         <div class="card h-100 border-start border-4 border-info shadow-sm">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center mb-1">
+            <div class="card-body p-2 p-md-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
                     <span class="fs-11 text-muted fw-bold text-uppercase">Akses Portal Publik</span>
                     <span class="badge bg-info-subtle text-info"><span class="fas fa-globe me-1"></span>Publik</span>
                 </div>

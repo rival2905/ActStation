@@ -17,7 +17,7 @@
                         <span class="fas fa-arrow-left"></span>
                     </a>
                     <div>
-                        <h5 class="mb-0">Pencatatan Skor & Finalisasi: {{ $event->title }}</h5>
+                        <h5 class="mb-0 text-break">Pencatatan Skor &amp; Finalisasi: {{ $event->title }}</h5>
                         <small class="text-muted">Input skor pertandingan real-time dan finalisasi game untuk memajukan tim pemenang pada bagan gugur.</small>
                     </div>
                 </div>
@@ -48,7 +48,66 @@
         <h6 class="mb-0">Daftar Pertandingan (Input Skor)</h6>
     </div>
     <div class="card-body p-0">
-        <div class="table-responsive">
+        {{-- Mobile Card List (Results) --}}
+        <div class="d-md-none">
+            @forelse($games as $game)
+                @php
+                    $badge = match($game->game_status) {
+                        'finished' => 'success',
+                        'live' => 'danger',
+                        default => 'secondary',
+                    };
+                    $isInactiveMatch = $game->is_bye || in_array($game->game_status, ['bye', 'cancelled'], true);
+                @endphp
+                <div class="border-bottom p-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                        <div class="fs-11 text-muted">
+                            <div class="fw-semi-bold text-900">{{ $game->game_time?->format('d M Y') ?? '-' }} &bull; {{ $game->game_time?->format('H:i') ?? '-' }} WIB</div>
+                            <div>{{ $game->category?->name }}</div>
+                        </div>
+                        <span class="badge badge-subtle-{{ $badge }} fs-11">{{ strtoupper($game->game_status) }}</span>
+                    </div>
+
+                    <div class="d-flex align-items-center justify-content-between gap-2 bg-body-tertiary rounded p-2 mb-2 fs-10">
+                        <div class="fw-bold text-dark text-break flex-grow-1">{{ $game->teamA?->team_name ?? $game->team_a_label ?? 'TBD' }}</div>
+                        <span class="badge bg-200 text-dark border flex-shrink-0">VS</span>
+                        <div class="fw-bold text-dark text-break text-end flex-grow-1">{{ $game->teamB?->team_name ?? $game->team_b_label ?? 'TBD' }}</div>
+                    </div>
+
+                    @if($game->game_status === 'finished')
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <span class="badge bg-dark fs-9 px-3 py-2">{{ $game->score_a ?? 0 }} - {{ $game->score_b ?? 0 }}</span>
+                            <span class="text-success fs-11 fw-semi-bold"><span class="fas fa-check-circle me-1"></span>Selesai</span>
+                        </div>
+                    @elseif($isInactiveMatch)
+                        <div class="text-muted fs-11">{{ $game->is_bye || $game->game_status === 'bye' ? 'BYE' : 'Dibatalkan' }}</div>
+                    @else
+                        <form action="{{ route($workspaceRoutePrefix.'results.recordScore', [$event->id, $game->id]) }}" method="POST" class="d-flex align-items-center gap-2 mb-2">
+                            @csrf
+                            <input type="number" class="form-control form-control-sm text-center" aria-label="Skor tim A" name="score_a" value="{{ $game->score_a ?? 0 }}" min="0" required>
+                            <span class="fw-bold">-</span>
+                            <input type="number" class="form-control form-control-sm text-center" aria-label="Skor tim B" name="score_b" value="{{ $game->score_b ?? 0 }}" min="0" required>
+                            <button type="submit" class="btn btn-sm btn-outline-primary flex-shrink-0">
+                                <span class="fas fa-sync-alt me-1"></span>Simpan Skor
+                            </button>
+                        </form>
+                        <form action="{{ route($workspaceRoutePrefix.'results.recordScore', [$event->id, $game->id]) }}" method="POST" onsubmit="return confirm('Finalisasi skor pertandingan? Skor tidak dapat diubah lagi.')">
+                            @csrf
+                            <input type="hidden" name="score_a" value="{{ $game->score_a ?? 0 }}">
+                            <input type="hidden" name="score_b" value="{{ $game->score_b ?? 0 }}">
+                            <input type="hidden" name="finalize" value="1">
+                            <button type="submit" class="btn btn-sm btn-success w-100">
+                                <span class="fas fa-check-double me-1"></span>Finalisasi hasil
+                            </button>
+                        </form>
+                    @endif
+                </div>
+            @empty
+                <div class="text-center py-4 text-muted fs-10">Belum ada pertandingan yang terdaftar.</div>
+            @endforelse
+        </div>
+
+        <div class="table-responsive d-none d-md-block">
             <table class="table table-sm table-striped align-middle mb-0 fs-10">
                 <thead class="bg-200">
                     <tr>

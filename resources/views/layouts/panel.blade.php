@@ -25,8 +25,8 @@
     <link href="{{ asset('assets/vendors/simplebar/simplebar.min.css') }}" rel="stylesheet">
     <link href="{{ asset('assets/css/theme-rtl.css') }}" rel="stylesheet" id="style-rtl">
     <link href="{{ asset('assets/css/theme.css') }}" rel="stylesheet" id="style-default">
-    <link href="{{ asset('assets/css/user-rtl.css') }}" rel="stylesheet" id="user-style-rtl">
-    <link href="{{ asset('assets/css/user.css') }}" rel="stylesheet" id="user-style-default">
+    <link href="{{ asset('assets/css/user-rtl.css') }}?v={{ filemtime(public_path('assets/css/user-rtl.css')) }}" rel="stylesheet" id="user-style-rtl">
+    <link href="{{ asset('assets/css/user.css') }}?v={{ filemtime(public_path('assets/css/user.css')) }}" rel="stylesheet" id="user-style-default">
     <script>
         var isRTL = JSON.parse(localStorage.getItem('isRTL'));
         if (isRTL) {

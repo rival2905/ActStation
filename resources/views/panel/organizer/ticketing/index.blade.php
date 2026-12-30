@@ -17,7 +17,7 @@
                         <span class="fas fa-arrow-left"></span>
                     </a>
                     <div>
-                        <h5 class="mb-0">Manajemen Tiket Penonton: {{ $event->title }}</h5>
+                        <h5 class="mb-0 text-break">Manajemen Tiket Penonton: {{ $event->title }}</h5>
                         <small class="text-muted">Atur kuota, zona tribun (standar vs empuk/courtside), dan harga tiket masuk penonton.</small>
                     </div>
                 </div>
@@ -55,14 +55,14 @@
             @csrf
             @method('PUT')
             <div class="row g-2 align-items-end">
-                <div class="col-md-6">
+                <div class="col-12 col-md-6">
                     <label class="form-label" for="ticket_sales_starts_at">Mulai pembelian tiket (WIB)</label>
                     <input type="datetime-local" class="form-control @error('ticket_sales_starts_at') is-invalid @enderror" id="ticket_sales_starts_at" name="ticket_sales_starts_at" value="{{ old('ticket_sales_starts_at', $event->ticket_sales_starts_at?->copy()->timezone('Asia/Jakarta')->format('Y-m-d\TH:i')) }}" aria-describedby="ticket-sales-help">
                     @error('ticket_sales_starts_at')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
-                <div class="col-md-auto"><button class="btn btn-primary" type="submit">Simpan pembukaan</button></div>
+                <div class="col-6 col-md-auto"><button class="btn btn-primary w-100" type="submit">Simpan pembukaan</button></div>
                 @if(($workspace === 'admin' && auth()->user()?->can('event-schedule.view')) || ($workspace !== 'admin' && app(\App\Modules\Event\Services\EventCommitteeAccess::class)->allows($event, auth()->user(), 'schedule.manage')))
-                <div class="col-md-auto"><a class="btn btn-outline-secondary" href="{{ route($workspaceRoutePrefix.'scheduling.index', $event) }}">Periksa jadwal</a></div>
+                <div class="col-6 col-md-auto"><a class="btn btn-outline-secondary w-100" href="{{ route($workspaceRoutePrefix.'scheduling.index', $event) }}">Periksa jadwal</a></div>
                 @endif
             </div>
             <p id="ticket-sales-help" class="fs-10 text-muted mt-2 mb-0">Kosongkan lalu simpan untuk menutup penjualan. Tanpa pengaturan, tiket belum dijual. Waktu WIB berlaku untuk semua hari event; tidak mengubah masa berlaku tiap jenis tiket.</p>
@@ -121,7 +121,7 @@
     <div class="col-lg-7">
         <div class="card mb-4 border">
             <div class="card-header bg-body-tertiary">
-                <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
                     <h6 class="mb-0">Buat Kategori Tiket Baru</h6>
                     <small class="text-muted">Template Cepat:</small>
                 </div>

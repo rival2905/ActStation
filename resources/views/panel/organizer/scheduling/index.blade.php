@@ -16,21 +16,21 @@
 <div class="card mb-3">
     <div class="card-body">
         <div class="row flex-between-center g-2">
-            <div class="col-md">
-                <div class="d-flex align-items-center">
-                    <a href="{{ route($manageRoute, $event->id) }}" class="btn btn-sm btn-outline-secondary me-3" aria-label="Kembali ke Ringkasan Event">
+            <div class="col-12 col-md">
+                <div class="d-flex align-items-start align-items-md-center">
+                    <a href="{{ route($manageRoute, $event->id) }}" class="btn btn-sm btn-outline-secondary me-2 me-md-3 flex-shrink-0" aria-label="Kembali ke Ringkasan Event">
                         <span class="fas fa-arrow-left"></span>
                     </a>
-                    <div>
-                        <h5 class="mb-0">Jadwal Pertandingan: {{ $event->title }}</h5>
+                    <div class="min-w-0">
+                        <h5 class="mb-0 text-break">Jadwal Pertandingan: {{ $event->title }}</h5>
                         <small class="text-muted">Pengaturan waktu mulai, alokasi lapangan, dan kalkulasi otomatis pencegah bentrok tim.</small>
                     </div>
                 </div>
             </div>
-            <div class="col-auto">
-                <form action="{{ route($workspaceRoutePrefix.'scheduling.autoRecalculate', $event->id) }}" method="POST" class="d-inline">
+            <div class="col-12 col-md-auto">
+                <form action="{{ route($workspaceRoutePrefix.'scheduling.autoRecalculate', $event->id) }}" method="POST" class="d-block d-md-inline">
                     @csrf
-                    <button type="submit" class="btn btn-sm btn-success" onclick="return confirm('Jalankan algoritma penjadwalan otomatis untuk menyusun waktu pertandingan secara berurutan?')">
+                    <button type="submit" class="btn btn-sm btn-success w-100 w-md-auto" onclick="return confirm('Jalankan algoritma penjadwalan otomatis untuk menyusun waktu pertandingan secara berurutan?')">
                         <span class="fas fa-magic me-1"></span>Hitung Jadwal Otomatis
                     </button>
                 </form>
@@ -144,7 +144,131 @@
         @endif
     </div>
     <div class="card-body p-0">
-        <div class="table-responsive">
+        {{-- Mobile Card List (Scheduling) --}}
+        <div class="d-md-none">
+            @forelse($games as $game)
+                @php
+                    $courtEditable = !$game->is_bye && !in_array($game->game_status, ['live', 'ongoing', 'finished', 'cancelled', 'bye'], true) && ($workspace !== 'admin' || auth()->user()->can('tournament.schedule'));
+                    $statusBadge = match($game->game_status) {
+                        'finished' => 'bg-success-subtle text-success border border-success-subtle',
+                        'live' => 'bg-danger text-white',
+                        'ongoing' => 'bg-primary-subtle text-primary border border-primary-subtle',
+                        'scheduled' => 'bg-info-subtle text-info border border-info-subtle',
+                        default => 'bg-secondary-subtle text-secondary border border-secondary-subtle',
+                    };
+                @endphp
+                <div class="border-bottom p-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                        <div class="fs-11">
+                            @if($game->game_time)
+                                <div class="fw-bold text-dark">
+                                    <span class="fas fa-calendar-day text-primary me-1"></span>{{ $game->game_time->format('d M Y') }}
+                                </div>
+                                <div class="text-muted">
+                                    <span class="fas fa-clock text-secondary me-1"></span>{{ $game->game_time->format('H:i') }} WIB
+                                </div>
+                            @else
+                                <span class="badge bg-warning-subtle text-warning border border-warning-subtle">
+                                    <span class="fas fa-exclamation-circle me-1"></span>Belum Diatur
+                                </span>
+                            @endif
+                        </div>
+                        <span class="badge {{ $statusBadge }} font-monospace fs-11">
+                            {{ strtoupper($game->game_status ?? 'DRAFT') }}
+                        </span>
+                    </div>
+
+                    <div class="mb-2 fs-10">
+                        <div class="fw-bold text-dark">{{ $game->category?->name ?? 'Kategori Umum' }}</div>
+                        <div class="text-muted fs-11">{{ $game->round_label ?: ($game->match_label ?: 'Match #'.$game->id) }}</div>
+                    </div>
+
+                    <div class="d-flex align-items-center justify-content-between gap-2 bg-body-tertiary rounded p-2 mb-2 fs-10">
+                        <div class="fw-bold text-break flex-grow-1">
+                            @if($game->teamA)
+                                <span class="text-dark">{{ $game->teamA->team_name }}</span>
+                            @elseif($game->team_a_label)
+                                <span class="text-secondary font-monospace">{{ $game->team_a_label }}</span>
+                            @else
+                                <span class="text-muted fst-italic">TBD</span>
+                            @endif
+                        </div>
+                        <div class="flex-shrink-0 text-center">
+                            @if($game->game_status === 'finished')
+                                <span class="badge bg-dark px-2 py-1 fs-11">{{ $game->score_a ?? 0 }} - {{ $game->score_b ?? 0 }}</span>
+                            @elseif($game->game_status === 'live')
+                                <span class="badge bg-danger text-white px-2 py-1 fs-11">LIVE {{ $game->score_a ?? 0 }} - {{ $game->score_b ?? 0 }}</span>
+                            @else
+                                <span class="badge bg-200 text-dark border">VS</span>
+                            @endif
+                        </div>
+                        <div class="fw-bold text-break text-end flex-grow-1">
+                            @if($game->teamB)
+                                <span class="text-dark">{{ $game->teamB->team_name }}</span>
+                            @elseif($game->team_b_label)
+                                <span class="text-secondary font-monospace">{{ $game->team_b_label }}</span>
+                            @else
+                                <span class="text-muted fst-italic">TBD</span>
+                            @endif
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <div class="fs-11 fw-semi-bold text-700 mb-1">Venue &amp; Lapangan</div>
+                        @if($courtEditable)
+                            <form method="POST" action="{{ route($workspaceRoutePrefix.'scheduling.court.update', [$event, $game]) }}" class="d-flex flex-column gap-1">
+                                @csrf @method('PUT')
+                                <label class="visually-hidden" for="game-court-mobile-{{ $game->id }}">Lapangan laga {{ $game->id }}</label>
+                                <select class="form-select form-select-sm" id="game-court-mobile-{{ $game->id }}" name="venue_court_id">
+                                    <option value="">Belum ditempatkan</option>
+                                    @foreach($locations['courts'] as $court)
+                                        <option value="{{ $court['id'] }}" @selected((int)$game->venue_court_id === $court['id'])>{{ $court['name'] }}</option>
+                                    @endforeach
+                                </select>
+                                <button type="submit" class="btn btn-outline-primary btn-sm w-100">Simpan lapangan</button>
+                            </form>
+                        @else
+                            <div class="fs-10 text-muted">{{ collect($locations['courts'])->firstWhere('id', (int)$game->venue_court_id)['name'] ?? 'Belum ditempatkan' }}</div>
+                        @endif
+                    </div>
+
+                    <div class="pt-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <span class="fs-11 fw-semi-bold text-700">Tiket Laga</span>
+                        <div class="d-flex flex-wrap gap-1 justify-content-end">
+                            @if($game->ticketCategories->isNotEmpty())
+                                @foreach($game->ticketCategories as $gtc)
+                                    <a href="{{ route($workspaceRoutePrefix.'ticketing.index', $event->id) }}" class="text-decoration-none">
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                            <span class="fas fa-ticket-alt me-1"></span>{{ $gtc->name }} ({{ $gtc->sold_count }}/{{ $gtc->quota }})
+                                        </span>
+                                    </a>
+                                @endforeach
+                            @elseif(!$game->is_bye && !in_array($game->game_status, ['bye', 'cancelled', 'finished'], true))
+                                <a href="{{ route($workspaceRoutePrefix.'ticketing.index', ['event' => $event->id, 'game_id' => $game->id]) }}" class="btn btn-sm btn-outline-primary">
+                                    <span class="fas fa-plus me-1"></span>Buat Tiket Laga
+                                </a>
+                            @else
+                                <span class="text-muted fs-11">—</span>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+            @empty
+                <div class="text-center py-5 px-3">
+                    <span class="fas fa-calendar-times fa-3x text-400 mb-3 d-block"></span>
+                    <h6 class="fw-bold text-dark mb-1">Belum Ada Pertandingan Terbentuk</h6>
+                    <p class="text-muted fs-10 mb-3">
+                        Bagan turnamen belum dibuat atau belum ada peserta yang diundi.
+                        Silakan buat struktur pertandingan di tab bagan terlebih dahulu agar jadwal pertandingan dapat dihitung otomatis.
+                    </p>
+                    <a href="{{ route($tournamentRoute, $event->id) }}" class="btn btn-sm btn-primary">
+                        <span class="fas fa-sitemap me-1"></span>Buka Tab Bagan Turnamen
+                    </a>
+                </div>
+            @endforelse
+        </div>
+
+        <div class="table-responsive d-none d-md-block">
             <table class="table table-sm table-striped table-hover align-middle mb-0 fs-10" aria-label="Tabel Jadwal Pertandingan">
                 <thead class="bg-200">
                     <tr>

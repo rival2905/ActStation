@@ -28,15 +28,26 @@ select.form-select {
     }
 }
 
-/* Smooth horizontal scrolling for public event nav tabs & FAB clearance on mobile */
+/* Keep footer in normal flow across all viewports so it never overlaps cards, dropdowns, or bottom buttons */
+main.main .content,
+.content {
+    padding-bottom: 1rem !important;
+}
+main.main .content > .footer,
+.content > .footer {
+    position: static !important;
+    width: 100%;
+    padding-bottom: 4.5rem !important;
+}
+
+/* Smooth horizontal scrolling for public event nav tabs & dropdown overflow protection on mobile */
 @media (max-width: 575.98px) {
-    main.main .content,
-    .content {
-        padding-bottom: 1rem !important;
+    .dropdown-menu {
+        max-width: calc(100vw - 1.5rem);
     }
-    .footer {
-        position: static !important;
-        padding-bottom: 4.5rem !important;
+    .dropdown-menu .dropdown-item {
+        white-space: normal;
+        word-break: break-word;
     }
     .nav-tabs,
     .nav-pills {

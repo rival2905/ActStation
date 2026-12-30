@@ -62,7 +62,7 @@
                 >
                     <span class="fas fa-file-export me-1"></span>Export Registrasi Ulang
                 </button>
-                <ul class="dropdown-menu dropdown-menu-end fs-10" aria-labelledby="btnExportTeamsDropdown">
+                <ul class="dropdown-menu dropdown-menu-end fs-10 w-100 w-md-auto" aria-labelledby="btnExportTeamsDropdown">
                     @if($activeTab === 'drafts')
                         <li class="px-3 py-2 border-bottom bg-body-tertiary" onclick="event.stopPropagation();">
                             <div class="form-check form-switch mb-0">
@@ -312,14 +312,14 @@
                             <span class="badge rounded-pill badge-subtle-warning fs-11 flex-shrink-0">Sedang Mengisi</span>
                         @endif
                     </div>
-                    <div class="fs-11 text-700 mt-2">
+                    <div class="fs-11 text-700 mt-2 text-break">
                         <div class="fw-semi-bold text-900">
                             {{ $comm?->name ?? 'Komunitas #' . $d->community_id }}
                             @if($comm === null)
                                 <span class="badge badge-subtle-danger fs-11 ms-1">Tidak ditemukan</span>
                             @endif
                         </div>
-                        <div class="text-600">PIC: {{ $contactPerson }}
+                        <div class="text-600 text-break">PIC: {{ $contactPerson }}
                             @if($waDigits !== '')
                                 &bull; <a href="https://wa.me/{{ $waDigits }}" target="_blank" rel="noopener noreferrer" class="text-success text-decoration-none fw-semi-bold"><span class="fab fa-whatsapp me-1"></span>{{ $contactPhone }}</a>
                             @endif
@@ -482,11 +482,11 @@
                 Menampilkan {{ $drafts->firstItem() ?? 0 }}–{{ $drafts->lastItem() ?? 0 }} dari {{ number_format($drafts->total(), 0, ',', '.') }} draft tim
             </span>
         </p>
-        <div class="d-flex align-items-center">
+        <div class="d-flex flex-wrap align-items-center justify-content-center gap-1">
             <button class="btn btn-sm btn-falcon-default me-1" type="button" title="Previous" id="draftPaginationPrev" {{ $drafts->onFirstPage() ? 'disabled' : '' }}>
                 <span class="fas fa-chevron-left"></span>
             </button>
-            <ul class="pagination mb-0" id="draftPaginationList"></ul>
+            <ul class="pagination flex-wrap justify-content-center mb-0" id="draftPaginationList"></ul>
             <button class="btn btn-sm btn-falcon-default ms-1" type="button" title="Next" id="draftPaginationNext" {{ !$drafts->hasMorePages() ? 'disabled' : '' }}>
                 <span class="fas fa-chevron-right"></span>
             </button>
@@ -830,113 +830,6 @@
                                     </ul>
                                 </div>
                             </div>
-                            @if($canReviewTeams)
-                            <!-- Modal Minta Revisi -->
-                            <div class="modal fade" id="modalRevision-{{ $p->id }}" tabindex="-1" aria-hidden="true">
-                                <div class="modal-dialog text-start">
-                                    <form action="{{ route($workspaceRoutePrefix.'teams.requestRevision', [$event->id, $p->id]) }}" method="POST">
-                                        @csrf
-                                        <div class="modal-content">
-                                            <div class="modal-header">
-                                                <h6 class="modal-title">Minta Revisi Berkas: {{ $p->team_name }}</h6>
-                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                            </div>
-                                            <div class="modal-body fs-10">
-                                                <label class="form-label fw-bold" for="rev_notes_{{ $p->id }}">Catatan Kekurangan Berkas:</label>
-                                                <textarea class="form-control form-control-sm" id="rev_notes_{{ $p->id }}" name="revision_notes" rows="3" required placeholder="Contoh: Foto kartu pelajar pemain no. 5 buram, mohon unggah ulang.">{{ $p->revision_notes }}</textarea>
-                                                <small class="text-muted fs-11">Manajer tim akan menerima instruksi untuk memperbaiki berkas tanpa kehilangan antrean slot.</small>
-                                            </div>
-                                            <div class="modal-footer">
-                                                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
-                                                <button type="submit" class="btn btn-danger btn-sm">Kirim Permintaan Revisi</button>
-                                            </div>
-                                        </div>
-                                    </form>
-                                </div>
-                            </div>
-                            @endif
-                            @if(isset($participantDocuments) && isset($participantDocuments[$p->id]))
-                                @php
-                                    $pDocs = $participantDocuments[$p->id];
-                                    $pTeamDocs = $pDocs->where('documentable_type', \App\Modules\Event\Models\EventParticipant::class);
-                                    $pAthleteDocs = $pDocs->where('documentable_type', \App\Models\User::class);
-                                    $downloadRouteName = $workspace === 'admin' ? 'admin.events.workspace.teams.documents.download' : 'panel.organizer.teams.documents.download';
-                                @endphp
-                                <!-- Modal Berkas Pendaftaran -->
-                                <div class="modal fade" id="modalDocs-{{ $p->id }}" tabindex="-1" aria-hidden="true">
-                                    <div class="modal-dialog modal-lg text-start">
-                                        <div class="modal-content">
-                                            <div class="modal-header">
-                                                <h6 class="modal-title">
-                                                    <span class="fas fa-folder-open text-primary me-2"></span>Berkas Pendaftaran: {{ $p->team_name }}
-                                                </h6>
-                                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                            </div>
-                                            <div class="modal-body fs-10">
-                                                {{-- Dokumen Tim --}}
-                                                <div class="mb-3">
-                                                    <h6 class="fs-11 fw-bold text-success mb-2">
-                                                        <span class="fas fa-users-cog me-1"></span>Dokumen Tim (1x per Tim)
-                                                    </h6>
-                                                    @if($pTeamDocs->isEmpty())
-                                                        <p class="text-muted fs-11 fst-italic mb-0">Tidak ada dokumen tim yang dilampirkan.</p>
-                                                    @else
-                                                        <div class="list-group list-group-flush border rounded">
-                                                            @foreach($pTeamDocs as $td)
-                                                                <div class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
-                                                                    <div>
-                                                                        <span class="fw-bold text-dark">{{ $td->name }}</span>
-                                                                        <span class="badge bg-100 text-dark border ms-1">{{ $td->category }}</span>
-                                                                        <small class="text-muted d-block fs-11">Diunggah: {{ $td->created_at?->format('d/m/Y H:i') ?? '-' }}</small>
-                                                                    </div>
-                                                                    <a href="{{ route($downloadRouteName, [$event->id, $p->id, $td->id]) }}" class="btn btn-xs btn-outline-primary" target="_blank">
-                                                                        <span class="fas fa-download me-1"></span>Unduh
-                                                                    </a>
-                                                                </div>
-                                                            @endforeach
-                                                        </div>
-                                                    @endif
-                                                </div>
-
-                                                {{-- Dokumen Atlet --}}
-                                                <div>
-                                                    <h6 class="fs-11 fw-bold text-primary mb-2">
-                                                        <span class="fas fa-user-check me-1"></span>Dokumen Atlet Roster
-                                                    </h6>
-                                                    @if($pAthleteDocs->isEmpty())
-                                                        <p class="text-muted fs-11 fst-italic mb-0">Tidak ada dokumen atlet yang tersaring.</p>
-                                                    @else
-                                                        <div class="list-group list-group-flush border rounded">
-                                                            @foreach($pAthleteDocs as $ad)
-                                                                @php
-                                                                    $athleteMember = $p->members->firstWhere('user_id', $ad->documentable_id);
-                                                                    $athleteName = $athleteMember?->user?->name ?? ('User #' . $ad->documentable_id);
-                                                                @endphp
-                                                                <div class="list-group-item d-flex justify-content-between align-items-center py-2 px-3">
-                                                                    <div>
-                                                                        <span class="fw-bold text-dark">{{ $ad->name }}</span>
-                                                                        <span class="badge badge-subtle-primary ms-1">{{ $athleteName }}</span>
-                                                                        @if($athleteMember?->jersey_number !== null)
-                                                                            <span class="badge bg-200 text-dark">#{{ $athleteMember->jersey_number }}</span>
-                                                                        @endif
-                                                                        <small class="text-muted d-block fs-11">Status Vault: {{ ucfirst($ad->status) }}</small>
-                                                                    </div>
-                                                                    <a href="{{ route($downloadRouteName, [$event->id, $p->id, $ad->id]) }}" class="btn btn-xs btn-outline-primary" target="_blank">
-                                                                        <span class="fas fa-download me-1"></span>Unduh
-                                                                    </a>
-                                                                </div>
-                                                            @endforeach
-                                                        </div>
-                                                    @endif
-                                                </div>
-                                            </div>
-                                            <div class="modal-footer">
-                                                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Tutup</button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            @endif
                         </td>
                     </tr>
                     @empty
@@ -970,6 +863,9 @@
 @endif
 </div>
 
+@endsection
+
+@push('modals')
 @if($activeTab === 'drafts')
 <!-- Modal Konfirmasi Batalkan Draft -->
 <div class="modal fade" id="modalCancelDraft" tabindex="-1" aria-labelledby="modalCancelDraftLabel" aria-hidden="true">
@@ -1001,8 +897,122 @@
         </form>
     </div>
 </div>
+@else
+@php
+    $committeeAccessModals = app(\App\Modules\Event\Services\EventCommitteeAccess::class);
+    $canReviewTeamsModals = $workspace === 'admin' || $committeeAccessModals->allows($event, auth()->user(), 'teams.review');
+    $downloadRouteNameModals = $workspace === 'admin' ? 'admin.events.workspace.teams.documents.download' : 'panel.organizer.teams.documents.download';
+@endphp
+@foreach($participants as $p)
+    @if($canReviewTeamsModals)
+        <!-- Modal Minta Revisi -->
+        <div class="modal fade" id="modalRevision-{{ $p->id }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered text-start">
+                <form action="{{ route($workspaceRoutePrefix.'teams.requestRevision', [$event->id, $p->id]) }}" method="POST" class="w-100">
+                    @csrf
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h6 class="modal-title text-break">Minta Revisi Berkas: {{ $p->team_name }}</h6>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body fs-10">
+                            <label class="form-label fw-bold" for="rev_notes_{{ $p->id }}">Catatan Kekurangan Berkas:</label>
+                            <textarea class="form-control form-control-sm" id="rev_notes_{{ $p->id }}" name="revision_notes" rows="3" required placeholder="Contoh: Foto kartu pelajar pemain no. 5 buram, mohon unggah ulang.">{{ $p->revision_notes }}</textarea>
+                            <small class="text-muted fs-11">Manajer tim akan menerima instruksi untuk memperbaiki berkas tanpa kehilangan antrean slot.</small>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                            <button type="submit" class="btn btn-danger btn-sm">Kirim Permintaan Revisi</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+    @if(isset($participantDocuments) && isset($participantDocuments[$p->id]))
+        @php
+            $pDocs = $participantDocuments[$p->id];
+            $pTeamDocs = $pDocs->where('documentable_type', \App\Modules\Event\Models\EventParticipant::class);
+            $pAthleteDocs = $pDocs->where('documentable_type', \App\Models\User::class);
+        @endphp
+        <!-- Modal Berkas Pendaftaran -->
+        <div class="modal fade" id="modalDocs-{{ $p->id }}" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered text-start">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h6 class="modal-title text-break">
+                            <span class="fas fa-folder-open text-primary me-2"></span>Berkas Pendaftaran: {{ $p->team_name }}
+                        </h6>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body fs-10">
+                        {{-- Dokumen Tim --}}
+                        <div class="mb-3">
+                            <h6 class="fs-11 fw-bold text-success mb-2">
+                                <span class="fas fa-users-cog me-1"></span>Dokumen Tim (1x per Tim)
+                            </h6>
+                            @if($pTeamDocs->isEmpty())
+                                <p class="text-muted fs-11 fst-italic mb-0">Tidak ada dokumen tim yang dilampirkan.</p>
+                            @else
+                                <div class="list-group list-group-flush border rounded">
+                                    @foreach($pTeamDocs as $td)
+                                        <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3">
+                                            <div class="min-w-0">
+                                                <span class="fw-bold text-dark text-break">{{ $td->name }}</span>
+                                                <span class="badge bg-100 text-dark border ms-1">{{ $td->category }}</span>
+                                                <small class="text-muted d-block fs-11">Diunggah: {{ $td->created_at?->format('d/m/Y H:i') ?? '-' }}</small>
+                                            </div>
+                                            <a href="{{ route($downloadRouteNameModals, [$event->id, $p->id, $td->id]) }}" class="btn btn-xs btn-outline-primary flex-shrink-0" target="_blank">
+                                                <span class="fas fa-download me-1"></span>Unduh
+                                            </a>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+
+                        {{-- Dokumen Atlet --}}
+                        <div>
+                            <h6 class="fs-11 fw-bold text-primary mb-2">
+                                <span class="fas fa-user-check me-1"></span>Dokumen Atlet Roster
+                            </h6>
+                            @if($pAthleteDocs->isEmpty())
+                                <p class="text-muted fs-11 fst-italic mb-0">Tidak ada dokumen atlet yang tersaring.</p>
+                            @else
+                                <div class="list-group list-group-flush border rounded">
+                                    @foreach($pAthleteDocs as $ad)
+                                        @php
+                                            $athleteMember = $p->members->firstWhere('user_id', $ad->documentable_id);
+                                            $athleteName = $athleteMember?->user?->name ?? ('User #' . $ad->documentable_id);
+                                        @endphp
+                                        <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3">
+                                            <div class="min-w-0">
+                                                <span class="fw-bold text-dark text-break">{{ $ad->name }}</span>
+                                                <span class="badge badge-subtle-primary ms-1">{{ $athleteName }}</span>
+                                                @if($athleteMember?->jersey_number !== null)
+                                                    <span class="badge bg-200 text-dark">#{{ $athleteMember->jersey_number }}</span>
+                                                @endif
+                                                <small class="text-muted d-block fs-11">Status Vault: {{ ucfirst($ad->status) }}</small>
+                                            </div>
+                                            <a href="{{ route($downloadRouteNameModals, [$event->id, $p->id, $ad->id]) }}" class="btn btn-xs btn-outline-primary flex-shrink-0" target="_blank">
+                                                <span class="fas fa-download me-1"></span>Unduh
+                                            </a>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Tutup</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+@endforeach
 @endif
-@endsection
+@endpush
 
 @if($activeTab === 'drafts')
 @push('scripts')
@@ -1177,9 +1187,9 @@ document.addEventListener('DOMContentLoaded', function () {
                             </div>
                             <span class="badge rounded-pill badge-subtle-${escapeHtml(d.status_badge_type)} fs-11 flex-shrink-0">${escapeHtml(d.status_label)}</span>
                         </div>
-                        <div class="fs-11 text-700 mt-2">
+                        <div class="fs-11 text-700 mt-2 text-break">
                             <div class="fw-semi-bold text-900">${escapeHtml(d.community_name)} ${missingBadgeHtml}</div>
-                            <div class="text-600">PIC: ${escapeHtml(d.contact_person)}${waInline}</div>
+                            <div class="text-600 text-break">PIC: ${escapeHtml(d.contact_person)}${waInline}</div>
                             <div class="text-600 mt-1">Dibuat: ${escapeHtml(d.created_at_formatted)}${expiresInline}</div>
                         </div>
                         <div class="d-flex flex-wrap gap-2 mt-2 pt-2 border-top">
